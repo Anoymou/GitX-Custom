@@ -97,6 +97,21 @@ struct HistoryView: View {
                         .accessibilityLabel(lang.t("对比", "Compare"))
                         .help(lang.t("打开版本对比（也可按住 ⌘ 点选两条提交快速对比）", "Compare revisions (or ⌘-click two commits to compare inline)"))
 
+                        Button {
+                            model.showReflogSheet = true
+                        } label: {
+                            HStack(spacing: 4.5) {
+                                Image(systemName: "clock.arrow.2.circlepath")
+                                    .font(.system(size: isCompact ? 10 : 10.5, weight: .semibold))
+                                if !isCompact { Text(lang.t("恢复", "Reflog")) }
+                            }
+                        }
+                        .buttonStyle(GlassSecondaryButtonStyle(size: isCompact ? .compact : .medium))
+                        .fixedSize()
+                        .accessibilityLabel(lang.t("操作历史与恢复 (Reflog)", "Operation History & Recovery (Reflog)"))
+                        .help(lang.t("打开 Reflog 操作历史与恢复", "Open Reflog recovery history"))
+
+
                         Spacer(minLength: 4)
 
                         HStack(spacing: 6) {

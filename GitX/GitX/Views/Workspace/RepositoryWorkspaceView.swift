@@ -168,6 +168,9 @@ struct RepositoryWorkspaceView: View {
         .sheet(item: $model.activeCompareRequest) { request in
             CompareRevisionsSheet(model: model, request: request)
         }
+        .sheet(isPresented: $model.showReflogSheet) {
+            ReflogSheet(model: model)
+        }
         .task {
             await model.loadInitialIfNeeded()
         }
@@ -399,6 +402,9 @@ struct RepositoryWorkspaceView: View {
                         .fixedSize()
                         .accessibilityLabel(lang.t("打开仓库目录", "Open Repository Directory"))
                         .help(lang.t("打开仓库目录", "Open Repository Directory"))
+                        WorkspaceIconPillButton(symbol: "clock.arrow.2.circlepath", compact: isCompact, help: lang.t("操作历史与恢复 (Reflog)", "Operation History & Recovery (Reflog)")) {
+                            model.showReflogSheet = true
+                        }
                         WorkspaceIconPillButton(symbol: "globe", compact: isCompact, help: lang.t("在浏览器打开远端", "Open Remote in Browser")) {
                             store.openRemoteInBrowser(repository)
                         }

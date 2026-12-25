@@ -286,6 +286,7 @@ final class RepositoryWorkspaceModel {
     var activeFileInspector: FileInspectorRequest? = nil
     var activeCompareRequest: CompareRequest? = nil
     var pinnedCompareBase: CompareEndpoint? = nil
+    var showReflogSheet: Bool = false
 
     // Inline two-commit comparison in HistoryView
     var comparedCommitBase: GitCommit? = nil
@@ -1123,6 +1124,26 @@ final class RepositoryWorkspaceModel {
             if self.historyLoadedOnce {
                 await self.loadHistory(reset: true, preserveSelection: true)
             }
+        }
+    }
+
+    func recoverFromReflog(branchName: String, commitHash: String, checkout: Bool) async -> String? {
+        do {
+            try await GitService.recoverCommitAsBranch(
+                at: repository.path,
+                branchName: branchName,
+                commitHash: commitHash,
+                checkout: checkout
+            )
+            await refreshStatusAndChanges()
+            await loadBranchesAndMeta(force: true)
+            if historyLoadedOnce {
+                await loadHistory(reset: true, preserveSelection: true)
+            }
+            appStore?.showToast(L10n.t("已创建恢复分支 \(branchName)", "Created recovery branch \(branchName)"))
+            return nil
+        } catch {
+            return BranchActionError.detail(error)
         }
     }
 
