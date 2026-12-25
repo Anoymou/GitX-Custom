@@ -325,6 +325,7 @@
                                             </ItemsRepeater>
                                         </ScrollViewer>
                                         <Grid x:Name="SideBySideDiffHost" Grid.Row="2" Visibility="Collapsed"/>
+                                        <Border x:Name="ImageDiffHost" Grid.Row="2" Visibility="Collapsed"/>
                                     </Grid>
                                 </Border>
                             </Grid>
@@ -490,6 +491,7 @@
                                                 </ItemsRepeater>
                                             </ScrollViewer>
                                             <Grid x:Name="CommitSideBySideHost" Grid.Row="1" Visibility="Collapsed"/>
+                                            <Border x:Name="CommitImageDiffHost" Grid.Row="1" Visibility="Collapsed"/>
                                             <StackPanel x:Name="CommitDiffEmptyState" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10">
                                                 <TextBlock x:Name="CommitDiffHint" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Foreground="{ThemeResource GitXTextSecondaryBrush}" FontSize="12"/>
                                                 <Button x:Name="BackToSplitBtn" Click="BackToSplitClicked" Visibility="Collapsed" Style="{ThemeResource AccentButtonStyle}" CornerRadius="8" Padding="14,6" FontSize="12" HorizontalAlignment="Center"/>

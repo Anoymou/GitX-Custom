@@ -165,6 +165,8 @@ public sealed partial class MainWindow : Window
         Lines.ItemsSource = null;
         SideBySideDiffHost.Children.Clear();
         SideBySideDiffHost.Visibility = Visibility.Collapsed;
+        ImageDiffHost.Child = null;
+        ImageDiffHost.Visibility = Visibility.Collapsed;
         LineSelectionBar.Visibility = Visibility.Collapsed;
     }
 
@@ -178,6 +180,8 @@ public sealed partial class MainWindow : Window
         CommitDiffLines.ItemsSource = null;
         CommitSideBySideHost.Children.Clear();
         CommitSideBySideHost.Visibility = Visibility.Collapsed;
+        CommitImageDiffHost.Child = null;
+        CommitImageDiffHost.Visibility = Visibility.Collapsed;
     }
 
     private void ClearWorkspaceVisuals()
@@ -944,6 +948,8 @@ public sealed partial class MainWindow : Window
         currentCommitDiffLines = [];
         CommitSideBySideHost.Children.Clear();
         CommitSideBySideHost.Visibility = Visibility.Collapsed;
+        CommitImageDiffHost.Child = null;
+        CommitImageDiffHost.Visibility = Visibility.Collapsed;
         CommitDiffStyleToggle.Visibility = Visibility.Visible;
         CommitDiffScroll.ChangeView(0, 0, null, true);
         CommitDiffHint.Text = T("正在载入…", "Loading…");
@@ -952,30 +958,56 @@ public sealed partial class MainWindow : Window
         {
             if (item.Tag is CompareFile cf)
             {
-                var diff = await repo.PreviewCommitFile(commit.Hash, cf.Path, cf.OldPath, req.Token);
-                req.Token.ThrowIfCancellationRequested();
                 CommitDiffTitle.Text = cf.OldPath != null ? $"{cf.OldPath} → {cf.Path}" : cf.Path;
-                currentCommitDiffLines = diff;
-                CommitDiffHint.Text = diff.Length == 0 ? T("没有可预览的差异", "No diff available") : "";
-                RenderCurrentCommitDiffSurface();
+                if (ImageDiffSource.ForCommitFile(commit.Hash, cf.Path, cf.OldPath, cf.Status) is { } imgSrc)
+                {
+                    CommitDiffStyleToggle.Visibility = Visibility.Collapsed;
+                    CommitDiffScroll.Visibility = Visibility.Collapsed;
+                    CommitSideBySideHost.Visibility = Visibility.Collapsed;
+                    CommitImageDiffHost.Visibility = Visibility.Visible;
+                    CommitDiffHint.Text = "";
+                    CommitImageDiffHost.Child = await BuildImageDiffPanelAsync(repo, imgSrc, req.Token);
+                }
+                else
+                {
+                    var diff = await repo.PreviewCommitFile(commit.Hash, cf.Path, cf.OldPath, req.Token);
+                    req.Token.ThrowIfCancellationRequested();
+                    currentCommitDiffLines = diff;
+                    CommitDiffHint.Text = diff.Length == 0 ? T("没有可预览的差异", "No diff available") : "";
+                    RenderCurrentCommitDiffSurface();
+                }
                 UpdateBackToSplitVisibility();
             }
             else if (item.Tag is TreeEntry te)
             {
-                var blob = await repo.ReadFileAt(commit.Hash, te.Path, token: req.Token);
-                req.Token.ThrowIfCancellationRequested();
-                CommitDiffTitle.Text = $"{te.Path}  ({FormatBytes(blob.ByteSize)})";
-                if (blob.IsBinary)
+                if (ImageDiff.IsSupportedImagePath(te.Path))
                 {
-                    CommitDiffHint.Text = T("二进制文件，无法作为文本预览", "Binary file");
+                    CommitDiffTitle.Text = te.Path;
+                    CommitDiffStyleToggle.Visibility = Visibility.Collapsed;
+                    CommitDiffScroll.Visibility = Visibility.Collapsed;
+                    CommitSideBySideHost.Visibility = Visibility.Collapsed;
+                    CommitImageDiffHost.Visibility = Visibility.Visible;
+                    CommitDiffHint.Text = "";
+                    var treeImgSrc = new ImageDiffSource(null, te.Path, null, new ImageRevisionRef.Revision(commit.Hash));
+                    CommitImageDiffHost.Child = await BuildImageDiffPanelAsync(repo, treeImgSrc, req.Token);
                 }
                 else
                 {
-                    var lines = blob.Text.Split('\n').Take(2000)
-                        .Select((t, i) => new DiffLine("context", t.TrimEnd('\r'), i + 1, i + 1)).ToArray();
-                    currentCommitDiffLines = lines;
-                    CommitDiffHint.Text = lines.Length == 0 ? T("空文件", "Empty file") : "";
-                    RenderCurrentCommitDiffSurface();
+                    var blob = await repo.ReadFileAt(commit.Hash, te.Path, token: req.Token);
+                    req.Token.ThrowIfCancellationRequested();
+                    CommitDiffTitle.Text = $"{te.Path}  ({FormatBytes(blob.ByteSize)})";
+                    if (blob.IsBinary)
+                    {
+                        CommitDiffHint.Text = T("二进制文件，无法作为文本预览", "Binary file");
+                    }
+                    else
+                    {
+                        var lines = blob.Text.Split('\n').Take(2000)
+                            .Select((t, i) => new DiffLine("context", t.TrimEnd('\r'), i + 1, i + 1)).ToArray();
+                        currentCommitDiffLines = lines;
+                        CommitDiffHint.Text = lines.Length == 0 ? T("空文件", "Empty file") : "";
+                        RenderCurrentCommitDiffSurface();
+                    }
                 }
                 UpdateBackToSplitVisibility();
             }
@@ -995,6 +1027,8 @@ public sealed partial class MainWindow : Window
         Lines.ItemsSource = null;
         SideBySideDiffHost.Children.Clear();
         SideBySideDiffHost.Visibility = Visibility.Collapsed;
+        ImageDiffHost.Child = null;
+        ImageDiffHost.Visibility = Visibility.Collapsed;
         LineSelectionBar.Visibility = Visibility.Collapsed;
         DiffStyleToggle.Visibility = Visibility.Visible;
         DiffScroll.ChangeView(0, 0, null, true);
@@ -1011,11 +1045,23 @@ public sealed partial class MainWindow : Window
         PreviewHint.Text = T("正在载入…", "Loading…");
         try
         {
-            var lines = await repo.Preview(change, request.Token);
-            request.Token.ThrowIfCancellationRequested();
-            currentChangeDiffLines = lines;
-            PreviewHint.Text = lines.Length == 0 ? T("没有可预览的差异", "No diff available") : "";
-            RenderCurrentChangeDiffSurface();
+            if (ImageDiffSource.ForChange(change) is { } imgSrc)
+            {
+                DiffStyleToggle.Visibility = Visibility.Collapsed;
+                DiffScroll.Visibility = Visibility.Collapsed;
+                SideBySideDiffHost.Visibility = Visibility.Collapsed;
+                ImageDiffHost.Visibility = Visibility.Visible;
+                PreviewHint.Text = "";
+                ImageDiffHost.Child = await BuildImageDiffPanelAsync(repo, imgSrc, request.Token);
+            }
+            else
+            {
+                var lines = await repo.Preview(change, request.Token);
+                request.Token.ThrowIfCancellationRequested();
+                currentChangeDiffLines = lines;
+                PreviewHint.Text = lines.Length == 0 ? T("没有可预览的差异", "No diff available") : "";
+                RenderCurrentChangeDiffSurface();
+            }
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }
         catch (Exception ex) { if (!request.IsCancellationRequested) PreviewHint.Text = ex.Message; }
