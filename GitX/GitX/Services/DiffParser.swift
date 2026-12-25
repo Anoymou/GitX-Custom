@@ -201,6 +201,201 @@ enum DiffParser {
         return lines.joined(separator: "\n") + "\n"
     }
 
+    /// Pairs hunk lines into aligned left/right rows for side-by-side rendering.
+    static func buildSideBySideRows(for hunk: DiffHunk) -> [SideBySideDiffRow] {
+        var rows: [SideBySideDiffRow] = []
+        rows.reserveCapacity(hunk.lines.count)
+        let lines = hunk.lines
+        var i = 0
+        var nextID = 1
+        var lastKind: DiffLineKind? = nil
+
+        while i < lines.count {
+            let line = lines[i]
+            switch line.kind {
+            case .context:
+                rows.append(SideBySideDiffRow(id: nextID, left: line, right: line))
+                nextID += 1
+                lastKind = .context
+                i += 1
+
+            case .deletion:
+                var deletions: [DiffLine] = []
+                while i < lines.count && lines[i].kind == .deletion {
+                    deletions.append(lines[i])
+                    i += 1
+                }
+                var delMeta: DiffLine? = nil
+                if i < lines.count && lines[i].kind == .meta {
+                    delMeta = lines[i]
+                    i += 1
+                }
+
+                var additions: [DiffLine] = []
+                while i < lines.count && lines[i].kind == .addition {
+                    additions.append(lines[i])
+                    i += 1
+                }
+                var addMeta: DiffLine? = nil
+                if i < lines.count && lines[i].kind == .meta {
+                    addMeta = lines[i]
+                    i += 1
+                }
+
+                let pairCount = max(deletions.count, additions.count)
+                for k in 0..<pairCount {
+                    let left = k < deletions.count ? deletions[k] : nil
+                    let right = k < additions.count ? additions[k] : nil
+                    rows.append(SideBySideDiffRow(id: nextID, left: left, right: right))
+                    nextID += 1
+                }
+                if delMeta != nil || addMeta != nil {
+                    rows.append(SideBySideDiffRow(id: nextID, left: delMeta, right: addMeta))
+                    nextID += 1
+                }
+                lastKind = additions.isEmpty ? .deletion : .addition
+
+            case .addition:
+                rows.append(SideBySideDiffRow(id: nextID, left: nil, right: line))
+                nextID += 1
+                lastKind = .addition
+                i += 1
+
+            case .meta:
+                switch lastKind {
+                case .deletion:
+                    rows.append(SideBySideDiffRow(id: nextID, left: line, right: nil))
+                case .addition:
+                    rows.append(SideBySideDiffRow(id: nextID, left: nil, right: line))
+                default:
+                    rows.append(SideBySideDiffRow(id: nextID, left: line, right: line))
+                }
+                nextID += 1
+                i += 1
+            }
+        }
+
+        return rows
+    }
+
+    /// Generates a valid unified diff patch containing only the selected addition/deletion lines.
+    /// Supports single-line, multi-line, and cross-hunk selections within a single file.
+    static func buildLinesPatch(
+        file: DiffFile,
+        selectedLineIDs: Set<Int>,
+        action: DiffLinePatchAction
+    ) -> String? {
+        guard !selectedLineIDs.isEmpty else { return nil }
+        let isReverse = (action == .unstage || action == .discard)
+        var hunkPatches: [String] = []
+        var runningDelta = 0
+
+        for hunk in file.hunks {
+            let hasSelectedChange = hunk.lines.contains {
+                ($0.kind == .addition || $0.kind == .deletion) && selectedLineIDs.contains($0.id)
+            }
+            guard hasSelectedChange else { continue }
+
+            var bodyLines: [String] = []
+            var oldCount = 0
+            var newCount = 0
+            var lastLineEmitted = false
+
+            for line in hunk.lines {
+                let isSelected = selectedLineIDs.contains(line.id)
+                switch line.kind {
+                case .context:
+                    bodyLines.append(" " + line.content)
+                    oldCount += 1
+                    newCount += 1
+                    lastLineEmitted = true
+
+                case .deletion:
+                    if isReverse {
+                        if isSelected {
+                            bodyLines.append("-" + line.content)
+                            oldCount += 1
+                            lastLineEmitted = true
+                        } else {
+                            lastLineEmitted = false
+                        }
+                    } else {
+                        if isSelected {
+                            bodyLines.append("-" + line.content)
+                            oldCount += 1
+                        } else {
+                            bodyLines.append(" " + line.content)
+                            oldCount += 1
+                            newCount += 1
+                        }
+                        lastLineEmitted = true
+                    }
+
+                case .addition:
+                    if isReverse {
+                        if isSelected {
+                            bodyLines.append("+" + line.content)
+                            newCount += 1
+                        } else {
+                            bodyLines.append(" " + line.content)
+                            oldCount += 1
+                            newCount += 1
+                        }
+                        lastLineEmitted = true
+                    } else {
+                        if isSelected {
+                            bodyLines.append("+" + line.content)
+                            newCount += 1
+                            lastLineEmitted = true
+                        } else {
+                            lastLineEmitted = false
+                        }
+                    }
+
+                case .meta:
+                    if lastLineEmitted {
+                        bodyLines.append(line.content)
+                    }
+                }
+            }
+
+            guard !bodyLines.isEmpty else { continue }
+
+            let oldStart: Int
+            let newStart: Int
+            if isReverse {
+                newStart = hunk.newStart
+                if newCount == 0 && oldCount > 0 {
+                    oldStart = hunk.newStart == 0 ? 1 : (hunk.newStart + 1 + runningDelta)
+                } else {
+                    oldStart = hunk.newStart + runningDelta
+                }
+                runningDelta += (oldCount - newCount)
+            } else {
+                oldStart = hunk.oldStart
+                if oldCount == 0 && newCount > 0 {
+                    newStart = hunk.oldStart == 0 ? 1 : (hunk.oldStart + 1 + runningDelta)
+                } else {
+                    newStart = hunk.oldStart + runningDelta
+                }
+                runningDelta += (newCount - oldCount)
+            }
+
+            hunkPatches.append("@@ -\(oldStart),\(oldCount) +\(newStart),\(newCount) @@")
+            hunkPatches.append(contentsOf: bodyLines)
+        }
+
+        guard !hunkPatches.isEmpty else { return nil }
+
+        let aPath = file.oldPath ?? file.newPath
+        var lines: [String] = []
+        lines.append("diff --git a/\(aPath) b/\(file.newPath)")
+        lines.append("--- a/\(aPath)")
+        lines.append("+++ b/\(file.newPath)")
+        lines.append(contentsOf: hunkPatches)
+        return lines.joined(separator: "\n") + "\n"
+    }
+
     /// Computes paired deletion/addition inline character highlight ranges using common prefix/suffix.
     private static func applyInlineHighlights(to lines: [DiffLine]) -> [DiffLine] {
         var result = lines

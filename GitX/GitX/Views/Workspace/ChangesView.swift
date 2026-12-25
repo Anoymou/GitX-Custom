@@ -183,6 +183,25 @@ struct ChangesView: View {
                             onDiscardHunk: { diffFile, hunk in
                                 Task { await model.discardHunk(file: diffFile, hunk: hunk) }
                             },
+                            onStageLines: { diffFile, lineIDs in
+                                Task { await model.stageLines(file: diffFile, lineIDs: lineIDs) }
+                            },
+                            onUnstageLines: { diffFile, lineIDs in
+                                Task { await model.unstageLines(file: diffFile, lineIDs: lineIDs) }
+                            },
+                            onDiscardLines: { diffFile, lineIDs in
+                                confirmDialog = GlassConfirmDialogData(
+                                    title: lang.t("确认回滚选中的 \(lineIDs.count) 行变更？", "Discard \(lineIDs.count) selected line(s)?"),
+                                    subtitle: diffFile.newPath,
+                                    message: lang.t("该操作将直接丢弃工作区中选中的修改行，且无法通过 Git 撤销。", "This will permanently discard the selected line changes from your working tree."),
+                                    confirmTitle: lang.t("确认回滚", "Discard Lines"),
+                                    symbol: "arrow.uturn.backward",
+                                    accentIndex: 0,
+                                    isDestructive: true
+                                ) {
+                                    Task { await model.discardLines(file: diffFile, lineIDs: lineIDs) }
+                                }
+                            },
                             onShowFileHistory: file.isUntracked ? nil : {
                                 model.openFileHistory(path: file.path)
                             },
@@ -203,7 +222,7 @@ struct ChangesView: View {
                                 ? lang.t("当前没有未提交的本地修改", "No uncommitted local changes")
                                 : (isChangeListMode
                                     ? lang.t("可拖拽文件在不同变更列表间归类，勾选后直接提交", "Drag files between changelists and check to commit")
-                                    : lang.t("支持按代码块（Hunk）直接暂存、取消暂存或回滚", "Stage, unstage, or discard individual hunks"))
+                                    : lang.t("支持统一/左右分栏对比，并按代码块或选中行暂存、取消暂存或回滚", "Compare unified or side-by-side, and stage, unstage, or discard hunks or selected lines"))
                         )
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)

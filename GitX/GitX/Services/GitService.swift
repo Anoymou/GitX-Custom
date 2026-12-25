@@ -644,6 +644,39 @@ enum GitService {
         )
     }
 
+    static func stageLines(at path: String, file: DiffFile, selectedLineIDs: Set<Int>) async throws {
+        guard let patch = DiffParser.buildLinesPatch(file: file, selectedLineIDs: selectedLineIDs, action: .stage) else {
+            return
+        }
+        try await GitRunner.shared.run(
+            args: ["apply", "--cached", "--unidiff-zero"],
+            in: path,
+            stdinData: Data(patch.utf8)
+        )
+    }
+
+    static func unstageLines(at path: String, file: DiffFile, selectedLineIDs: Set<Int>) async throws {
+        guard let patch = DiffParser.buildLinesPatch(file: file, selectedLineIDs: selectedLineIDs, action: .unstage) else {
+            return
+        }
+        try await GitRunner.shared.run(
+            args: ["apply", "--cached", "--reverse", "--unidiff-zero"],
+            in: path,
+            stdinData: Data(patch.utf8)
+        )
+    }
+
+    static func discardLines(at path: String, file: DiffFile, selectedLineIDs: Set<Int>) async throws {
+        guard let patch = DiffParser.buildLinesPatch(file: file, selectedLineIDs: selectedLineIDs, action: .discard) else {
+            return
+        }
+        try await GitRunner.shared.run(
+            args: ["apply", "--reverse", "--unidiff-zero"],
+            in: path,
+            stdinData: Data(patch.utf8)
+        )
+    }
+
     // MARK: - Commit & Sync
 
     static func commit(at path: String, message: String, amend: Bool = false) async throws {

@@ -7,6 +7,12 @@ enum DiffActionMode: Equatable {
     case staged
 }
 
+struct DiffLineSelectionGroup: Identifiable, Sendable {
+    let file: DiffFile
+    let lineIDs: Set<Int>
+    var id: String { file.id }
+}
+
 struct DiffView: View {
     let files: [DiffFile]
     var isLoading: Bool = false
@@ -15,11 +21,45 @@ struct DiffView: View {
     var onStageHunk: ((DiffFile, DiffHunk) -> Void)? = nil
     var onUnstageHunk: ((DiffFile, DiffHunk) -> Void)? = nil
     var onDiscardHunk: ((DiffFile, DiffHunk) -> Void)? = nil
+    var onStageLines: ((DiffFile, Set<Int>) -> Void)? = nil
+    var onUnstageLines: ((DiffFile, Set<Int>) -> Void)? = nil
+    var onDiscardLines: ((DiffFile, Set<Int>) -> Void)? = nil
     var onShowFileHistory: (() -> Void)? = nil
     var onShowBlame: (() -> Void)? = nil
 
+    @AppStorage("gitx.diffDisplayStyle") private var diffStyleRaw: String = DiffDisplayStyle.unified.rawValue
+    @State private var selectedGroups: [DiffLineSelectionGroup] = []
+    @State private var clearSelectionToken: Int = 0
+
     @Environment(\.colorScheme) private var scheme
     @Environment(\.appLanguage) private var lang
+
+    private var diffStyle: DiffDisplayStyle {
+        DiffDisplayStyle(rawValue: diffStyleRaw) ?? .unified
+    }
+
+    private var diffStyleBinding: Binding<DiffDisplayStyle> {
+        Binding(
+            get: { diffStyle },
+            set: { diffStyleRaw = $0.rawValue }
+        )
+    }
+
+    private var selectedChangeCount: Int {
+        selectedGroups.reduce(0) { $0 + $1.lineIDs.count }
+    }
+
+    private var canShowLineActionBar: Bool {
+        guard selectedChangeCount > 0 else { return false }
+        switch mode {
+        case .readOnly:
+            return false
+        case .unstaged:
+            return onStageLines != nil || onDiscardLines != nil
+        case .staged:
+            return onUnstageLines != nil
+        }
+    }
 
     private var totalAdditions: Int {
         files.reduce(0) { $0 + $1.additionsCount }
@@ -41,6 +81,17 @@ struct DiffView: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Spacer()
+
+                    GlassPillSegmentedControl(
+                        options: DiffDisplayStyle.allCases,
+                        selection: diffStyleBinding,
+                        label: { $0.title(in: lang) },
+                        icon: { $0.icon },
+                        size: .compact
+                    )
+                    .fixedSize()
+                    .help(lang.t("切换统一视图与左右分栏对比", "Switch between unified and side-by-side diff"))
+
                     if let onShowFileHistory {
                         GlassCircleIconButton(
                             symbol: "clock.arrow.circlepath",
@@ -81,6 +132,11 @@ struct DiffView: View {
                 GlassHairlineDivider()
             }
 
+            if canShowLineActionBar {
+                lineSelectionActionBar
+                GlassHairlineDivider()
+            }
+
             if isLoading {
                 ProgressView(lang.t("加载 Diff...", "Loading diff..."))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -98,15 +154,107 @@ struct DiffView: View {
                 NativeDiffTableView(
                     files: files,
                     mode: mode,
+                    style: diffStyle,
                     isDark: scheme == .dark,
                     language: lang,
+                    clearSelectionToken: clearSelectionToken,
+                    onSelectionChanged: { groups in
+                        selectedGroups = groups
+                    },
                     onStageHunk: onStageHunk,
                     onUnstageHunk: onUnstageHunk,
-                    onDiscardHunk: onDiscardHunk
+                    onDiscardHunk: onDiscardHunk,
+                    onStageLines: onStageLines,
+                    onUnstageLines: onUnstageLines,
+                    onDiscardLines: onDiscardLines
                 )
             }
         }
         .glassCard(cornerRadius: 16, padding: 0)
+        .onChange(of: diffStyleRaw) { _, _ in
+            selectedGroups = []
+        }
+        .onChange(of: mode) { _, _ in
+            selectedGroups = []
+        }
+    }
+
+    private var lineSelectionActionBar: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "selection.pin.in.out")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Color(hex: 0x3B82F6))
+            Text(lang.t("已选 \(selectedChangeCount) 行变更", "\(selectedChangeCount) changed line(s) selected"))
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(.primary)
+
+            Spacer()
+
+            if mode == .unstaged {
+                if let onDiscardLines {
+                    Button {
+                        dispatchGroups(onDiscardLines)
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "arrow.uturn.backward")
+                                .font(.system(size: 10, weight: .semibold))
+                            Text(lang.t("回滚选中行", "Discard Lines"))
+                        }
+                    }
+                    .buttonStyle(GlassDestructiveButtonStyle(size: .compact))
+                }
+                if let onStageLines {
+                    Button {
+                        dispatchGroups(onStageLines)
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "plus")
+                                .font(.system(size: 10, weight: .bold))
+                            Text(lang.t("暂存选中行", "Stage Lines"))
+                        }
+                    }
+                    .buttonStyle(GlassSecondaryButtonStyle(tint: Color(hex: 0x10B981), size: .compact))
+                }
+            } else if mode == .staged {
+                if let onUnstageLines {
+                    Button {
+                        dispatchGroups(onUnstageLines)
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "minus")
+                                .font(.system(size: 10, weight: .bold))
+                            Text(lang.t("取消暂存选中行", "Unstage Lines"))
+                        }
+                    }
+                    .buttonStyle(GlassSecondaryButtonStyle(tint: Color(hex: 0xF59E0B), size: .compact))
+                }
+            }
+
+            Button {
+                clearSelectionToken += 1
+                selectedGroups = []
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 22, height: 22)
+                    .background(GitXTheme.subtleFill(scheme: scheme), in: Circle())
+            }
+            .buttonStyle(.plain)
+            .help(lang.t("清除选择", "Clear Selection"))
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 6.5)
+        .background(Color(hex: 0x3B82F6).opacity(scheme == .dark ? 0.11 : 0.06))
+    }
+
+    private func dispatchGroups(_ action: (DiffFile, Set<Int>) -> Void) {
+        let groups = selectedGroups
+        clearSelectionToken += 1
+        selectedGroups = []
+        for group in groups where !group.lineIDs.isEmpty {
+            action(group.file, group.lineIDs)
+        }
     }
 }
 
@@ -117,7 +265,8 @@ private enum DiffTableRow {
     case truncationNotice
     case fileBanner(String)
     case hunkHeader(DiffFile, DiffHunk)
-    case codeLine(DiffLine)
+    case codeLine(DiffFile, DiffHunk, DiffLine)
+    case sideBySideLine(DiffFile, DiffHunk, SideBySideDiffRow)
 
     var height: CGFloat {
         switch self {
@@ -125,15 +274,30 @@ private enum DiffTableRow {
         case .truncationNotice: return 28
         case .fileBanner: return 26
         case .hunkHeader: return 34
-        case .codeLine: return 22
+        case .codeLine, .sideBySideLine: return 22
         }
     }
 
     var copyText: String? {
-        if case let .codeLine(line) = self {
+        switch self {
+        case let .codeLine(_, _, line):
             return line.content
+        case let .sideBySideLine(_, _, row):
+            return row.right?.content ?? row.left?.content
+        default:
+            return nil
         }
-        return nil
+    }
+
+    var oldCopyText: String? {
+        switch self {
+        case let .sideBySideLine(_, _, row):
+            return row.left?.content
+        case let .codeLine(_, _, line):
+            return (line.kind == .deletion || line.kind == .context) ? line.content : nil
+        default:
+            return nil
+        }
     }
 }
 
@@ -149,6 +313,7 @@ private enum DiffRenderCache {
     }()
 
     static let gutterWidth: CGFloat = 104 // 40 old + 6 + 40 new + 8 + 10 padding
+    static let sideGutterWidth: CGFloat = 58 // 42 lineNum + 16 prefix/padding
 
     static func displayText(for content: String, language: AppLanguage = L10n.current) -> String {
         if content.count > maxDisplayLineLength {
@@ -171,6 +336,7 @@ private struct DiffPalette {
     let deletionPrefix: NSColor
     let hunkHeaderBG: NSColor
     let bannerBG: NSColor
+    let emptySideBG: NSColor
     let gutterDivider: NSColor
     let lineNumberText: NSColor
     let codeText: NSColor
@@ -186,6 +352,7 @@ private struct DiffPalette {
         deletionPrefix: NSColor(srgbRed: 0xDC/255, green: 0x26/255, blue: 0x26/255, alpha: 1.0),
         hunkHeaderBG: NSColor.black.withAlphaComponent(0.04),
         bannerBG: NSColor.black.withAlphaComponent(0.025),
+        emptySideBG: NSColor.black.withAlphaComponent(0.028),
         gutterDivider: NSColor.black.withAlphaComponent(0.06),
         lineNumberText: NSColor.tertiaryLabelColor,
         codeText: NSColor.labelColor,
@@ -202,6 +369,7 @@ private struct DiffPalette {
         deletionPrefix: NSColor(srgbRed: 0xF8/255, green: 0x71/255, blue: 0x71/255, alpha: 1.0),
         hunkHeaderBG: NSColor.white.withAlphaComponent(0.06),
         bannerBG: NSColor.white.withAlphaComponent(0.035),
+        emptySideBG: NSColor.white.withAlphaComponent(0.03),
         gutterDivider: NSColor.white.withAlphaComponent(0.08),
         lineNumberText: NSColor.tertiaryLabelColor,
         codeText: NSColor.labelColor,
@@ -215,11 +383,17 @@ private struct DiffPalette {
 private struct NativeDiffTableView: NSViewRepresentable {
     let files: [DiffFile]
     let mode: DiffActionMode
+    let style: DiffDisplayStyle
     let isDark: Bool
     let language: AppLanguage
+    let clearSelectionToken: Int
+    var onSelectionChanged: (([DiffLineSelectionGroup]) -> Void)?
     var onStageHunk: ((DiffFile, DiffHunk) -> Void)?
     var onUnstageHunk: ((DiffFile, DiffHunk) -> Void)?
     var onDiscardHunk: ((DiffFile, DiffHunk) -> Void)?
+    var onStageLines: ((DiffFile, Set<Int>) -> Void)?
+    var onUnstageLines: ((DiffFile, Set<Int>) -> Void)?
+    var onDiscardLines: ((DiffFile, Set<Int>) -> Void)?
 
     func makeCoordinator() -> Coordinator {
         Coordinator()
@@ -255,6 +429,9 @@ private struct NativeDiffTableView: NSViewRepresentable {
         tableView.copyHandler = { [weak coordinator = context.coordinator] in
             coordinator?.copySelectedLines(from: tableView)
         }
+        tableView.menuProvider = { [weak coordinator = context.coordinator] in
+            coordinator?.buildContextMenuItems()
+        }
 
         scrollView.documentView = tableView
         scrollView.contentView.postsFrameChangedNotifications = true
@@ -270,19 +447,35 @@ private struct NativeDiffTableView: NSViewRepresentable {
 
     func updateNSView(_ nsView: NSScrollView, context: Context) {
         let coordinator = context.coordinator
+        coordinator.onSelectionChanged = onSelectionChanged
         coordinator.onStageHunk = onStageHunk
         coordinator.onUnstageHunk = onUnstageHunk
         coordinator.onDiscardHunk = onDiscardHunk
+        coordinator.onStageLines = onStageLines
+        coordinator.onUnstageLines = onUnstageLines
+        coordinator.onDiscardLines = onDiscardLines
 
-        let identity = computeIdentity(files: files, mode: mode, isDark: isDark, language: language)
+        if coordinator.lastClearToken != clearSelectionToken {
+            coordinator.lastClearToken = clearSelectionToken
+            coordinator.tableView?.deselectAll(nil)
+        }
+
+        let identity = computeIdentity(files: files, mode: mode, style: style, isDark: isDark, language: language)
         if coordinator.lastIdentity != identity, let tableView = coordinator.tableView {
             updateCoordinatorData(coordinator, tableView: tableView)
         }
     }
 
-    private func computeIdentity(files: [DiffFile], mode: DiffActionMode, isDark: Bool, language: AppLanguage) -> String {
+    private func computeIdentity(
+        files: [DiffFile],
+        mode: DiffActionMode,
+        style: DiffDisplayStyle,
+        isDark: Bool,
+        language: AppLanguage
+    ) -> String {
         var hasher = Hasher()
         hasher.combine(mode)
+        hasher.combine(style)
         hasher.combine(isDark)
         hasher.combine(language.rawValue)
         hasher.combine(files.count)
@@ -310,6 +503,7 @@ private struct NativeDiffTableView: NSViewRepresentable {
     private func updateCoordinatorData(_ coordinator: Coordinator, tableView: NSTableView) {
         var flattened: [DiffTableRow] = []
         var maxChars = 60
+        var maxSideChars = 36
         let showFileBanners = files.count > 1
 
         for file in files {
@@ -325,22 +519,63 @@ private struct NativeDiffTableView: NSViewRepresentable {
             }
             for hunk in file.hunks {
                 flattened.append(.hunkHeader(file, hunk))
-                for line in hunk.lines {
-                    let len = min(line.content.count, DiffRenderCache.maxDisplayLineLength + 16)
-                    if len > maxChars { maxChars = len }
-                    flattened.append(.codeLine(line))
+                switch style {
+                case .unified:
+                    for line in hunk.lines {
+                        let len = min(line.content.count, DiffRenderCache.maxDisplayLineLength + 16)
+                        if len > maxChars { maxChars = len }
+                        flattened.append(.codeLine(file, hunk, line))
+                    }
+                case .sideBySide:
+                    let paired = DiffParser.buildSideBySideRows(for: hunk)
+                    for row in paired {
+                        let leftLen = row.left.map { min($0.content.count, DiffRenderCache.maxDisplayLineLength + 16) } ?? 0
+                        let rightLen = row.right.map { min($0.content.count, DiffRenderCache.maxDisplayLineLength + 16) } ?? 0
+                        maxSideChars = max(maxSideChars, max(leftLen, rightLen))
+                        flattened.append(.sideBySideLine(file, hunk, row))
+                    }
                 }
             }
         }
 
         coordinator.rows = flattened
         coordinator.mode = mode
+        coordinator.style = style
         coordinator.isDark = isDark
         coordinator.language = language
-        coordinator.contentWidth = DiffRenderCache.gutterWidth + 24 + CGFloat(maxChars) * DiffRenderCache.charAdvance + 36
-        coordinator.lastIdentity = computeIdentity(files: files, mode: mode, isDark: isDark, language: language)
+        if style == .sideBySide {
+            let sideWidth = DiffRenderCache.sideGutterWidth + CGFloat(maxSideChars) * DiffRenderCache.charAdvance + 28
+            coordinator.contentWidth = sideWidth * 2
+        } else {
+            coordinator.contentWidth = DiffRenderCache.gutterWidth + 24 + CGFloat(maxChars) * DiffRenderCache.charAdvance + 36
+        }
+        coordinator.lastIdentity = computeIdentity(files: files, mode: mode, style: style, isDark: isDark, language: language)
         coordinator.syncColumnWidth()
+        tableView.deselectAll(nil)
         tableView.reloadData()
+        coordinator.notifySelectionChanged()
+    }
+
+    // MARK: - Context Menu Spec
+
+    struct ContextMenuSpec {
+        let isSideBySide: Bool
+        let hasOldCopyText: Bool
+        let mode: DiffActionMode
+        let groups: [DiffLineSelectionGroup]
+        let totalChangeLines: Int
+        let singleSplitRow: (file: DiffFile, deletionID: Int, additionID: Int)?
+        let copyAction: () -> Void
+        let copyOldAction: () -> Void
+        let stageAction: (() -> Void)?
+        let unstageAction: (() -> Void)?
+        let discardAction: (() -> Void)?
+        let stageDeletionOnly: (() -> Void)?
+        let stageAdditionOnly: (() -> Void)?
+        let unstageDeletionOnly: (() -> Void)?
+        let unstageAdditionOnly: (() -> Void)?
+        let discardDeletionOnly: (() -> Void)?
+        let discardAdditionOnly: (() -> Void)?
     }
 
     // MARK: - Coordinator
@@ -348,14 +583,20 @@ private struct NativeDiffTableView: NSViewRepresentable {
     final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         var rows: [DiffTableRow] = []
         var mode: DiffActionMode = .readOnly
+        var style: DiffDisplayStyle = .unified
         var isDark: Bool = false
         var language: AppLanguage = .zhHans
         var contentWidth: CGFloat = 600
         var lastIdentity: String = ""
+        var lastClearToken: Int = 0
 
+        var onSelectionChanged: (([DiffLineSelectionGroup]) -> Void)?
         var onStageHunk: ((DiffFile, DiffHunk) -> Void)?
         var onUnstageHunk: ((DiffFile, DiffHunk) -> Void)?
         var onDiscardHunk: ((DiffFile, DiffHunk) -> Void)?
+        var onStageLines: ((DiffFile, Set<Int>) -> Void)?
+        var onUnstageLines: ((DiffFile, Set<Int>) -> Void)?
+        var onDiscardLines: ((DiffFile, Set<Int>) -> Void)?
 
         weak var tableView: NSTableView?
         weak var scrollView: NSScrollView?
@@ -396,8 +637,59 @@ private struct NativeDiffTableView: NSViewRepresentable {
         }
 
         func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
-            if case .codeLine = rows[row] { return true }
-            return false
+            switch rows[row] {
+            case .codeLine, .sideBySideLine: return true
+            default: return false
+            }
+        }
+
+        func tableViewSelectionDidChange(_ notification: Notification) {
+            notifySelectionChanged()
+        }
+
+        func selectedChangeGroups() -> [DiffLineSelectionGroup] {
+            guard let tableView else { return [] }
+            let selected = tableView.selectedRowIndexes
+            guard !selected.isEmpty else { return [] }
+
+            var orderedKeys: [String] = []
+            var filesByID: [String: DiffFile] = [:]
+            var idsByFile: [String: Set<Int>] = [:]
+
+            for idx in selected {
+                guard idx >= 0 && idx < rows.count else { continue }
+                switch rows[idx] {
+                case let .codeLine(file, _, line):
+                    guard line.kind == .addition || line.kind == .deletion else { continue }
+                    if filesByID[file.id] == nil {
+                        orderedKeys.append(file.id)
+                        filesByID[file.id] = file
+                    }
+                    idsByFile[file.id, default: []].insert(line.id)
+
+                case let .sideBySideLine(file, _, sbsRow):
+                    let changeIDs = sbsRow.selectableChangeLineIDs
+                    guard !changeIDs.isEmpty else { continue }
+                    if filesByID[file.id] == nil {
+                        orderedKeys.append(file.id)
+                        filesByID[file.id] = file
+                    }
+                    idsByFile[file.id, default: []].formUnion(changeIDs)
+
+                default:
+                    continue
+                }
+            }
+
+            return orderedKeys.compactMap { key in
+                guard let file = filesByID[key], let ids = idsByFile[key], !ids.isEmpty else { return nil }
+                return DiffLineSelectionGroup(file: file, lineIDs: ids)
+            }
+        }
+
+        func notifySelectionChanged() {
+            let groups = selectedChangeGroups()
+            onSelectionChanged?(groups)
         }
 
         func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
@@ -405,7 +697,7 @@ private struct NativeDiffTableView: NSViewRepresentable {
             let palette = DiffRenderCache.palette(isDark: isDark)
 
             switch item {
-            case let .codeLine(line):
+            case let .codeLine(_, _, line):
                 let id = NSUserInterfaceItemIdentifier("DiffLineCell")
                 let cell = (tableView.makeView(withIdentifier: id, owner: nil) as? DiffLineCellView) ?? {
                     let v = DiffLineCellView()
@@ -413,6 +705,16 @@ private struct NativeDiffTableView: NSViewRepresentable {
                     return v
                 }()
                 cell.configure(line: line, palette: palette, language: language)
+                return cell
+
+            case let .sideBySideLine(_, _, sbsRow):
+                let id = NSUserInterfaceItemIdentifier("SideBySideDiffLineCell")
+                let cell = (tableView.makeView(withIdentifier: id, owner: nil) as? SideBySideDiffLineCellView) ?? {
+                    let v = SideBySideDiffLineCellView()
+                    v.identifier = id
+                    return v
+                }()
+                cell.configure(row: sbsRow, palette: palette, language: language)
                 return cell
 
             case let .hunkHeader(file, hunk):
@@ -481,6 +783,113 @@ private struct NativeDiffTableView: NSViewRepresentable {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
         }
+
+        func copyOldSelectedLines(from tableView: NSTableView) {
+            let selected = tableView.selectedRowIndexes
+            guard !selected.isEmpty else { return }
+            let text = selected.compactMap { idx -> String? in
+                guard idx >= 0 && idx < rows.count else { return nil }
+                return rows[idx].oldCopyText
+            }.joined(separator: "\n")
+            guard !text.isEmpty else { return }
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+        }
+
+        func buildContextMenuItems() -> ContextMenuSpec? {
+            guard let tableView, !tableView.selectedRowIndexes.isEmpty else { return nil }
+            let selected = tableView.selectedRowIndexes
+            let groups = selectedChangeGroups()
+            let totalChangeLines = groups.reduce(0) { $0 + $1.lineIDs.count }
+
+            let hasOldCopyText = style == .sideBySide && selected.contains { idx in
+                idx >= 0 && idx < rows.count && rows[idx].oldCopyText != nil
+            }
+
+            var splitRow: (file: DiffFile, deletionID: Int, additionID: Int)? = nil
+            if style == .sideBySide && selected.count == 1, let idx = selected.first, idx >= 0 && idx < rows.count {
+                if case let .sideBySideLine(file, _, sbsRow) = rows[idx],
+                   let left = sbsRow.left, left.kind == .deletion,
+                   let right = sbsRow.right, right.kind == .addition {
+                    splitRow = (file: file, deletionID: left.id, additionID: right.id)
+                }
+            }
+
+            let dispatch: (([DiffLineSelectionGroup], (DiffFile, Set<Int>) -> Void) -> Void) = { [weak self] targetGroups, fn in
+                self?.tableView?.deselectAll(nil)
+                for group in targetGroups where !group.lineIDs.isEmpty {
+                    fn(group.file, group.lineIDs)
+                }
+            }
+
+            return ContextMenuSpec(
+                isSideBySide: style == .sideBySide,
+                hasOldCopyText: hasOldCopyText,
+                mode: mode,
+                groups: groups,
+                totalChangeLines: totalChangeLines,
+                singleSplitRow: splitRow,
+                copyAction: { [weak self, weak tableView] in
+                    guard let tableView else { return }
+                    self?.copySelectedLines(from: tableView)
+                },
+                copyOldAction: { [weak self, weak tableView] in
+                    guard let tableView else { return }
+                    self?.copyOldSelectedLines(from: tableView)
+                },
+                stageAction: (mode == .unstaged && totalChangeLines > 0 && onStageLines != nil)
+                    ? { [weak self] in
+                        guard let fn = self?.onStageLines else { return }
+                        dispatch(groups, fn)
+                    } : nil,
+                unstageAction: (mode == .staged && totalChangeLines > 0 && onUnstageLines != nil)
+                    ? { [weak self] in
+                        guard let fn = self?.onUnstageLines else { return }
+                        dispatch(groups, fn)
+                    } : nil,
+                discardAction: (mode == .unstaged && totalChangeLines > 0 && onDiscardLines != nil)
+                    ? { [weak self] in
+                        guard let fn = self?.onDiscardLines else { return }
+                        dispatch(groups, fn)
+                    } : nil,
+                stageDeletionOnly: (mode == .unstaged && onStageLines != nil && splitRow != nil)
+                    ? { [weak self] in
+                        guard let fn = self?.onStageLines, let splitRow else { return }
+                        self?.tableView?.deselectAll(nil)
+                        fn(splitRow.file, [splitRow.deletionID])
+                    } : nil,
+                stageAdditionOnly: (mode == .unstaged && onStageLines != nil && splitRow != nil)
+                    ? { [weak self] in
+                        guard let fn = self?.onStageLines, let splitRow else { return }
+                        self?.tableView?.deselectAll(nil)
+                        fn(splitRow.file, [splitRow.additionID])
+                    } : nil,
+                unstageDeletionOnly: (mode == .staged && onUnstageLines != nil && splitRow != nil)
+                    ? { [weak self] in
+                        guard let fn = self?.onUnstageLines, let splitRow else { return }
+                        self?.tableView?.deselectAll(nil)
+                        fn(splitRow.file, [splitRow.deletionID])
+                    } : nil,
+                unstageAdditionOnly: (mode == .staged && onUnstageLines != nil && splitRow != nil)
+                    ? { [weak self] in
+                        guard let fn = self?.onUnstageLines, let splitRow else { return }
+                        self?.tableView?.deselectAll(nil)
+                        fn(splitRow.file, [splitRow.additionID])
+                    } : nil,
+                discardDeletionOnly: (mode == .unstaged && onDiscardLines != nil && splitRow != nil)
+                    ? { [weak self] in
+                        guard let fn = self?.onDiscardLines, let splitRow else { return }
+                        self?.tableView?.deselectAll(nil)
+                        fn(splitRow.file, [splitRow.deletionID])
+                    } : nil,
+                discardAdditionOnly: (mode == .unstaged && onDiscardLines != nil && splitRow != nil)
+                    ? { [weak self] in
+                        guard let fn = self?.onDiscardLines, let splitRow else { return }
+                        self?.tableView?.deselectAll(nil)
+                        fn(splitRow.file, [splitRow.additionID])
+                    } : nil
+            )
+        }
     }
 }
 
@@ -488,6 +897,7 @@ private struct NativeDiffTableView: NSViewRepresentable {
 
 private final class DiffTableView: NSTableView {
     var copyHandler: (() -> Void)?
+    var menuProvider: (() -> NativeDiffTableView.ContextMenuSpec?)?
 
     @objc func copy(_ sender: Any?) {
         copyHandler?()
@@ -506,21 +916,134 @@ private final class DiffTableView: NSTableView {
         if row >= 0 && !selectedRowIndexes.contains(row) {
             selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
         }
-        guard !selectedRowIndexes.isEmpty else { return nil }
+        guard let spec = menuProvider?() else { return nil }
         let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let lang = L10n.current
+
         GlassContextMenuController.shared.showActions(
             at: NSEvent.mouseLocation, owner: window,
-            scheme: dark ? .dark : .light, language: L10n.current
+            scheme: dark ? .dark : .light, language: lang
         ) {
-            Button { [weak self] in self?.copyHandler?() } label: {
+            if let stageAction = spec.stageAction {
+                Button(action: stageAction) {
+                    Label(
+                        lang.t("暂存选中行 (\(spec.totalChangeLines))", "Stage Selected Lines (\(spec.totalChangeLines))"),
+                        systemImage: "plus.circle"
+                    )
+                }
+            }
+            if let unstageAction = spec.unstageAction {
+                Button(action: unstageAction) {
+                    Label(
+                        lang.t("取消暂存选中行 (\(spec.totalChangeLines))", "Unstage Selected Lines (\(spec.totalChangeLines))"),
+                        systemImage: "minus.circle"
+                    )
+                }
+            }
+            if let discardAction = spec.discardAction {
+                Button(role: .destructive, action: discardAction) {
+                    Label(
+                        lang.t("回滚选中行 (\(spec.totalChangeLines))", "Discard Selected Lines (\(spec.totalChangeLines))"),
+                        systemImage: "arrow.uturn.backward"
+                    )
+                }
+            }
+
+            if spec.stageDeletionOnly != nil || spec.unstageDeletionOnly != nil || spec.discardDeletionOnly != nil {
+                Divider()
+                if let fn = spec.stageDeletionOnly {
+                    Button(action: fn) {
+                        Label(lang.t("仅暂存左侧删除行", "Stage Deletion Only"), systemImage: "minus.square")
+                    }
+                }
+                if let fn = spec.stageAdditionOnly {
+                    Button(action: fn) {
+                        Label(lang.t("仅暂存右侧新增行", "Stage Addition Only"), systemImage: "plus.square")
+                    }
+                }
+                if let fn = spec.unstageDeletionOnly {
+                    Button(action: fn) {
+                        Label(lang.t("仅取消暂存删除行", "Unstage Deletion Only"), systemImage: "minus.square")
+                    }
+                }
+                if let fn = spec.unstageAdditionOnly {
+                    Button(action: fn) {
+                        Label(lang.t("仅取消暂存新增行", "Unstage Addition Only"), systemImage: "plus.square")
+                    }
+                }
+                if let fn = spec.discardDeletionOnly {
+                    Button(role: .destructive, action: fn) {
+                        Label(lang.t("仅回滚左侧删除行", "Discard Deletion Only"), systemImage: "arrow.uturn.backward")
+                    }
+                }
+                if let fn = spec.discardAdditionOnly {
+                    Button(role: .destructive, action: fn) {
+                        Label(lang.t("仅回滚右侧新增行", "Discard Addition Only"), systemImage: "arrow.uturn.backward")
+                    }
+                }
+            }
+
+            if spec.stageAction != nil || spec.unstageAction != nil || spec.discardAction != nil {
+                Divider()
+            }
+
+            Button(action: spec.copyAction) {
                 HStack {
-                    Label(L10n.t("复制选中行", "Copy Selected Lines"), systemImage: "doc.on.doc")
+                    Label(lang.t("复制选中行", "Copy Selected Lines"), systemImage: "doc.on.doc")
                     Spacer()
                     Text("⌘C").foregroundStyle(.secondary)
                 }
             }
+            if spec.hasOldCopyText {
+                Button(action: spec.copyOldAction) {
+                    Label(lang.t("复制旧版选中行", "Copy Old Selected Lines"), systemImage: "doc.on.clipboard")
+                }
+            }
         }
         return nil
+    }
+}
+
+// MARK: - Inline Highlight Helper
+
+private func drawDiffCodeText(
+    _ displayString: String,
+    line: DiffLine,
+    at origin: NSPoint,
+    palette: DiffPalette
+) {
+    if line.highlightRanges.isEmpty {
+        (displayString as NSString).draw(
+            at: origin,
+            withAttributes: [
+                .font: DiffRenderCache.monoFont,
+                .foregroundColor: palette.codeText
+            ]
+        )
+    } else {
+        let attr = NSMutableAttributedString(
+            string: displayString,
+            attributes: [
+                .font: DiffRenderCache.monoFont,
+                .foregroundColor: palette.codeText
+            ]
+        )
+        let hlColor = line.kind == .addition ? palette.additionHighlight : palette.deletionHighlight
+        let totalLen = attr.length
+        let chars = Array(displayString)
+        for range in line.highlightRanges {
+            let lower = max(0, min(range.lowerBound, chars.count))
+            let upper = max(lower, min(range.upperBound, chars.count))
+            guard lower < upper else { continue }
+            let nsRange = NSRange(
+                displayString.index(displayString.startIndex, offsetBy: lower)..<displayString.index(displayString.startIndex, offsetBy: upper),
+                in: displayString
+            )
+            if NSMaxRange(nsRange) <= totalLen {
+                attr.addAttribute(.backgroundColor, value: hlColor, range: nsRange)
+            }
+        }
+        attr.draw(at: origin)
     }
 }
 
@@ -600,41 +1123,116 @@ private final class DiffLineCellView: NSTableCellView {
         )
 
         let codeOrigin = NSPoint(x: DiffRenderCache.gutterWidth + 12, y: yText)
+        drawDiffCodeText(displayString, line: line, at: codeOrigin, palette: palette)
+    }
+}
 
-        // Code content (fast plain draw unless inline highlight ranges exist)
-        if line.highlightRanges.isEmpty {
-            (displayString as NSString).draw(
-                at: codeOrigin,
-                withAttributes: [
-                    .font: DiffRenderCache.monoFont,
-                    .foregroundColor: palette.codeText
-                ]
-            )
-        } else {
-            let attr = NSMutableAttributedString(
-                string: displayString,
-                attributes: [
-                    .font: DiffRenderCache.monoFont,
-                    .foregroundColor: palette.codeText
-                ]
-            )
-            let hlColor = line.kind == .addition ? palette.additionHighlight : palette.deletionHighlight
-            let totalLen = attr.length
-            let chars = Array(displayString)
-            for range in line.highlightRanges {
-                let lower = max(0, min(range.lowerBound, chars.count))
-                let upper = max(lower, min(range.upperBound, chars.count))
-                guard lower < upper else { continue }
-                let nsRange = NSRange(
-                    displayString.index(displayString.startIndex, offsetBy: lower)..<displayString.index(displayString.startIndex, offsetBy: upper),
-                    in: displayString
-                )
-                if NSMaxRange(nsRange) <= totalLen {
-                    attr.addAttribute(.backgroundColor, value: hlColor, range: nsRange)
-                }
-            }
-            attr.draw(at: codeOrigin)
+// MARK: - Direct-Draw SideBySideDiffLineCellView
+
+private final class SideBySideDiffLineCellView: NSTableCellView {
+    private var row: SideBySideDiffRow?
+    private var palette: DiffPalette = .light
+    private var leftDisplay: String = ""
+    private var rightDisplay: String = ""
+
+    override var isFlipped: Bool { true }
+
+    func configure(row: SideBySideDiffRow, palette: DiffPalette, language: AppLanguage) {
+        self.row = row
+        self.palette = palette
+        self.leftDisplay = row.left.map { DiffRenderCache.displayText(for: $0.content, language: language) } ?? ""
+        self.rightDisplay = row.right.map { DiffRenderCache.displayText(for: $0.content, language: language) } ?? ""
+        needsDisplay = true
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let row else { return }
+
+        let midX = floor(bounds.width / 2.0)
+        let leftRect = NSRect(x: 0, y: 0, width: midX, height: bounds.height)
+        let rightRect = NSRect(x: midX + 1, y: 0, width: max(0, bounds.width - midX - 1), height: bounds.height)
+
+        drawSide(
+            line: row.left,
+            displayString: leftDisplay,
+            rect: leftRect,
+            isLeft: true
+        )
+
+        // Center divider
+        palette.gutterDivider.setFill()
+        NSRect(x: midX, y: 0, width: 1, height: bounds.height).fill()
+
+        drawSide(
+            line: row.right,
+            displayString: rightDisplay,
+            rect: rightRect,
+            isLeft: false
+        )
+    }
+
+    private func drawSide(line: DiffLine?, displayString: String, rect: NSRect, isLeft: Bool) {
+        guard let line else {
+            palette.emptySideBG.setFill()
+            rect.fill()
+            return
         }
+
+        switch line.kind {
+        case .addition:
+            palette.additionBG.setFill()
+            rect.fill()
+        case .deletion:
+            palette.deletionBG.setFill()
+            rect.fill()
+        case .context, .meta:
+            break
+        }
+
+        let gutterX = rect.origin.x + 46
+        palette.gutterDivider.setFill()
+        NSRect(x: gutterX, y: 0, width: 1, height: rect.height).fill()
+
+        let yText: CGFloat = 3.5
+        let numAttrs: [NSAttributedString.Key: Any] = [
+            .font: DiffRenderCache.lineNumberFont,
+            .foregroundColor: palette.lineNumberText
+        ]
+
+        let lineNum = isLeft ? line.oldLineNumber : line.newLineNumber
+        if let lineNum {
+            let s = String(lineNum) as NSString
+            let w = s.size(withAttributes: numAttrs).width
+            s.draw(at: NSPoint(x: rect.origin.x + max(4, 41 - w), y: yText + 0.5), withAttributes: numAttrs)
+        }
+
+        let prefixChar: String
+        let prefixColor: NSColor
+        switch line.kind {
+        case .addition:
+            prefixChar = "+"
+            prefixColor = palette.additionPrefix
+        case .deletion:
+            prefixChar = "-"
+            prefixColor = palette.deletionPrefix
+        case .context, .meta:
+            prefixChar = " "
+            prefixColor = palette.secondaryText
+        }
+        (prefixChar as NSString).draw(
+            at: NSPoint(x: gutterX + 5, y: yText),
+            withAttributes: [
+                .font: DiffRenderCache.monoBoldFont,
+                .foregroundColor: prefixColor
+            ]
+        )
+
+        let codeX = gutterX + 18
+        let codeClip = NSRect(x: codeX, y: 0, width: max(0, rect.maxX - codeX - 4), height: rect.height)
+        NSGraphicsContext.saveGraphicsState()
+        codeClip.clip()
+        drawDiffCodeText(displayString, line: line, at: NSPoint(x: codeX, y: yText), palette: palette)
+        NSGraphicsContext.restoreGraphicsState()
     }
 }
 

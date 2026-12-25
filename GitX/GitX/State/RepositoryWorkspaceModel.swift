@@ -1341,6 +1341,39 @@ final class RepositoryWorkspaceModel {
         }
     }
 
+    func stageLines(file: DiffFile, lineIDs: Set<Int>) async {
+        guard !lineIDs.isEmpty else { return }
+        do {
+            try await GitService.stageLines(at: repository.path, file: file, selectedLineIDs: lineIDs)
+            await refreshStatusAndChanges()
+            appStore?.showToast(L10n.t("已暂存选中的 \(lineIDs.count) 行变更", "Staged \(lineIDs.count) selected line(s)"))
+        } catch {
+            appStore?.showToast(L10n.t("暂存选中行失败：\(error.localizedDescription)", "Stage lines failed: \(error.localizedDescription)"), isError: true)
+        }
+    }
+
+    func unstageLines(file: DiffFile, lineIDs: Set<Int>) async {
+        guard !lineIDs.isEmpty else { return }
+        do {
+            try await GitService.unstageLines(at: repository.path, file: file, selectedLineIDs: lineIDs)
+            await refreshStatusAndChanges()
+            appStore?.showToast(L10n.t("已取消暂存选中的 \(lineIDs.count) 行变更", "Unstaged \(lineIDs.count) selected line(s)"))
+        } catch {
+            appStore?.showToast(L10n.t("取消暂存选中行失败：\(error.localizedDescription)", "Unstage lines failed: \(error.localizedDescription)"), isError: true)
+        }
+    }
+
+    func discardLines(file: DiffFile, lineIDs: Set<Int>) async {
+        guard !lineIDs.isEmpty else { return }
+        do {
+            try await GitService.discardLines(at: repository.path, file: file, selectedLineIDs: lineIDs)
+            await refreshStatusAndChanges()
+            appStore?.showToast(L10n.t("已回滚选中的 \(lineIDs.count) 行变更", "Discarded \(lineIDs.count) selected line(s)"))
+        } catch {
+            appStore?.showToast(L10n.t("回滚选中行失败：\(error.localizedDescription)", "Discard lines failed: \(error.localizedDescription)"), isError: true)
+        }
+    }
+
     // MARK: - Commit & AI
 
     func toggleAmend(_ enabled: Bool) async {
