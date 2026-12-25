@@ -804,12 +804,36 @@ struct HistoryView: View {
                         onDiscardHunk: { diffFile, hunk in
                             Task { await model.discardHunk(file: diffFile, hunk: hunk) }
                         },
+                        onStageLines: { diffFile, lineIDs in
+                            Task { await model.stageLines(file: diffFile, lineIDs: lineIDs) }
+                        },
+                        onUnstageLines: { diffFile, lineIDs in
+                            Task { await model.unstageLines(file: diffFile, lineIDs: lineIDs) }
+                        },
+                        onDiscardLines: { diffFile, lineIDs in
+                            confirmDialog = GlassConfirmDialogData(
+                                title: lang.t("确认回滚选中的 \(lineIDs.count) 行变更？", "Discard \(lineIDs.count) selected line(s)?"),
+                                subtitle: diffFile.newPath,
+                                message: lang.t("该操作将直接丢弃工作区中选中的修改行，且无法通过 Git 撤销。", "This will permanently discard the selected line changes from your working tree."),
+                                confirmTitle: lang.t("确认回滚", "Discard Lines"),
+                                symbol: "arrow.uturn.backward",
+                                accentIndex: 0,
+                                isDestructive: true
+                            ) {
+                                Task { await model.discardLines(file: diffFile, lineIDs: lineIDs) }
+                            }
+                        },
                         onShowFileHistory: file.isUntracked ? nil : {
                             model.openFileHistory(path: file.path)
                         },
                         onShowBlame: file.isUntracked ? nil : {
                             model.openFileBlame(path: file.path)
-                        }
+                        },
+                        imageSource: ImageDiffSource.forWorkingChange(
+                            repoPath: model.repository.path,
+                            file: file,
+                            staged: model.changesViewMode == .changelists ? false : model.selectedFileIsStaged
+                        )
                     )
                 }
             } else if model.isComparingTwoCommits,
@@ -826,6 +850,20 @@ struct HistoryView: View {
                     onShowBlame: model.inlineCompareSelectedFile.flatMap { stat -> (() -> Void)? in
                         guard stat.status != "D" else { return nil }
                         return { model.openFileBlame(path: stat.path, revision: targetCommit.hash) }
+                    },
+                    imageSource: model.inlineCompareSelectedFile.flatMap { stat -> ImageDiffSource? in
+                        guard ImageDiffService.isSupportedImagePath(stat.path)
+                            || (stat.oldPath.map(ImageDiffService.isSupportedImagePath) ?? false) else {
+                            return nil
+                        }
+                        let st = stat.status.prefix(1)
+                        return ImageDiffSource(
+                            repoPath: model.repository.path,
+                            oldPath: stat.oldPath,
+                            newPath: stat.path,
+                            oldRef: st == "A" ? nil : .revision(baseCommit.hash),
+                            newRef: st == "D" ? nil : .revision(targetCommit.hash)
+                        )
                     }
                 )
             } else if let commit = model.selectedCommit, model.commitDetailFilesTab == .fullTree {
@@ -844,7 +882,16 @@ struct HistoryView: View {
                     onShowBlame: (model.selectedCommit != nil && model.selectedCommitFilePath != nil && activeStat?.status != "D") ? {
                         guard let commit = model.selectedCommit, let path = model.selectedCommitFilePath else { return }
                         model.openFileBlame(path: path, revision: commit.hash)
-                    } : nil
+                    } : nil,
+                    imageSource: (model.selectedCommit != nil && model.selectedCommitFilePath != nil)
+                        ? ImageDiffSource.forCommitFile(
+                            repoPath: model.repository.path,
+                            commitHash: model.selectedCommit!.hash,
+                            filePath: model.selectedCommitFilePath!,
+                            oldPath: activeStat?.oldPath,
+                            status: activeStat?.status
+                        )
+                        : nil
                 )
             }
         }
@@ -1990,7 +2037,16 @@ struct HistoryView: View {
                         files: model.selectedTreeFileDiff,
                         isLoading: model.isLoadingTreeFilePreview,
                         headerTitle: nil,
-                        mode: .readOnly
+                        mode: .readOnly,
+                        imageSource: ImageDiffService.isSupportedImagePath(entry.path)
+                            ? ImageDiffSource(
+                                repoPath: model.repository.path,
+                                oldPath: nil,
+                                newPath: entry.path,
+                                oldRef: .revision(commit.hash),
+                                newRef: .workingTree
+                            )
+                            : nil
                     )
                 }
             } else {

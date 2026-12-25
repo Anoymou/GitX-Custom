@@ -207,7 +207,12 @@ struct ChangesView: View {
                             },
                             onShowBlame: file.isUntracked ? nil : {
                                 model.openFileBlame(path: file.path)
-                            }
+                            },
+                            imageSource: ImageDiffSource.forWorkingChange(
+                                repoPath: model.repository.path,
+                                file: file,
+                                staged: isChangeListMode ? false : model.selectedFileIsStaged
+                            )
                         )
                     }
                 } else {

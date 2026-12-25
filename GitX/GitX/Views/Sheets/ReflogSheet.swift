@@ -741,7 +741,19 @@ struct ReflogSheet: View {
                             files: vm.diffFiles,
                             isLoading: vm.isLoadingDiff,
                             headerTitle: vm.selectedFilePath,
-                            mode: .readOnly
+                            mode: .readOnly,
+                            imageSource: {
+                                guard let entry = vm.selectedEntry,
+                                      let path = vm.selectedFilePath else { return nil }
+                                let stat = vm.commitFiles.first { $0.path == path }
+                                return ImageDiffSource.forCommitFile(
+                                    repoPath: model.repository.path,
+                                    commitHash: entry.hash,
+                                    filePath: path,
+                                    oldPath: stat?.oldPath,
+                                    status: stat?.status
+                                )
+                            }()
                         )
                     }
                 }

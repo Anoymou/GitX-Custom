@@ -385,6 +385,34 @@ struct CompareRevisionsSheet: View {
                                 let rev = vm.target.isWorkingTree ? nil : vm.target.ref
                                 nestedInspector = FileInspectorRequest(mode: .blame, filePath: file.path, initialRevision: rev)
                             }
+                        },
+                        imageSource: vm.selectedFile.flatMap { file -> ImageDiffSource? in
+                            guard ImageDiffService.isSupportedImagePath(file.path)
+                                || (file.oldPath.map(ImageDiffService.isSupportedImagePath) ?? false) else {
+                                return nil
+                            }
+                            let st = file.status.prefix(1)
+                            let oldRef: ImageRevisionRef?
+                            if st == "A" {
+                                oldRef = nil
+                            } else if vm.mode == .threeDot && !vm.base.isWorkingTree && !vm.target.isWorkingTree {
+                                oldRef = .mergeBase(vm.base.ref, vm.target.ref)
+                            } else {
+                                oldRef = vm.base.isWorkingTree ? .workingTree : .revision(vm.base.ref)
+                            }
+                            let newRef: ImageRevisionRef?
+                            if st == "D" {
+                                newRef = nil
+                            } else {
+                                newRef = vm.target.isWorkingTree ? .workingTree : .revision(vm.target.ref)
+                            }
+                            return ImageDiffSource(
+                                repoPath: vm.repoPath,
+                                oldPath: file.oldPath,
+                                newPath: file.path,
+                                oldRef: oldRef,
+                                newRef: newRef
+                            )
                         }
                     )
                 }

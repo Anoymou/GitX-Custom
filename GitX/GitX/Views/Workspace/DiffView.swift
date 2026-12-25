@@ -26,16 +26,43 @@ struct DiffView: View {
     var onDiscardLines: ((DiffFile, Set<Int>) -> Void)? = nil
     var onShowFileHistory: (() -> Void)? = nil
     var onShowBlame: (() -> Void)? = nil
+    var imageSource: ImageDiffSource? = nil
 
     @AppStorage("gitx.diffDisplayStyle") private var diffStyleRaw: String = DiffDisplayStyle.unified.rawValue
+    @AppStorage("gitx.imageDiffMode") private var imageDiffModeRaw: String = ImageDiffCompareMode.sideBySide.rawValue
     @State private var selectedGroups: [DiffLineSelectionGroup] = []
     @State private var clearSelectionToken: Int = 0
+    @State private var loadedImagePayload: ImageDiffPayload? = nil
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.appLanguage) private var lang
 
     private var diffStyle: DiffDisplayStyle {
         DiffDisplayStyle(rawValue: diffStyleRaw) ?? .unified
+    }
+
+    private var imageDiffMode: ImageDiffCompareMode {
+        ImageDiffCompareMode(rawValue: imageDiffModeRaw) ?? .sideBySide
+    }
+
+    private var imageDiffModeBinding: Binding<ImageDiffCompareMode> {
+        Binding(
+            get: { imageDiffMode },
+            set: { imageDiffModeRaw = $0.rawValue }
+        )
+    }
+
+    private var isImagePreviewMode: Bool {
+        guard let imageSource,
+              ImageDiffService.isSupportedImagePath(imageSource.newPath)
+              || (imageSource.oldPath.map(ImageDiffService.isSupportedImagePath) ?? false) else {
+            return false
+        }
+        return files.isEmpty || files.allSatisfy(\.isBinary)
+    }
+
+    private var isPureNonImageBinary: Bool {
+        !isImagePreviewMode && !files.isEmpty && files.allSatisfy(\.isBinary)
     }
 
     private var diffStyleBinding: Binding<DiffDisplayStyle> {
@@ -73,7 +100,7 @@ struct DiffView: View {
         VStack(alignment: .leading, spacing: 0) {
             if let title = headerTitle ?? files.first?.newPath {
                 HStack(spacing: 10) {
-                    Image(systemName: "doc.text")
+                    Image(systemName: isImagePreviewMode ? "photo" : "doc.text")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.secondary)
                     Text(title)
@@ -82,15 +109,29 @@ struct DiffView: View {
                         .truncationMode(.middle)
                     Spacer()
 
-                    GlassPillSegmentedControl(
-                        options: DiffDisplayStyle.allCases,
-                        selection: diffStyleBinding,
-                        label: { $0.title(in: lang) },
-                        icon: { $0.icon },
-                        size: .compact
-                    )
-                    .fixedSize()
-                    .help(lang.t("切换统一视图与左右分栏对比", "Switch between unified and side-by-side diff"))
+                    if isImagePreviewMode {
+                        if loadedImagePayload?.hasBothImages == true {
+                            GlassPillSegmentedControl(
+                                options: ImageDiffCompareMode.allCases,
+                                selection: imageDiffModeBinding,
+                                label: { $0.title(in: lang) },
+                                icon: { $0.icon },
+                                size: .compact
+                            )
+                            .fixedSize()
+                            .help(lang.t("切换图片对比模式（并排 / 卷帘 / 叠加）", "Switch image diff mode (Side-by-Side / Swipe / Onion)"))
+                        }
+                    } else if !isPureNonImageBinary {
+                        GlassPillSegmentedControl(
+                            options: DiffDisplayStyle.allCases,
+                            selection: diffStyleBinding,
+                            label: { $0.title(in: lang) },
+                            icon: { $0.icon },
+                            size: .compact
+                        )
+                        .fixedSize()
+                        .help(lang.t("切换统一视图与左右分栏对比", "Switch between unified and side-by-side diff"))
+                    }
 
                     if let onShowFileHistory {
                         GlassCircleIconButton(
@@ -132,7 +173,7 @@ struct DiffView: View {
                 GlassHairlineDivider()
             }
 
-            if canShowLineActionBar {
+            if canShowLineActionBar && !isImagePreviewMode {
                 lineSelectionActionBar
                 GlassHairlineDivider()
             }
@@ -140,6 +181,24 @@ struct DiffView: View {
             if isLoading {
                 ProgressView(lang.t("加载 Diff...", "Loading diff..."))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if isImagePreviewMode, let imageSource {
+                ImageDiffView(
+                    source: imageSource,
+                    compareMode: imageDiffMode,
+                    onPayloadLoaded: { payload in
+                        loadedImagePayload = payload
+                    }
+                )
+            } else if isPureNonImageBinary {
+                VStack(spacing: 8) {
+                    Image(systemName: "doc.zipper")
+                        .font(.system(size: 28))
+                        .foregroundStyle(.tertiary)
+                    Text(lang.t("二进制文件，暂不预览文本 Diff", "Binary file — text diff preview unavailable"))
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if files.isEmpty {
                 VStack(spacing: 8) {
                     Image(systemName: "doc.plaintext")
@@ -192,6 +251,9 @@ struct DiffView: View {
         }
         .onChange(of: mode) { _, _ in
             selectedGroups = []
+        }
+        .onChange(of: imageSource) { _, _ in
+            loadedImagePayload = nil
         }
     }
 

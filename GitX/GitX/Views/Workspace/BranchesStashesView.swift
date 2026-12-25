@@ -423,7 +423,23 @@ struct BranchesStashesView: View {
             DiffView(
                 files: model.selectedStashDiffFiles,
                 headerTitle: model.selectedStash.map { "\($0.ref) · \($0.message)" },
-                mode: .readOnly
+                mode: .readOnly,
+                imageSource: {
+                    guard let stash = model.selectedStash,
+                          model.selectedStashDiffFiles.count == 1,
+                          let onlyFile = model.selectedStashDiffFiles.first,
+                          onlyFile.isBinary,
+                          ImageDiffService.isSupportedImagePath(onlyFile.newPath) else {
+                        return nil
+                    }
+                    return ImageDiffSource(
+                        repoPath: model.repository.path,
+                        oldPath: onlyFile.oldPath,
+                        newPath: onlyFile.newPath,
+                        oldRef: .revision("\(stash.ref)^1"),
+                        newRef: .revision(stash.ref)
+                    )
+                }()
             )
         }
     }
