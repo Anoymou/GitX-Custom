@@ -205,6 +205,8 @@ public sealed partial class MainWindow
                         {
                             Entry(m, T("切换到此分支", "Switch to branch"), () => ActivateLocal(name));
                             Entry(m, T("合并到当前分支", "Merge into current"), () => RunGit(() => currentRepo.Action("merge", name)));
+                            Entry(m, T("变基当前分支到此分支", "Rebase current onto this"), () => RebaseOntoBranchAsync(name));
+                            Entry(m, T("交互式变基到此分支…", "Interactive rebase onto this…"), () => OpenInteractiveRebaseDialog(name, name));
                         }
                         Entry(m, T("与当前分支对比", "Compare with current"), () =>
                             ShowCompareResult(new CompareEndpoint("branch", snapshot?.Branch ?? "HEAD", snapshot?.Branch ?? "HEAD"),
@@ -433,6 +435,8 @@ public sealed partial class MainWindow
                         AddRow(b, subtitle, null,
                             (trees.Any(t => t.Occupies(b)) ? T("前往工作树", "Open worktree") : T("切换", "Switch"), () => ActivateLocal(b), false),
                             (T("合并到当前", "Merge"), () => RunGit(() => repo.Action("merge", b)), false),
+                            (T("变基到此", "Rebase"), () => RebaseOntoBranchAsync(b), false),
+                            (T("交互变基…", "Rebase -i…"), () => OpenInteractiveRebaseDialog(b, b), false),
                             (T("删除", "Delete"), () => RunGit(() => repo.Action("delete", b)), true));
                 }
                 break;

@@ -23,8 +23,9 @@ internal static class Commands
             ?? throw new FileNotFoundException("请先安装 Git for Windows。 / Install Git for Windows first.");
     }
 
-    public static async Task<string> Run(string executable, string directory, IEnumerable<string> args,
-        CancellationToken token, string? input = null, bool allowDifference = false, int limit = 8_000_000)
+    public static async Task<(int ExitCode, string Stdout, string Stderr)> RunWithResult(
+        string executable, string directory, IEnumerable<string> args, CancellationToken token,
+        string? input = null, int limit = 8_000_000, IReadOnlyDictionary<string, string>? extraEnv = null)
     {
         token.ThrowIfCancellationRequested();
         var start = new ProcessStartInfo(executable)
@@ -37,6 +38,9 @@ internal static class Commands
         foreach (var arg in args) start.ArgumentList.Add(arg);
         start.Environment["GIT_TERMINAL_PROMPT"] = "0";
         start.Environment["GIT_EDITOR"] = "true";
+        if (extraEnv != null)
+            foreach (var (k, v) in extraEnv)
+                start.Environment[k] = v;
         using var process = Process.Start(start) ?? throw new IOException(executable);
         void Stop()
         {
@@ -69,10 +73,7 @@ internal static class Commands
                 if (input != null) await writer.WriteAsync(input.AsMemory(), token).ConfigureAwait(false);
             await Task.WhenAll(output, error, process.WaitForExitAsync(token)).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
-            if (process.ExitCode != 0 && !(allowDifference && process.ExitCode == 1))
-                throw new IOException(string.IsNullOrWhiteSpace(error.Result)
-                    ? $"{Path.GetFileName(executable)} ({process.ExitCode})" : error.Result.Trim());
-            return output.Result;
+            return (process.ExitCode, output.Result, error.Result);
         }
         catch
         {
@@ -80,6 +81,18 @@ internal static class Commands
             token.ThrowIfCancellationRequested();
             throw;
         }
+    }
+
+    public static async Task<string> Run(string executable, string directory, IEnumerable<string> args,
+        CancellationToken token, string? input = null, bool allowDifference = false, int limit = 8_000_000,
+        IReadOnlyDictionary<string, string>? extraEnv = null)
+    {
+        var (exitCode, stdout, stderr) = await RunWithResult(executable, directory, args, token, input, limit, extraEnv)
+            .ConfigureAwait(false);
+        if (exitCode != 0 && !(allowDifference && exitCode == 1))
+            throw new IOException(string.IsNullOrWhiteSpace(stderr)
+                ? $"{Path.GetFileName(executable)} ({exitCode})" : stderr.Trim());
+        return stdout;
     }
 
     public static async Task<(byte[] Data, bool Truncated)> RunBytes(string executable, string directory,
