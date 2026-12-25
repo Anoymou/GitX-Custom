@@ -287,6 +287,7 @@ final class RepositoryWorkspaceModel {
     var activeCompareRequest: CompareRequest? = nil
     var pinnedCompareBase: CompareEndpoint? = nil
     var showReflogSheet: Bool = false
+    var activeInteractiveRebaseRequest: InteractiveRebaseRequest? = nil
 
     // Inline two-commit comparison in HistoryView
     var comparedCommitBase: GitCommit? = nil
@@ -1127,6 +1128,50 @@ final class RepositoryWorkspaceModel {
         }
     }
 
+    func skipCurrentOperation() async {
+        guard let op = operationInProgress, op.kind == .rebase || op.kind == .cherryPick || op.kind == .revert else { return }
+        isBusy = true
+        busyMessage = op.kind.skipTitle(in: L10n.current)
+        errorMessage = nil
+        defer {
+            isBusy = false
+            busyMessage = ""
+            if !pendingWatcherKinds.isEmpty {
+                Task { [weak self] in
+                    await self?.drainPendingWatcherEvents()
+                }
+            }
+        }
+
+        do {
+            try await GitService.skipOperation(at: repository.path, kind: op.kind)
+            activeConflictFile = nil
+            await refreshStatusAndChanges()
+            await loadBranchesAndMeta(force: true)
+            if historyLoadedOnce {
+                await loadHistory(reset: true, preserveSelection: true)
+            }
+            if !statusSummary.isMissing {
+                lastKnownRefsFingerprint = await GitService.refsFingerprint(
+                    at: repository.path,
+                    currentBranch: statusSummary.currentBranch
+                )
+            }
+            lastAutoSyncAt = Date()
+            if hasConflicts {
+                selectedTab = .changes
+                selectFirstConflictedFile()
+                appStore?.showToast(L10n.t("已跳过当前提交，下一个提交存在冲突", "Skipped commit; next commit has conflicts"), isError: true)
+            } else {
+                appStore?.showToast(L10n.t("已跳过当前提交", "Skipped commit"))
+            }
+        } catch {
+            await refreshStatusAndChanges()
+            errorMessage = error.localizedDescription
+            appStore?.showToast(error.localizedDescription, isError: true)
+        }
+    }
+
     func recoverFromReflog(branchName: String, commitHash: String, checkout: Bool) async -> String? {
         do {
             try await GitService.recoverCommitAsBranch(
@@ -1144,6 +1189,108 @@ final class RepositoryWorkspaceModel {
             return nil
         } catch {
             return BranchActionError.detail(error)
+        }
+    }
+
+    func openInteractiveRebase(baseRef: String, displayName: String, isRoot: Bool = false) {
+        activeInteractiveRebaseRequest = InteractiveRebaseRequest(
+            baseRef: baseRef,
+            baseDisplayName: displayName,
+            isRootRebase: isRoot
+        )
+    }
+
+    func rebaseOnto(branchName: String, autoStash: Bool = false) async {
+        isBusy = true
+        busyMessage = L10n.t("变基到 \(branchName)...", "Rebasing onto \(branchName)...")
+        errorMessage = nil
+        defer {
+            isBusy = false
+            busyMessage = ""
+            if !pendingWatcherKinds.isEmpty {
+                Task { [weak self] in
+                    await self?.drainPendingWatcherEvents()
+                }
+            }
+        }
+
+        do {
+            let outcome = try await GitService.rebase(at: repository.path, onto: branchName, autoStash: autoStash)
+            await refreshStatusAndChanges()
+            await loadBranchesAndMeta(force: true)
+            if historyLoadedOnce {
+                await loadHistory(reset: true, preserveSelection: true)
+            }
+            if !statusSummary.isMissing {
+                lastKnownRefsFingerprint = await GitService.refsFingerprint(
+                    at: repository.path,
+                    currentBranch: statusSummary.currentBranch
+                )
+            }
+            lastAutoSyncAt = Date()
+            switch outcome {
+            case .completed:
+                appStore?.showToast(L10n.t("已变基到 \(branchName)", "Rebased onto \(branchName)"))
+            case .pausedForConflict:
+                selectedTab = .changes
+                selectFirstConflictedFile()
+                appStore?.showToast(L10n.t("变基产生冲突，请解决冲突后继续变基", "Rebase hit conflicts. Resolve them and continue."), isError: true)
+            case .pausedForEdit:
+                appStore?.showToast(L10n.t("变基已暂停，请完成编辑后继续变基", "Rebase paused. Finish editing and continue."))
+            }
+        } catch {
+            await refreshStatusAndChanges()
+            errorMessage = error.localizedDescription
+            appStore?.showToast(error.localizedDescription, isError: true)
+        }
+    }
+
+    /// Returns an error message on failure, or `nil` when the rebase completed or paused cleanly.
+    func executeInteractiveRebase(plan: InteractiveRebasePlan) async -> String? {
+        isBusy = true
+        busyMessage = L10n.t("执行交互式变基...", "Running interactive rebase...")
+        errorMessage = nil
+        defer {
+            isBusy = false
+            busyMessage = ""
+            if !pendingWatcherKinds.isEmpty {
+                Task { [weak self] in
+                    await self?.drainPendingWatcherEvents()
+                }
+            }
+        }
+
+        do {
+            let outcome = try await GitService.runInteractiveRebase(at: repository.path, plan: plan)
+            await refreshStatusAndChanges()
+            await loadBranchesAndMeta(force: true)
+            if historyLoadedOnce {
+                await loadHistory(reset: true, preserveSelection: true)
+            }
+            if !statusSummary.isMissing {
+                lastKnownRefsFingerprint = await GitService.refsFingerprint(
+                    at: repository.path,
+                    currentBranch: statusSummary.currentBranch
+                )
+            }
+            lastAutoSyncAt = Date()
+            switch outcome {
+            case .completed:
+                appStore?.showToast(L10n.t("交互式变基已完成", "Interactive rebase completed"))
+            case .pausedForConflict:
+                selectedTab = .changes
+                selectFirstConflictedFile()
+                appStore?.showToast(L10n.t("交互式变基产生冲突，请解决后继续变基", "Interactive rebase paused with conflicts."), isError: true)
+            case .pausedForEdit:
+                appStore?.showToast(L10n.t("已停在 Edit 提交处，修改后点击顶部「继续变基」", "Paused for Edit. Modify files and click Continue Rebase."))
+            }
+            return nil
+        } catch {
+            await refreshStatusAndChanges()
+            let message = error.localizedDescription
+            errorMessage = message
+            appStore?.showToast(message, isError: true)
+            return message
         }
     }
 

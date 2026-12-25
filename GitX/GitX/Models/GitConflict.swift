@@ -126,6 +126,15 @@ enum GitOperationKind: String, Equatable, Sendable {
         }
     }
 
+    func skipTitle(in lang: AppLanguage) -> String {
+        switch self {
+        case .rebase: return lang.t("跳过此提交", "Skip Commit")
+        case .cherryPick: return lang.t("跳过此提交", "Skip Commit")
+        case .revert: return lang.t("跳过此提交", "Skip Commit")
+        case .merge: return lang.t("跳过", "Skip")
+        }
+    }
+
     var icon: String {
         switch self {
         case .merge: return "arrow.triangle.merge"
@@ -140,6 +149,19 @@ struct GitOperationInProgress: Equatable, Sendable {
     let kind: GitOperationKind
     let sourceLabel: String?
     let defaultCommitMessage: String?
+    let isPausedForEdit: Bool
+
+    init(
+        kind: GitOperationKind,
+        sourceLabel: String?,
+        defaultCommitMessage: String?,
+        isPausedForEdit: Bool = false
+    ) {
+        self.kind = kind
+        self.sourceLabel = sourceLabel
+        self.defaultCommitMessage = defaultCommitMessage
+        self.isPausedForEdit = isPausedForEdit
+    }
 
     var isRebase: Bool { kind == .rebase }
 

@@ -111,7 +111,6 @@ struct HistoryView: View {
                         .accessibilityLabel(lang.t("操作历史与恢复 (Reflog)", "Operation History & Recovery (Reflog)"))
                         .help(lang.t("打开 Reflog 操作历史与恢复", "Open Reflog recovery history"))
 
-
                         Spacer(minLength: 4)
 
                         HStack(spacing: 6) {
@@ -466,6 +465,12 @@ struct HistoryView: View {
                 Task { await model.revertCommit(row.commit.hash) }
             }
             Divider()
+            Button(lang.t("交互式变基到此提交之上…", "Interactive Rebase onto Here…"), systemImage: "arrow.triangle.swap") {
+                model.openInteractiveRebase(
+                    baseRef: row.commit.hash,
+                    displayName: row.commit.shortHash
+                )
+            }
             GlassSubmenu(lang.t("重置当前分支到此提交 (Reset)", "Reset Current Branch to Commit"), icon: "arrow.uturn.backward") {
                 Button(lang.t("Soft (保留暂存区和工作区)", "Soft (keep index and working tree)"), systemImage: "square.3.layers.3d") {
                     confirmReset(hash: row.commit.hash, mode: "--soft")

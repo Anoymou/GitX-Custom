@@ -258,6 +258,12 @@ struct RepoRefDrawerView: View {
                 Button(lang.t("合并到当前分支", "Merge into Current Branch"), systemImage: "arrow.triangle.merge") {
                     Task { await model.mergeBranch(branch.name) }
                 }
+                Button(lang.t("变基当前分支到此分支", "Rebase Current Branch onto This"), systemImage: "arrow.triangle.swap") {
+                    Task { await model.rebaseOnto(branchName: branch.name, autoStash: !model.changes.isEmpty) }
+                }
+                Button(lang.t("交互式变基到此分支…", "Interactive Rebase onto This…"), systemImage: "list.bullet.indent") {
+                    model.openInteractiveRebase(baseRef: branch.name, displayName: branch.name)
+                }
             } else if !branch.isCurrent {
                 if branch.isRemote {
                     Button(lang.t("基于远程分支新建并跟踪…", "New Tracking Branch…"), systemImage: "plus.circle") {
@@ -278,6 +284,12 @@ struct RepoRefDrawerView: View {
                 }
                 Button(lang.t("合并到当前分支", "Merge into Current Branch"), systemImage: "arrow.triangle.merge") {
                     Task { await model.mergeBranch(branch.name) }
+                }
+                Button(lang.t("变基当前分支到此分支", "Rebase Current Branch onto This"), systemImage: "arrow.triangle.swap") {
+                    Task { await model.rebaseOnto(branchName: branch.name, autoStash: !model.changes.isEmpty) }
+                }
+                Button(lang.t("交互式变基到此分支…", "Interactive Rebase onto This…"), systemImage: "list.bullet.indent") {
+                    model.openInteractiveRebase(baseRef: branch.name, displayName: branch.name)
                 }
                 if !branch.isRemote {
                     Divider()

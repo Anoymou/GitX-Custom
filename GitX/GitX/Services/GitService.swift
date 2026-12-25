@@ -1527,10 +1527,12 @@ enum GitService {
             } else {
                 label = headName
             }
+            let isPausedForEdit = fm.fileExists(atPath: (gitDir as NSString).appendingPathComponent("rebase-merge/stopped-sha"))
             return GitOperationInProgress(
                 kind: .rebase,
                 sourceLabel: label,
-                defaultCommitMessage: readTrimmed("MERGE_MSG")
+                defaultCommitMessage: readTrimmed("MERGE_MSG"),
+                isPausedForEdit: isPausedForEdit
             )
         }
 
