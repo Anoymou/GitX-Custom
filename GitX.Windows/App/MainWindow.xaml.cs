@@ -159,17 +159,25 @@ public sealed partial class MainWindow : Window
     {
         preview?.Cancel();
         preview = null;
+        selectedDiffLineKeys.Clear();
+        currentChangeDiffLines = [];
         ChangesListHost.Children.Clear();
         Lines.ItemsSource = null;
+        SideBySideDiffHost.Children.Clear();
+        SideBySideDiffHost.Visibility = Visibility.Collapsed;
+        LineSelectionBar.Visibility = Visibility.Collapsed;
     }
 
     private void ClearHistoryVisuals()
     {
         commitPreview?.Cancel();
         commitPreview = null;
+        currentCommitDiffLines = [];
         History.ItemsSource = null;
         CommitFilesList.Items.Clear();
         CommitDiffLines.ItemsSource = null;
+        CommitSideBySideHost.Children.Clear();
+        CommitSideBySideHost.Visibility = Visibility.Collapsed;
     }
 
     private void ClearWorkspaceVisuals()
@@ -264,6 +272,7 @@ public sealed partial class MainWindow : Window
         StashButton.Content = T("贮藏", "Stash");
         BranchButton.Content = T("+ 分支", "+ Branch");
         CompareQuickButton.Content = T("对比", "Compare");
+        UpdateDiffStyleButtons();
         ToolTipService.SetToolTip(RefreshButton, T("刷新 (F5)", "Refresh (F5)"));
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(RefreshButton, T("刷新", "Refresh"));
 
@@ -932,6 +941,10 @@ public sealed partial class MainWindow : Window
         using var req = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         commitPreview = req;
         CommitDiffLines.ItemsSource = null;
+        currentCommitDiffLines = [];
+        CommitSideBySideHost.Children.Clear();
+        CommitSideBySideHost.Visibility = Visibility.Collapsed;
+        CommitDiffStyleToggle.Visibility = Visibility.Visible;
         CommitDiffScroll.ChangeView(0, 0, null, true);
         CommitDiffHint.Text = T("正在载入…", "Loading…");
         UpdateBackToSplitVisibility();
@@ -942,8 +955,9 @@ public sealed partial class MainWindow : Window
                 var diff = await repo.PreviewCommitFile(commit.Hash, cf.Path, cf.OldPath, req.Token);
                 req.Token.ThrowIfCancellationRequested();
                 CommitDiffTitle.Text = cf.OldPath != null ? $"{cf.OldPath} → {cf.Path}" : cf.Path;
+                currentCommitDiffLines = diff;
                 CommitDiffHint.Text = diff.Length == 0 ? T("没有可预览的差异", "No diff available") : "";
-                CommitDiffLines.ItemsSource = diff.Select(l => new LineItem(l)).ToArray();
+                RenderCurrentCommitDiffSurface();
                 UpdateBackToSplitVisibility();
             }
             else if (item.Tag is TreeEntry te)
@@ -958,9 +972,10 @@ public sealed partial class MainWindow : Window
                 else
                 {
                     var lines = blob.Text.Split('\n').Take(2000)
-                        .Select((t, i) => new LineItem(new DiffLine("context", t.TrimEnd('\r'), i + 1, i + 1))).ToArray();
+                        .Select((t, i) => new DiffLine("context", t.TrimEnd('\r'), i + 1, i + 1)).ToArray();
+                    currentCommitDiffLines = lines;
                     CommitDiffHint.Text = lines.Length == 0 ? T("空文件", "Empty file") : "";
-                    CommitDiffLines.ItemsSource = lines;
+                    RenderCurrentCommitDiffSurface();
                 }
                 UpdateBackToSplitVisibility();
             }
@@ -975,7 +990,13 @@ public sealed partial class MainWindow : Window
         UpdateActions();
         preview?.Cancel();
         preview = null;
+        selectedDiffLineKeys.Clear();
+        currentChangeDiffLines = [];
         Lines.ItemsSource = null;
+        SideBySideDiffHost.Children.Clear();
+        SideBySideDiffHost.Visibility = Visibility.Collapsed;
+        LineSelectionBar.Visibility = Visibility.Collapsed;
+        DiffStyleToggle.Visibility = Visibility.Visible;
         DiffScroll.ChangeView(0, 0, null, true);
         var change = selectedChange;
         PreviewTitle.Text = change?.Label ?? T("差异预览", "Diff preview");
@@ -992,8 +1013,9 @@ public sealed partial class MainWindow : Window
         {
             var lines = await repo.Preview(change, request.Token);
             request.Token.ThrowIfCancellationRequested();
+            currentChangeDiffLines = lines;
             PreviewHint.Text = lines.Length == 0 ? T("没有可预览的差异", "No diff available") : "";
-            Lines.ItemsSource = lines.Select(line => new LineItem(line)).ToArray();
+            RenderCurrentChangeDiffSurface();
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }
         catch (Exception ex) { if (!request.IsCancellationRequested) PreviewHint.Text = ex.Message; }

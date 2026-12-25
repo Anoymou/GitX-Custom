@@ -59,6 +59,7 @@ public sealed class WorkspaceState
     public string SkippedVersion { get; set; } = "";
     public string Theme { get; set; } = "Default";
     public string Language { get; set; } = "";
+    public string DiffStyle { get; set; } = "unified";
     public int WindowWidth { get; set; } = 1320;
     public int WindowHeight { get; set; } = 840;
     public bool WindowMaximized { get; set; }
