@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Interactive rebase (macOS & Windows)** — GitX stops outdated plans if the current branch, HEAD or base changes while the dialog is open. Reopen the dialog to review the latest commits.
+- **Windows build** — Removed the Swift bridge’s dependency on macOS Diff UI strings and fixed conflicting variable names in the integration tests.
+
 - **HTTPS authentication (#18)** — Both clients now prompt for missing credentials during clone, fetch, pull and push. GitX uses configured Git helpers first and offers optional storage in macOS Keychain or Windows Credential Manager after authentication succeeds.
 
 - **Changelist commits (#17)** — The first macOS commit now leaves unselected staged versions intact. GitX lists new files individually, checks the selection before committing, and stops if a renamed file’s original path has been reused. Both clients clear temporary intent-to-add entries after a failed group commit.
