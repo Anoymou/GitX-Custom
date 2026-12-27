@@ -1110,16 +1110,16 @@ try
     await Git("branch", "-D", "recover/precious");
 
     // --- Interactive Rebase, RebaseOnto & Edit Pause ---
-    var c1 = new RebaseCommit("aaaa1111aaaa1111aaaa1111aaaa1111aaaa1111", "aaaa111", "Alice", 1, "c1", "");
-    var c2 = new RebaseCommit("bbbb2222bbbb2222bbbb2222bbbb2222bbbb2222", "bbbb222", "Alice", 2, "c2", "");
-    Check(Repository.ValidateRebaseEntries([new RebaseEntry(c1, RebaseAction.Squash)]) != null,
+    var firstRebaseCommit = new RebaseCommit("aaaa1111aaaa1111aaaa1111aaaa1111aaaa1111", "aaaa111", "Alice", 1, "c1", "");
+    var secondRebaseCommit = new RebaseCommit("bbbb2222bbbb2222bbbb2222bbbb2222bbbb2222", "bbbb222", "Alice", 2, "c2", "");
+    Check(Repository.ValidateRebaseEntries([new RebaseEntry(firstRebaseCommit, RebaseAction.Squash)]) != null,
         "rebase validation rejects squash as first kept commit");
-    Check(Repository.ValidateRebaseEntries([new RebaseEntry(c1, RebaseAction.Reword, "  ")]) != null,
+    Check(Repository.ValidateRebaseEntries([new RebaseEntry(firstRebaseCommit, RebaseAction.Reword, "  ")]) != null,
         "rebase validation rejects empty reword message");
     var builtScript = Repository.BuildRebaseScript(
     [
-        new RebaseEntry(c1, RebaseAction.Reword, "c1 updated"),
-        new RebaseEntry(c2, RebaseAction.Fixup)
+        new RebaseEntry(firstRebaseCommit, RebaseAction.Reword, "c1 updated"),
+        new RebaseEntry(secondRebaseCommit, RebaseAction.Fixup)
     ], Path.Combine(root, ".git"));
     var todoLines = builtScript.TodoContent.Split('\n', StringSplitOptions.RemoveEmptyEntries);
     Check(todoLines.Length == 3
