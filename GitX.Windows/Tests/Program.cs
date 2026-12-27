@@ -43,11 +43,47 @@ try
     Check(staged.Staged && staged.Code == 'A', "stage on unborn branch");
     await repo.ToggleStage(staged);
     Check(File.Exists(file) && (await repo.Status(token)).Changes.Single() == added, "unstage preserves new file");
+    // Reject the first group commit after GitX has registered a temporary intent.
+    var hook = Path.Combine(root, ".git", "test-hooks", "pre-commit");
+    Directory.CreateDirectory(Path.GetDirectoryName(hook)!);
+    await File.WriteAllTextAsync(hook, "#!/bin/sh\necho rejected >&2\nexit 1\n");
+    if (!OperatingSystem.IsWindows())
+        File.SetUnixFileMode(hook, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+    await Git("config", "core.hooksPath", ".git/test-hooks");
+    var testProject = new Project { Root = root };
+    try
+    {
+        await repo.CommitList(testProject, "", "reject", await repo.Status(token));
+        throw new Exception("Expected hook rejection");
+    }
+    catch (IOException ex) when (ex.Message.Contains("rejected"))
+    {
+        var rejected = await repo.Status(token);
+        Check(rejected.Unborn && rejected.Changes.Single() == added, "rejected group commit clears temporary intent");
+    }
+    await Git("config", "core.hooksPath", ".git/empty-hooks");
     await repo.ToggleStage(added);
     await repo.CommitStaged("初次提交 🚀", await repo.Status(token));
     var initialCommit = (await repo.History(token)).Single();
     Check(initialCommit.Subject == "初次提交 🚀" && initialCommit.Lane == 0, "Swift commit graph and title");
     Check((await repo.Preview(initialCommit, token)).Any(l => l.Text == "第二行"), "commit details");
+    await Git("mv", "--", Path.GetFileName(file), "renamed.txt");
+    await File.WriteAllTextAsync(file, "unselected");
+    var renameShown = await repo.Status(token);
+    testProject.Assign(renameShown.Changes.Single(c => c.Code == 'R'), "rename");
+    try
+    {
+        await repo.CommitList(testProject, "rename", "unsafe rename", renameShown);
+        throw new Exception("Expected occupied path rejection");
+    }
+    catch (InvalidOperationException)
+    {
+        var after = await repo.Status(token);
+        Check(after.Head == renameShown.Head && after.Changes.SequenceEqual(renameShown.Changes)
+            && await File.ReadAllTextAsync(file) == "unselected", "rename does not commit a recreated old path");
+    }
+    File.Delete(file);
+    await Git("mv", "--", "renamed.txt", Path.GetFileName(file));
     await File.AppendAllTextAsync(file, "third\r\n");
     await repo.ToggleStage((await repo.Status(token)).Changes.Single());
     await File.AppendAllTextAsync(file, "fourth\r\n");

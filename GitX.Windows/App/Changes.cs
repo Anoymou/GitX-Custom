@@ -484,24 +484,28 @@ public sealed partial class MainWindow
     private async Task CommitSpecificListAsync(string list)
     {
         if (list == Project.Protected) throw new InvalidOperationException(ListName(list));
-        var files = snapshot!.Changes.Where(c => ActiveProject.GroupOf(c) == list && !ActiveProject.IsProtected(c)).ToArray();
+        var shown = snapshot!;
+        var project = ActiveProject;
+        var current = repo!;
+        var files = shown.Changes.Where(c => project.GroupOf(c) == list && !project.IsProtected(c)).ToArray();
         if (files.Length == 0) throw new InvalidOperationException(T("该分组没有可提交文件", "No committable files in this list"));
         var message = new TextBox
         {
             Header = T("提交说明", "Message"), AcceptsReturn = true,
-            Text = ActiveProject.Drafts.GetValueOrDefault(list, list), MaxHeight = 120
+            Text = project.Drafts.GetValueOrDefault(list, list), MaxHeight = 120
         };
         var pushAfter = PushAfterCommitOption();
         bool accepted = await Ask(ListName(list), Form(message,
             Note(T("提交以下文件的全部工作区内容，包含未暂存部分。", "Commit full working copies including unstaged edits.")),
             Note(string.Join("\n", files.Select(c => c.Path).Distinct())), pushAfter), T("只提交此组", "Commit only this list"));
-        ActiveProject.Drafts[list] = message.Text;
+        project.Drafts[list] = message.Text;
         Save();
         if (!accepted) return;
         await RunGit(async () =>
         {
-            await repo!.CommitList(ActiveProject, list, message.Text, snapshot);
-            ActiveProject.Drafts.Remove(list);
+            if (repo != current) throw new InvalidOperationException(T("仓库已切换，请重新确认。", "Repository changed. Review the selection."));
+            await current.CommitList(project, list, message.Text, shown);
+            project.Drafts.Remove(list);
             Save();
         });
         if (pushAfter.IsChecked == true) await Push();
