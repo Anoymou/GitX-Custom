@@ -13,6 +13,8 @@ enum WorkspaceLayoutMetrics {
 
     static let refDrawerRegularWidth: CGFloat = 216
     static let refDrawerMinWidth: CGFloat = 172
+    static let refDrawerMaxWidth: CGFloat = 420
+    static let refDrawerSpacing: CGFloat = 12
     static let refDrawerLeadingPadding: CGFloat = 16
 
     static let changesLeftMinWidth: CGFloat = 240
@@ -55,6 +57,15 @@ enum WorkspaceLayoutMetrics {
             return 184
         }
         return refDrawerMinWidth
+    }
+
+    /// Keep the file list, inner divider, diff and trailing padding usable on both tabs.
+    /// Resizing a window limits the rendered width without changing the saved preference.
+    static func refDrawerLimit(for workspaceWidth: CGFloat) -> CGFloat {
+        let content = max(changesLeftMinWidth + changesRightMinWidth,
+                          historyDetailLeftMinWidth + historyDetailRightMinWidth) + 12 + 16
+        let available = workspaceWidth - refDrawerLeadingPadding - refDrawerSpacing - content
+        return min(refDrawerMaxWidth, max(refDrawerMinWidth, available.rounded(.down)))
     }
 
     /// Selects workspace header toolbar density based on available workspace width.

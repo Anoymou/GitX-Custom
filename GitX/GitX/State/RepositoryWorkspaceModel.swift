@@ -122,6 +122,8 @@ struct HistoryPaneLayout: Equatable, Codable, Sendable {
     var focus: GlassSplitFocus = .both
     var graphFraction: CGFloat?
     var fileListWidth: CGFloat?
+    // Shared by the changes and history tabs of this repository.
+    var refDrawerWidth: CGFloat?
 }
 
 @Observable

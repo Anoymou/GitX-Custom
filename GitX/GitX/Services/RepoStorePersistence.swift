@@ -128,6 +128,11 @@ final class RepoStorePersistence: Sendable {
         if let width = layout.fileListWidth, width <= 0 || width > HistoryPaneLayout.maxFileListWidth {
             layout.fileListWidth = nil
         }
+        if let width = layout.refDrawerWidth {
+            layout.refDrawerWidth = width.isFinite && width > 0
+                ? min(WorkspaceLayoutMetrics.refDrawerMaxWidth, max(WorkspaceLayoutMetrics.refDrawerMinWidth, width))
+                : nil
+        }
         return layout
     }
 
