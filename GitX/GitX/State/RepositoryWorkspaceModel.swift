@@ -1457,7 +1457,11 @@ final class RepositoryWorkspaceModel {
             } else {
                 diff = try await GitService.stagedDiffRaw(at: repository.path)
             }
-            let generated = try await AICommitService.generateCommitMessage(diff: diff, config: config)
+            let generated = try await AICommitService.generateCommitMessage(
+                diff: diff,
+                config: config,
+                language: appStore?.settings.language ?? L10n.current
+            )
             let lines = generated.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
             commitSummary = lines.first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? generated
             if lines.count > 1 {

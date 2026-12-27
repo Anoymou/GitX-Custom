@@ -64,6 +64,20 @@ struct AICommitServiceParseTests {
             try AICommitService.parseContent(from: data("{\"choices\":[{\"message\":{\"content\":null}}]}"))
         }
     }
+
+    @Test func localizesCommitAndConnectionTestPromptsByLanguage() {
+        let diff = "diff --git a/a.swift b/a.swift"
+        let zhUser = AICommitService.commitUserPrompt(for: diff, language: .zhHans)
+        let enUser = AICommitService.commitUserPrompt(for: diff, language: .en)
+        #expect(zhUser.contains("请根据以下 git diff") && zhUser.hasSuffix(diff))
+        #expect(enUser.contains("Generate a commit message") && enUser.hasSuffix(diff))
+        #expect(!enUser.contains("请根据"))
+
+        let zhTest = AICommitService.connectionTestPrompts(for: .zhHans)
+        let enTest = AICommitService.connectionTestPrompts(for: .en)
+        #expect(zhTest.system.contains("连通性测试") && zhTest.user.contains("OK"))
+        #expect(enTest.system.contains("connectivity test") && enTest.user.contains("OK"))
+    }
 }
 
 struct AIModelListTests {

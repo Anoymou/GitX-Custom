@@ -30,7 +30,29 @@ enum AICommitService {
         return Set(models.compactMap { $0["id"] as? String }).sorted()
     }
 
-    static func generateCommitMessage(diff: String, config: AIConfig) async throws -> String {
+    static func commitUserPrompt(for trimmedDiff: String, language: AppLanguage) -> String {
+        switch language {
+        case .zhHans:
+            return "请根据以下 git diff 生成提交信息：\n\n\(trimmedDiff)"
+        case .en:
+            return "Generate a commit message for the following git diff:\n\n\(trimmedDiff)"
+        }
+    }
+
+    static func connectionTestPrompts(for language: AppLanguage) -> (system: String, user: String) {
+        switch language {
+        case .zhHans:
+            return ("你是连通性测试助手。", "请只回复 OK")
+        case .en:
+            return ("You are a connectivity test assistant.", "Please reply with OK only.")
+        }
+    }
+
+    static func generateCommitMessage(
+        diff: String,
+        config: AIConfig,
+        language: AppLanguage = L10n.current
+    ) async throws -> String {
         guard config.isEnabled else { throw AICommitError.disabled }
         let trimmedDiff = diff.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedDiff.isEmpty else { throw AICommitError.emptyDiff }
@@ -38,15 +60,19 @@ enum AICommitService {
         return try await sendChatCompletion(
             config: config,
             systemPrompt: config.systemPrompt,
-            userPrompt: "请根据以下 git diff 生成提交信息：\n\n\(trimmedDiff)"
+            userPrompt: commitUserPrompt(for: trimmedDiff, language: language)
         )
     }
 
-    static func testConnection(config: AIConfig) async throws -> String {
+    static func testConnection(
+        config: AIConfig,
+        language: AppLanguage = L10n.current
+    ) async throws -> String {
+        let prompts = connectionTestPrompts(for: language)
         let reply = try await sendChatCompletion(
             config: config,
-            systemPrompt: "你是连通性测试助手。",
-            userPrompt: "请只回复 OK"
+            systemPrompt: prompts.system,
+            userPrompt: prompts.user
         )
         return reply
     }

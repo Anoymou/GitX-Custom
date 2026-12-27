@@ -596,7 +596,7 @@ struct SettingsView: View {
                     )
                     Spacer()
                     Button {
-                        store.settings.aiConfig.systemPrompt = AIConfig.defaultSystemPrompt
+                        store.settings.aiConfig.systemPrompt = AIConfig.defaultSystemPrompt(for: store.settings.language)
                         store.saveSettings()
                     } label: {
                         Label(lang.t("恢复默认", "Reset Default"), systemImage: "arrow.counterclockwise")
@@ -668,7 +668,10 @@ struct SettingsView: View {
         testSucceeded = false
         defer { isTestingAI = false }
         do {
-            let reply = try await AICommitService.testConnection(config: config)
+            let reply = try await AICommitService.testConnection(
+                config: config,
+                language: store.settings.language
+            )
             guard config == store.settings.aiConfig else { return }
             testSucceeded = true
             testResultText = lang.t("连接成功：\(reply.prefix(40))", "Connected: \(reply.prefix(40))")

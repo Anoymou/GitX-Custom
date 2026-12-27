@@ -52,7 +52,7 @@ enum UpgradePredecessor {
 struct UpgradeStartupView: View {
     let onReady: () -> Void
     @State private var previous: NSRunningApplication?
-    @State private var lang = AppLanguage.zhHans
+    @State private var lang = AppLanguage.systemDefault()
     @State private var requestedQuit = false
     @State private var confirmForceQuit = false
     @State private var quitFailed = false

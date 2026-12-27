@@ -55,11 +55,11 @@ final class RepoStorePersistence: Sendable {
         }
     }
 
-    func loadSettings() -> AppSettings {
+    func loadSettings(defaultLanguage: AppLanguage = AppLanguage.systemDefault()) -> AppSettings {
         guard let data = try? Data(contentsOf: settingsURL) else {
-            return AppSettings()
+            return AppSettings(language: defaultLanguage)
         }
-        return (try? JSONDecoder().decode(AppSettings.self, from: data)) ?? AppSettings()
+        return (try? JSONDecoder().decode(AppSettings.self, from: data)) ?? AppSettings(language: defaultLanguage)
     }
 
     func saveSettings(_ settings: AppSettings) {

@@ -81,12 +81,15 @@ final class AppStore {
         }
     }
 
-    init(persistence: RepoStorePersistence = .shared) {
+    init(
+        persistence: RepoStorePersistence = .shared,
+        defaultLanguage: AppLanguage = AppLanguage.systemDefault()
+    ) {
         self.persistence = persistence
         let catalog = persistence.loadCatalog()
         self.groups = catalog.groups.sorted { $0.sortOrder < $1.sortOrder }
         self.repositories = catalog.repositories
-        let loadedSettings = persistence.loadSettings()
+        let loadedSettings = persistence.loadSettings(defaultLanguage: defaultLanguage)
         self.settings = loadedSettings
         L10n.current = loadedSettings.language
 
@@ -617,6 +620,7 @@ final class AppStore {
     func setLanguage(_ language: AppLanguage) {
         guard settings.language != language else { return }
         settings.language = language
+        settings.aiConfig.syncDefaultSystemPrompt(to: language)
         L10n.current = language
         saveSettings()
         for model in workspaceCache.values {
