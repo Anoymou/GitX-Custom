@@ -65,6 +65,16 @@ struct AICommitServiceParseTests {
         }
     }
 
+    @Test func recognizesBuiltInPromptsAcrossLineEndings() {
+        for prompt in [AIConfig.defaultSystemPromptZh, AIConfig.defaultSystemPromptEn] {
+            for separator in ["\n", "\r\n", "\r"] {
+                let text = prompt.replacingOccurrences(of: "\n", with: separator)
+                #expect(AIConfig.isBuiltInDefaultSystemPrompt(text))
+                #expect(!AIConfig.isBuiltInDefaultSystemPrompt(text + "\ncustom"))
+            }
+        }
+    }
+
     @Test func localizesCommitAndConnectionTestPromptsByLanguage() {
         let diff = "diff --git a/a.swift b/a.swift"
         let zhUser = AICommitService.commitUserPrompt(for: diff, language: .zhHans)

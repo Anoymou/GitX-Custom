@@ -789,7 +789,7 @@ try
     var syncSystemEnState = new WorkspaceState
     {
         Language = "",
-        Assistant = new Assistant { Prompt = Assistant.DefaultPromptZh.Replace("\n", "\r\n", StringComparison.Ordinal) }
+        Assistant = new Assistant { Prompt = Assistant.DefaultPromptZh.ReplaceLineEndings("\r\n") }
     };
     syncSystemEnState.SyncDefaultPrompt("en");
     Check(Assistant.DefaultPromptForLanguage("en") == Assistant.DefaultPromptEn
@@ -804,6 +804,15 @@ try
         && syncCustomState.Assistant.Prompt == "Custom user prompt"
         && syncSystemEnState.Assistant.Prompt == Assistant.DefaultPromptEn,
         "assistant resolves bilingual default prompts and migrates untouched defaults without overwriting custom prompts");
+    foreach (var newline in new[] { "\n", "\r\n", "\r" })
+    {
+        var zhPrompt = Assistant.DefaultPromptZh.ReplaceLineEndings(newline);
+        var enPrompt = Assistant.DefaultPromptEn.ReplaceLineEndings(newline);
+        Check(Assistant.IsBuiltInDefaultPrompt(zhPrompt) && Assistant.IsBuiltInDefaultPrompt(enPrompt)
+            && !Assistant.IsBuiltInDefaultPrompt(enPrompt + newline + "custom"),
+            "recognize built-in prompt endings " + JsonSerializer.Serialize(newline));
+    }
+
     var fullHist = await repo.History(token);
     var oneHist = await repo.History(token, limit: 1);
     Check(fullHist.Length > 1

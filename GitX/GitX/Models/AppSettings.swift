@@ -96,6 +96,7 @@ struct AIConfig: Codable, Equatable, Sendable {
     static func isBuiltInDefaultSystemPrompt(_ prompt: String) -> Bool {
         let normalized = prompt
             .replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         return normalized.isEmpty
             || normalized == defaultSystemPromptZh

@@ -40,9 +40,9 @@ public sealed class Assistant
 
     public static bool IsBuiltInDefaultPrompt(string? prompt)
     {
-        var normalized = (prompt ?? "").Replace("\r\n", "\n", StringComparison.Ordinal).Trim();
-        var zhNormalized = DefaultPromptZh.Replace("\r\n", "\n", StringComparison.Ordinal).Trim();
-        var enNormalized = DefaultPromptEn.Replace("\r\n", "\n", StringComparison.Ordinal).Trim();
+        var normalized = (prompt ?? "").ReplaceLineEndings("\n").Trim();
+        var zhNormalized = DefaultPromptZh.ReplaceLineEndings("\n").Trim();
+        var enNormalized = DefaultPromptEn.ReplaceLineEndings("\n").Trim();
         return normalized.Length == 0
             || string.Equals(normalized, zhNormalized, StringComparison.Ordinal)
             || string.Equals(normalized, enNormalized, StringComparison.Ordinal);
