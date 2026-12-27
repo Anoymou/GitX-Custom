@@ -80,6 +80,7 @@ GitX covers everyday and advanced macOS Git workflows across **6 core pillars**:
 ### 1. Repository Management, Multi-Tab & Multi-Window
 - **Global Overview (`⌘1`)**: Cross-repo KPI banner, compact contribution heatmap, status filters (All / Dirty / Unpushed / Missing), card grid / compact list toggle, one-click **Fetch All** (`⇧⌘F`), and missing-repo cleanup.
 - **Effortless Migration & Organization**: One-click import from Sourcetree's `browser.plist`, batch folder scanning, URL cloning, drag-and-drop sidebar groups, pinned repos, custom repo icons, and the `⌘K` Quick Switcher.
+- **HTTPS sign-in** — Clone, fetch, pull and push use your configured Git credential helpers first. If credentials are missing, enter a username and password or personal access token in GitX. Saving is optional.
 - **Browser-Grade Multi-Tab & Multi-Window**: Pinned tabs, `⌃Tab` MRU quick switch, `⇧⌘[` / `⇧⌘]` tab cycling, `⇧⌘W` close tab, drag-to-tear-off standalone windows, cross-window tab transfer with live drop highlights, and double-click titlebar zoom/restore.
 - **Smart Real-Time Refresh (`FSEvents`)**: Separates worktree edits from `.git` metadata updates (including shared worktree metadata), automatically syncing external CLI/IDE commits while preserving your active selection.
 

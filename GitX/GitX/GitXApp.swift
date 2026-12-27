@@ -2,6 +2,14 @@ import SwiftUI
 
 @main
 struct GitXApp: App {
+    init() {
+        let args = CommandLine.arguments
+        if args.count == 3, args[1] == "--gitx-credential" {
+            GitCredentials.run(args[2])
+            exit(0)
+        }
+    }
+
     @State private var store: AppStore?
     @Environment(\.openWindow) private var openWindow
 

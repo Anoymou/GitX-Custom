@@ -55,6 +55,7 @@ public sealed partial class MainWindow : Window
         }
         catch { }
         InitializeWorkspace();
+        GitCredentials.UseChinese = () => Assistant.IsChineseLanguage(State.Language);
         try
         {
             int w = Math.Clamp(State.WindowWidth, 900, 3840);
