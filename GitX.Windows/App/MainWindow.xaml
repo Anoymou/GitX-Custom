@@ -127,6 +127,7 @@
                 <Grid x:Name="Workspace" Grid.Row="0" Visibility="Collapsed" RowSpacing="12">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
 
@@ -161,6 +162,7 @@
                                     <Border Background="{ThemeResource GitXPillBrush}" CornerRadius="12" Padding="4,2">
                                         <StackPanel Orientation="Horizontal" Spacing="2">
                                             <Button x:Name="CompareQuickButton" Click="CompareQuickClicked" CornerRadius="9" Padding="9,4" FontSize="12" Background="Transparent" BorderThickness="0"/>
+                                            <Button x:Name="ReflogQuickButton" Click="ReflogQuickClicked" CornerRadius="9" Padding="9,4" FontSize="12" Background="Transparent" BorderThickness="0"/>
                                             <Button x:Name="MoreToolsButton" CornerRadius="9" Padding="7,4" FontSize="12" Background="Transparent" BorderThickness="0">
                                                 <FontIcon Glyph="&#xE712;" FontSize="13"/>
                                             </Button>
@@ -204,7 +206,33 @@
                         </StackPanel>
                     </Border>
 
-                    <Grid x:Name="WorkspacePanes" Grid.Row="1" SizeChanged="WorkspacePanesSizeChanged">
+                    <Border x:Name="OperationBanner" Grid.Row="1" Visibility="Collapsed" CornerRadius="13" Padding="14,9" BorderThickness="1">
+                        <Grid ColumnSpacing="10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <FontIcon x:Name="OperationBannerIcon" Glyph="&#xE7BA;" FontSize="15" VerticalAlignment="Center"/>
+                            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <TextBlock x:Name="OperationBannerTitle" FontSize="12.5" FontWeight="Bold" VerticalAlignment="Center"/>
+                                    <Border x:Name="OperationBannerBadge" CornerRadius="8" Padding="7,1.5" VerticalAlignment="Center">
+                                        <TextBlock x:Name="OperationBannerBadgeText" FontSize="10.5" FontWeight="SemiBold"/>
+                                    </Border>
+                                </StackPanel>
+                                <TextBlock x:Name="OperationBannerDesc" FontSize="11" Foreground="{ThemeResource GitXTextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                <Button x:Name="OpResolveBtn" Click="OpResolveClicked" CornerRadius="8" Padding="10,4" FontSize="11.5" Visibility="Collapsed"/>
+                                <Button x:Name="OpAbortBtn" Click="OpAbortClicked" CornerRadius="8" Padding="10,4" FontSize="11.5"/>
+                                <Button x:Name="OpSkipBtn" Click="OpSkipClicked" CornerRadius="8" Padding="10,4" FontSize="11.5" Visibility="Collapsed"/>
+                                <Button x:Name="OpContinueBtn" Click="OpContinueClicked" Style="{ThemeResource AccentButtonStyle}" CornerRadius="8" Padding="12,4" FontSize="11.5"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <Grid x:Name="WorkspacePanes" Grid.Row="2" SizeChanged="WorkspacePanesSizeChanged">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition x:Name="BranchDrawerColumn" Width="228"/>
                             <ColumnDefinition Width="Auto"/>
@@ -302,6 +330,7 @@
                                     <Grid RowSpacing="8">
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
                                             <RowDefinition Height="*"/>
                                         </Grid.RowDefinitions>
                                         <Grid ColumnSpacing="8">
@@ -309,13 +338,21 @@
                                                 <ColumnDefinition Width="*"/>
                                                 <ColumnDefinition Width="Auto"/>
                                                 <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
                                             <TextBlock x:Name="PreviewTitle" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                                            <Button x:Name="PreviewHistoryBtn" Grid.Column="1" Click="PreviewHistoryClicked" CornerRadius="7" Padding="8,4" FontSize="11" Background="{ThemeResource GitXPillBrush}" BorderThickness="0"/>
-                                            <Button x:Name="PreviewBlameBtn" Grid.Column="2" Click="PreviewBlameClicked" CornerRadius="7" Padding="8,4" FontSize="11" Background="{ThemeResource GitXPillBrush}" BorderThickness="0"/>
+                                            <Border x:Name="DiffStyleToggle" Grid.Column="1" Background="{ThemeResource GitXPillBrush}" CornerRadius="8" Padding="2">
+                                                <StackPanel Orientation="Horizontal" Spacing="1">
+                                                    <Button x:Name="DiffUnifiedBtn" Click="DiffUnifiedClicked" CornerRadius="6" Padding="8,3" FontSize="11" BorderThickness="0"/>
+                                                    <Button x:Name="DiffSideBySideBtn" Click="DiffSideBySideClicked" CornerRadius="6" Padding="8,3" FontSize="11" BorderThickness="0"/>
+                                                </StackPanel>
+                                            </Border>
+                                            <Button x:Name="PreviewHistoryBtn" Grid.Column="2" Click="PreviewHistoryClicked" CornerRadius="7" Padding="8,4" FontSize="11" Background="{ThemeResource GitXPillBrush}" BorderThickness="0"/>
+                                            <Button x:Name="PreviewBlameBtn" Grid.Column="3" Click="PreviewBlameClicked" CornerRadius="7" Padding="8,4" FontSize="11" Background="{ThemeResource GitXPillBrush}" BorderThickness="0"/>
                                         </Grid>
-                                        <TextBlock x:Name="PreviewHint" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{ThemeResource GitXTextSecondaryBrush}" FontSize="13"/>
-                                        <ScrollViewer x:Name="DiffScroll" Grid.Row="1" HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Enabled">
+                                        <Border x:Name="LineSelectionBar" Grid.Row="1" Visibility="Collapsed" CornerRadius="8"/>
+                                        <TextBlock x:Name="PreviewHint" Grid.Row="2" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{ThemeResource GitXTextSecondaryBrush}" FontSize="13"/>
+                                        <ScrollViewer x:Name="DiffScroll" Grid.Row="2" HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Enabled">
                                             <ItemsRepeater x:Name="Lines">
                                                 <ItemsRepeater.ItemTemplate>
                                                     <DataTemplate>
@@ -326,6 +363,8 @@
                                                 </ItemsRepeater.ItemTemplate>
                                             </ItemsRepeater>
                                         </ScrollViewer>
+                                        <Grid x:Name="SideBySideDiffHost" Grid.Row="2" Visibility="Collapsed"/>
+                                        <Border x:Name="ImageDiffHost" Grid.Row="2" Visibility="Collapsed"/>
                                     </Grid>
                                 </Border>
                             </Grid>
@@ -353,6 +392,7 @@
                                             <StackPanel Orientation="Horizontal" Spacing="6">
                                                 <Button x:Name="PinBaseBtn" Click="PinBaseClicked" CornerRadius="8" Padding="10,5" FontSize="12" Background="{ThemeResource GitXPillBrush}" BorderThickness="0"/>
                                                 <Button x:Name="CompareCommitsBtn" Click="CompareCommitsClicked" CornerRadius="8" Padding="10,5" FontSize="12" Background="{ThemeResource GitXPillBrush}" BorderThickness="0"/>
+                                                <Button x:Name="ReflogHistoryBtn" Click="ReflogQuickClicked" CornerRadius="8" Padding="10,5" FontSize="12" Background="{ThemeResource GitXPillBrush}" BorderThickness="0"/>
                                                 <Button x:Name="OpenTreeBtn" Click="OpenTreeClicked" CornerRadius="8" Padding="10,5" FontSize="12" Background="{ThemeResource GitXPillBrush}" BorderThickness="0"/>
                                                 <Button x:Name="CommitActionsBtn" CornerRadius="8" Padding="10,5" FontSize="12" Background="{ThemeResource GitXPillBrush}" BorderThickness="0"/>
                                                 <Button x:Name="LoadMoreHistoryBtn" Click="LoadMoreHistoryClicked" Visibility="Collapsed" CornerRadius="8" Padding="10,5" FontSize="12" Background="{ThemeResource GitXAccentSoftBrush}" Foreground="{ThemeResource GitXAccentBrush}" BorderThickness="0"/>
@@ -466,7 +506,19 @@
                                                 <RowDefinition Height="Auto"/>
                                                 <RowDefinition Height="*"/>
                                             </Grid.RowDefinitions>
-                                            <TextBlock x:Name="CommitDiffTitle" FontWeight="SemiBold" FontSize="12.5" TextTrimming="CharacterEllipsis"/>
+                                            <Grid ColumnSpacing="8">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock x:Name="CommitDiffTitle" FontWeight="SemiBold" FontSize="12.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                                <Border x:Name="CommitDiffStyleToggle" Grid.Column="1" Background="{ThemeResource GitXPillBrush}" CornerRadius="8" Padding="2">
+                                                    <StackPanel Orientation="Horizontal" Spacing="1">
+                                                        <Button x:Name="CommitDiffUnifiedBtn" Click="DiffUnifiedClicked" CornerRadius="6" Padding="7,2" FontSize="10.5" BorderThickness="0"/>
+                                                        <Button x:Name="CommitDiffSideBySideBtn" Click="DiffSideBySideClicked" CornerRadius="6" Padding="7,2" FontSize="10.5" BorderThickness="0"/>
+                                                    </StackPanel>
+                                                </Border>
+                                            </Grid>
                                             <ScrollViewer x:Name="CommitDiffScroll" Grid.Row="1" HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Enabled">
                                                 <ItemsRepeater x:Name="CommitDiffLines">
                                                     <ItemsRepeater.ItemTemplate>
@@ -478,6 +530,8 @@
                                                     </ItemsRepeater.ItemTemplate>
                                                 </ItemsRepeater>
                                             </ScrollViewer>
+                                            <Grid x:Name="CommitSideBySideHost" Grid.Row="1" Visibility="Collapsed"/>
+                                            <Border x:Name="CommitImageDiffHost" Grid.Row="1" Visibility="Collapsed"/>
                                             <StackPanel x:Name="CommitDiffEmptyState" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10">
                                                 <TextBlock x:Name="CommitDiffHint" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Foreground="{ThemeResource GitXTextSecondaryBrush}" FontSize="12"/>
                                                 <Button x:Name="BackToSplitBtn" Click="BackToSplitClicked" Visibility="Collapsed" Style="{ThemeResource AccentButtonStyle}" CornerRadius="8" Padding="14,6" FontSize="12" HorizontalAlignment="Center"/>

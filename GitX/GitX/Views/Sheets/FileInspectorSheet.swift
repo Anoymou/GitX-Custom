@@ -704,7 +704,14 @@ struct FileInspectorSheet: View {
                                     files: vm.entryDiffFiles,
                                     isLoading: vm.isLoadingDetail,
                                     headerTitle: "\(entry.commit.shortHash) · \(entry.filePath)",
-                                    mode: .readOnly
+                                    mode: .readOnly,
+                                    imageSource: ImageDiffSource.forCommitFile(
+                                        repoPath: model.repository.path,
+                                        commitHash: entry.commit.hash,
+                                        filePath: entry.filePath,
+                                        oldPath: entry.previousPath,
+                                        status: entry.changeStatus
+                                    )
                                 )
                             case .source:
                                 if entry.changeStatus == "D" {
@@ -733,7 +740,16 @@ struct FileInspectorSheet: View {
                                         "\(entry.commit.shortHash) → 当前工作区 · \(vm.rootFilePath)",
                                         "\(entry.commit.shortHash) → Working Tree · \(vm.rootFilePath)"
                                     ),
-                                    mode: .readOnly
+                                    mode: .readOnly,
+                                    imageSource: ImageDiffService.isSupportedImagePath(vm.rootFilePath)
+                                        ? ImageDiffSource(
+                                            repoPath: model.repository.path,
+                                            oldPath: entry.filePath,
+                                            newPath: vm.rootFilePath,
+                                            oldRef: entry.changeStatus == "D" ? nil : .revision(entry.commit.hash),
+                                            newRef: .workingTree
+                                        )
+                                        : nil
                                 )
                             }
                         }

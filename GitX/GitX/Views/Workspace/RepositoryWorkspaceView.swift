@@ -141,6 +141,12 @@ struct RepositoryWorkspaceView: View {
         .sheet(item: $model.activeCompareRequest) { request in
             CompareRevisionsSheet(model: model, request: request)
         }
+        .sheet(isPresented: $model.showReflogSheet) {
+            ReflogSheet(model: model)
+        }
+        .sheet(item: $model.activeInteractiveRebaseRequest) { request in
+            InteractiveRebaseSheet(model: model, request: request)
+        }
         .task {
             await model.loadInitialIfNeeded()
         }
@@ -395,6 +401,9 @@ struct RepositoryWorkspaceView: View {
                         .fixedSize()
                         .accessibilityLabel(lang.t("打开仓库目录", "Open Repository Directory"))
                         .help(lang.t("打开仓库目录", "Open Repository Directory"))
+                        WorkspaceIconPillButton(symbol: "clock.arrow.2.circlepath", compact: isCompact, help: lang.t("操作历史与恢复 (Reflog)", "Operation History & Recovery (Reflog)")) {
+                            model.showReflogSheet = true
+                        }
                         WorkspaceIconPillButton(symbol: "globe", compact: isCompact, help: lang.t("在浏览器打开远端", "Open Remote in Browser")) {
                             store.openRemoteInBrowser(repository)
                         }
@@ -495,7 +504,8 @@ struct RepositoryWorkspaceView: View {
     private var operationBanner: some View {
         let op = model.operationInProgress
         let hasConflicts = model.hasConflicts
-        let tint: Color = hasConflicts ? Color(hex: 0xEF4444) : Color(hex: 0x10B981)
+        let isPausedForEdit = !hasConflicts && (op?.isPausedForEdit == true)
+        let tint: Color = hasConflicts ? Color(hex: 0xEF4444) : (isPausedForEdit ? Color(hex: 0xF59E0B) : Color(hex: 0x10B981))
 
         return HStack(spacing: 10) {
             Image(systemName: op?.kind.icon ?? "exclamationmark.triangle.fill")
@@ -519,6 +529,13 @@ struct RepositoryWorkspaceView: View {
                             tint: Color(hex: 0xEF4444),
                             filled: true
                         )
+                    } else if isPausedForEdit {
+                        StatusBadgePill(
+                            text: lang.t("编辑暂停中", "Paused for Edit"),
+                            icon: "pause.fill",
+                            tint: Color(hex: 0xF59E0B),
+                            filled: true
+                        )
                     } else {
                         StatusBadgePill(
                             text: lang.t("全部已解决", "All resolved"),
@@ -531,7 +548,9 @@ struct RepositoryWorkspaceView: View {
                 Text(
                     hasConflicts
                         ? lang.t("请在右侧冲突编辑器中选择保留当前/传入/双方或微调后保存。", "Resolve each conflict on the right, then save and continue.")
-                        : lang.t("所有冲突文件已解决并暂存，可点击右侧按钮完成操作。", "All conflicts are staged. Click the button on the right to finish.")
+                        : (isPausedForEdit
+                            ? lang.t("已停在此提交供你编辑文件或修改提交信息，完成后点击“继续变基”。", "Paused at this commit so you can edit or amend. Click Continue Rebase when ready.")
+                            : lang.t("所有冲突文件已解决并暂存，可点击右侧按钮完成操作。", "All conflicts are staged. Click the button on the right to finish."))
                 )
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
@@ -568,10 +587,31 @@ struct RepositoryWorkspaceView: View {
                 .buttonStyle(GlassDestructiveButtonStyle(size: .compact))
                 .disabled(model.isBusy)
 
+                if op.kind == .rebase {
+                    Button(op.kind.skipTitle(in: lang)) {
+                        confirmDialog = GlassConfirmDialogData(
+                            title: lang.t("确认跳过当前变基提交？", "Skip current rebase commit?"),
+                            subtitle: op.sourceLabel ?? op.kind.title(in: lang),
+                            message: lang.t(
+                                "跳过此提交将丢弃该提交引入的修改并继续处理后续提交。",
+                                "Skipping this commit discards its changes and proceeds to the next commit."
+                            ),
+                            confirmTitle: op.kind.skipTitle(in: lang),
+                            symbol: "forward.end",
+                            accentIndex: 0,
+                            isDestructive: true
+                        ) {
+                            Task { await model.skipCurrentOperation() }
+                        }
+                    }
+                    .buttonStyle(GlassSecondaryButtonStyle(tint: Color(hex: 0xF59E0B), size: .compact))
+                    .disabled(model.isBusy)
+                }
+
                 Button(op.kind.continueTitle(in: lang)) {
                     Task { await model.continueCurrentOperation() }
                 }
-                .buttonStyle(GlassPrimaryButtonStyle(accentIndex: 3, size: .compact))
+                .buttonStyle(GlassPrimaryButtonStyle(accentIndex: isPausedForEdit ? 4 : 3, size: .compact))
                 .disabled(hasConflicts || model.isBusy)
             }
         }

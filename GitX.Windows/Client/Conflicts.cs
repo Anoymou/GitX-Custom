@@ -80,6 +80,21 @@ public sealed partial class Repository
         await Git(["-c", "core.editor=true", operation, abort ? "--abort" : "--continue"], default);
     }
 
+    public async Task<bool> IsRebasePausedForEditAsync(CancellationToken token = default)
+    {
+        var dir = (await Git(["rev-parse", "--absolute-git-dir"], token).ConfigureAwait(false)).TrimEnd('\r', '\n');
+        return File.Exists(Path.Combine(dir, "rebase-merge", "stopped-sha"));
+    }
+
+    public async Task SkipOperationAsync(string operation, CancellationToken token = default)
+    {
+        if (operation is not ("rebase" or "cherry-pick" or "revert"))
+            throw new InvalidOperationException("当前操作不支持跳过。 / Current operation does not support skip.");
+        if (await Operation(token).ConfigureAwait(false) != operation)
+            throw new InvalidOperationException("操作已变化。 / Operation changed.");
+        await Git(["-c", "core.editor=true", operation, "--skip"], token).ConfigureAwait(false);
+    }
+
     public async Task<ConflictText?> ReadConflict(Change change)
     {
         var path = Path.Combine(Root, change.Path);

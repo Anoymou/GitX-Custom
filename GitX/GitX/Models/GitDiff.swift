@@ -64,3 +64,51 @@ struct DiffFile: Identifiable, Hashable, Sendable {
         }
     }
 }
+
+enum DiffDisplayStyle: String, CaseIterable, Codable, Identifiable, Sendable {
+    case unified = "unified"
+    case sideBySide = "sideBySide"
+
+    var id: String { rawValue }
+
+    func title(in lang: AppLanguage) -> String {
+        switch self {
+        case .unified: return lang.t("统一视图", "Unified")
+        case .sideBySide: return lang.t("左右分栏", "Side-by-Side")
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .unified: return "text.alignleft"
+        case .sideBySide: return "rectangle.split.2x1"
+        }
+    }
+}
+
+struct SideBySideDiffRow: Identifiable, Hashable, Sendable {
+    let id: Int
+    let left: DiffLine?
+    let right: DiffLine?
+
+    var selectableChangeLineIDs: [Int] {
+        var ids: [Int] = []
+        if let left, left.kind == .deletion {
+            ids.append(left.id)
+        }
+        if let right, right.kind == .addition {
+            ids.append(right.id)
+        }
+        return ids
+    }
+
+    var isChangeRow: Bool {
+        !selectableChangeLineIDs.isEmpty
+    }
+}
+
+enum DiffLinePatchAction: Equatable, Sendable {
+    case stage
+    case unstage
+    case discard
+}

@@ -378,10 +378,13 @@ public sealed partial class MainWindow
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollMode = ScrollMode.Enabled
         };
+        var diffImageHost = new Border { Visibility = Visibility.Collapsed };
         Grid.SetRow(diffHint, 1);
         Grid.SetRow(diffScroll, 1);
+        Grid.SetRow(diffImageHost, 1);
         rightGrid.Children.Add(diffHint);
         rightGrid.Children.Add(diffScroll);
+        rightGrid.Children.Add(diffImageHost);
         rightCard.Child = rightGrid;
         Grid.SetColumn(rightCard, 1);
         body.Children.Add(rightCard);
@@ -437,6 +440,9 @@ public sealed partial class MainWindow
 
             diffStatPills.Children.Clear();
             diffRepeater.ItemsSource = null;
+            diffImageHost.Child = null;
+            diffImageHost.Visibility = Visibility.Collapsed;
+            diffScroll.Visibility = Visibility.Visible;
             historyBtn.IsEnabled = blameBtn.IsEnabled = false;
             jumpCommitBtn.IsEnabled = false;
 
@@ -504,9 +510,30 @@ public sealed partial class MainWindow
             diffHint.Visibility = Visibility.Visible;
             try
             {
-                var diff = await repo.CompareFileDiff(CurrentBase(), CurrentTarget(), threeDot, f.Path, f.OldPath, token);
-                if (closed || token.IsCancellationRequested) return;
-                RenderDiffLines(diff, f.IsBinary ? T("二进制文件无法预览文本差异", "Binary file") : T("没有文本差异", "No textual diff"));
+                var baseEnd = CurrentBase();
+                var targetEnd = CurrentTarget();
+                if (ImageDiff.IsSupportedImagePath(f.Path) || (f.OldPath != null && ImageDiff.IsSupportedImagePath(f.OldPath)))
+                {
+                    ImageRevisionRef? oldRef = f.Status.StartsWith('A') ? null
+                        : (threeDot && !baseEnd.IsWorkingTree && !targetEnd.IsWorkingTree)
+                            ? new ImageRevisionRef.MergeBase(baseEnd.Ref, targetEnd.Ref)
+                            : baseEnd.IsWorkingTree ? new ImageRevisionRef.WorkingTree() : new ImageRevisionRef.Revision(baseEnd.Ref);
+                    ImageRevisionRef? newRef = f.Status.StartsWith('D') ? null
+                        : targetEnd.IsWorkingTree ? new ImageRevisionRef.WorkingTree() : new ImageRevisionRef.Revision(targetEnd.Ref);
+                    var imgSource = new ImageDiffSource(f.OldPath, f.Path, oldRef, newRef);
+                    var imgPanel = await BuildImageDiffPanelAsync(repo, imgSource, token);
+                    if (closed || token.IsCancellationRequested) return;
+                    diffHint.Visibility = Visibility.Collapsed;
+                    diffScroll.Visibility = Visibility.Collapsed;
+                    diffImageHost.Child = imgPanel;
+                    diffImageHost.Visibility = Visibility.Visible;
+                }
+                else
+                {
+                    var diff = await repo.CompareFileDiff(baseEnd, targetEnd, threeDot, f.Path, f.OldPath, token);
+                    if (closed || token.IsCancellationRequested) return;
+                    RenderDiffLines(diff, f.IsBinary ? T("二进制文件无法预览文本差异", "Binary file") : T("没有文本差异", "No textual diff"));
+                }
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested || closed) { }
             catch (Exception ex)

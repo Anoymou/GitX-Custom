@@ -289,6 +289,12 @@ struct BranchesStashesView: View {
                 Button(lang.t("合并到当前分支", "Merge into Current Branch"), systemImage: "arrow.triangle.merge") {
                     Task { await model.mergeBranch(branch.name) }
                 }
+                Button(lang.t("变基当前分支到此分支", "Rebase Current Branch onto This"), systemImage: "arrow.triangle.swap") {
+                    Task { await model.rebaseOnto(branchName: branch.name, autoStash: !model.changes.isEmpty) }
+                }
+                Button(lang.t("交互式变基到此分支…", "Interactive Rebase onto This…"), systemImage: "list.bullet.indent") {
+                    model.openInteractiveRebase(baseRef: branch.name, displayName: branch.name)
+                }
             }
             Divider()
             GlassSubmenu(lang.t("版本对比", "Compare"), icon: "arrow.triangle.branch") {
@@ -417,7 +423,23 @@ struct BranchesStashesView: View {
             DiffView(
                 files: model.selectedStashDiffFiles,
                 headerTitle: model.selectedStash.map { "\($0.ref) · \($0.message)" },
-                mode: .readOnly
+                mode: .readOnly,
+                imageSource: {
+                    guard let stash = model.selectedStash,
+                          model.selectedStashDiffFiles.count == 1,
+                          let onlyFile = model.selectedStashDiffFiles.first,
+                          onlyFile.isBinary,
+                          ImageDiffService.isSupportedImagePath(onlyFile.newPath) else {
+                        return nil
+                    }
+                    return ImageDiffSource(
+                        repoPath: model.repository.path,
+                        oldPath: onlyFile.oldPath,
+                        newPath: onlyFile.newPath,
+                        oldRef: .revision("\(stash.ref)^1"),
+                        newRef: .revision(stash.ref)
+                    )
+                }()
             )
         }
     }

@@ -82,6 +82,8 @@ public sealed class WorkspaceState
 
     [System.Text.Json.Serialization.JsonIgnore]
     public string EffectiveCommitLanguage => CommitLanguage is "zh" or "en" ? CommitLanguage : Language;
+    public string DiffStyle { get; set; } = "unified";
+    public string ImageDiffMode { get; set; } = "sideBySide";
     public int WindowWidth { get; set; } = 1320;
     public int WindowHeight { get; set; } = 840;
     public bool WindowMaximized { get; set; }

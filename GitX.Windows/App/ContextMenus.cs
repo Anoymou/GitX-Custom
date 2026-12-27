@@ -313,6 +313,9 @@ public sealed partial class MainWindow
         });
         At("拣选提交 (Cherry-pick)", "Cherry-pick", "pick");
         At("回退提交 (Revert)", "Revert", "revert");
+        menu.Items.Add(new MenuFlyoutSeparator());
+        Entry(menu, T("交互式变基到此提交之上…", "Interactive rebase onto here…"),
+            () => OpenInteractiveRebaseDialog(c.Hash, c.ShortHash));
         At("重置并保留暂存 (Soft)", "Reset soft", "soft");
         At("重置并取消暂存 (Mixed)", "Reset mixed", "mixed");
         At("硬重置并丢弃更改 (Hard)", "Reset hard", "hard");

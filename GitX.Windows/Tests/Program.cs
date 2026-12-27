@@ -979,6 +979,211 @@ try
     var afterAmendMsg = await repo.LastCommitMessage(token);
     Check(beforeAmendMsg == "before amend" && afterAmendMsg == "after amend",
         "last commit message reads HEAD and amend updates message without staged files");
+
+    // --- Side-by-side Diff & line-level stage/unstage/discard ---
+    var sbsInput = new DiffLine[]
+    {
+        new("hunk", "@@ -1,4 +1,4 @@", null, null),
+        new("context", "ctx", 1, 1),
+        new("deletion", "old1", 2, null),
+        new("deletion", "old2", 3, null),
+        new("addition", "new1", null, 2),
+        new("meta", "\\ No newline at end of file", null, null),
+        new("addition", "pure-add", null, 3),
+        new("context", "end", 4, 4),
+    };
+    var sbsRows = DiffTools.BuildSideBySide(sbsInput);
+    Check(sbsRows.Length == 7
+        && sbsRows[0].IsHeader
+        && sbsRows[1].Left?.Text == "ctx" && sbsRows[1].Right?.Text == "ctx"
+        && sbsRows[2].Left?.Text == "old1" && sbsRows[2].Right?.Text == "new1"
+        && sbsRows[3].Left?.Text == "old2" && sbsRows[3].Right == null
+        && sbsRows[4].Left == null && sbsRows[4].Right?.Kind == "meta"
+        && sbsRows[5].Left == null && sbsRows[5].Right?.Text == "pure-add"
+        && sbsRows[6].Left?.Text == "end" && sbsRows[6].Right?.Text == "end",
+        "side-by-side diff pairs deletions/additions, meta, pure add and context");
+
+    var contextOnlyPatch = DiffTools.BuildLinesPatchByKeys(
+        "diff --git a/x.txt b/x.txt\n--- a/x.txt\n+++ b/x.txt\n@@ -1,2 +1,2 @@\n a\n-b\n+c\n",
+        new HashSet<string>(StringComparer.Ordinal) { "context:1:1" },
+        LinePatchAction.Stage);
+    Check(contextOnlyPatch == null, "line patch returns null when only context lines selected");
+
+    var lineFile = Path.Combine(root, "lines-demo.txt");
+    var baseLines = Enumerable.Range(1, 20).Select(i => $"line-{i}").ToArray();
+    await File.WriteAllTextAsync(lineFile, string.Join("\n", baseLines) + "\n");
+    await Git("add", "lines-demo.txt");
+    await Git("commit", "-q", "-m", "lines base");
+    var modLines = baseLines.ToArray();
+    modLines[1] = "line-2-changed-A";
+    modLines[18] = "line-19-changed-B";
+    await File.WriteAllTextAsync(lineFile, string.Join("\n", modLines) + "\n");
+
+    var unstagedLineChange = (await repo.Status(token)).Changes.Single(c => c.Path == "lines-demo.txt" && !c.Staged);
+    var previewUnstaged = await repo.Preview(unstagedLineChange, token);
+    var hunk1AddKey = DiffTools.LineKey(previewUnstaged.First(l => l.Kind == "addition" && l.Text.Contains("changed-A")));
+    var hunk2AddKey = DiffTools.LineKey(previewUnstaged.First(l => l.Kind == "addition" && l.Text.Contains("changed-B")));
+    await repo.ApplySelectedLinesAsync(unstagedLineChange, new HashSet<string> { hunk1AddKey, hunk2AddKey }, discard: false, token);
+    var afterStageLines = await repo.Status(token);
+    Check(afterStageLines.Changes.Any(c => c.Path == "lines-demo.txt" && c.Staged)
+        && afterStageLines.Changes.Any(c => c.Path == "lines-demo.txt" && !c.Staged),
+        "line-level cross-hunk stage keeps unselected deletions unstaged");
+
+    var stagedLineChange = afterStageLines.Changes.Single(c => c.Path == "lines-demo.txt" && c.Staged);
+    var previewStaged = await repo.Preview(stagedLineChange, token);
+    var stagedHunk1Key = DiffTools.LineKey(previewStaged.First(l => l.Kind == "addition" && l.Text.Contains("changed-A")));
+    await repo.ApplySelectedLinesAsync(stagedLineChange, new HashSet<string> { stagedHunk1Key }, discard: false, token);
+    var stillUnstaged = (await repo.Status(token)).Changes.Single(c => c.Path == "lines-demo.txt" && !c.Staged);
+    var discardPreview = await repo.Preview(stillUnstaged, token);
+    var discardKey = DiffTools.LineKey(discardPreview.First(l => l.Kind == "addition" && l.Text.Contains("changed-A")));
+    await repo.ApplySelectedLinesAsync(stillUnstaged, new HashSet<string> { discardKey }, discard: true, token);
+    var afterDiscardContent = await File.ReadAllTextAsync(lineFile);
+    Check(!afterDiscardContent.Contains("changed-A") && afterDiscardContent.Contains("changed-B"),
+        "line-level unstage and discard revert only selected lines");
+    await Git("checkout", "--", "lines-demo.txt");
+    await Git("reset", "HEAD", "--", "lines-demo.txt");
+
+    // --- Image Preview & Image Diff ---
+    Check(ImageDiff.IsSupportedImagePath("assets/logo.PNG")
+        && ImageDiff.IsSupportedImagePath("photo.jpg")
+        && ImageDiff.IsSupportedImagePath("pic.webp")
+        && ImageDiff.IsSupportedImagePath("icon.ico")
+        && ImageDiff.IsSupportedImagePath("shot.heic")
+        && !ImageDiff.IsSupportedImagePath("vector.svg")
+        && !ImageDiff.IsSupportedImagePath("archive.zip")
+        && !ImageDiff.IsSupportedImagePath("README.md"),
+        "image diff extension filter matches supported raster formats only");
+
+    var pngV1 = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
+    var pngV2 = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==");
+    var imgPath = Path.Combine(root, "pixel.png");
+    await File.WriteAllBytesAsync(imgPath, pngV1);
+    await Git("add", "pixel.png");
+    await Git("commit", "-q", "-m", "add pixel v1");
+    await File.WriteAllBytesAsync(imgPath, pngV2);
+    var imgChange = (await repo.Status(token)).Changes.Single(c => c.Path == "pixel.png" && !c.Staged);
+    var imgSrc = ImageDiffSource.ForChange(imgChange);
+    Check(imgSrc != null, "image diff source created for working tree image change");
+    var imgData = await repo.LoadImageDiffAsync(imgSrc!, token: token);
+    Check(imgData.HasBoth && imgData.Old.Bytes!.SequenceEqual(pngV1) && imgData.New.Bytes!.SequenceEqual(pngV2),
+        "image diff loads old index bytes and new working tree bytes");
+    var imgTooLarge = await repo.LoadImageDiffAsync(imgSrc!, maxAutoBytes: 10, forceLoad: false, token: token);
+    var imgForced = await repo.LoadImageDiffAsync(imgSrc!, maxAutoBytes: 10, forceLoad: true, token: token);
+    Check(imgTooLarge.IsTooLarge && !imgTooLarge.HasAny && imgForced.HasBoth,
+        "image diff enforces size guard unless forceLoad is true");
+    await Git("add", "pixel.png");
+    await Git("commit", "-q", "-m", "update pixel v2");
+    var headHash = (await repo.History(token, limit: 1)).Single().Hash;
+    var commitImgSrc = ImageDiffSource.ForCommitFile(headHash, "pixel.png", null, "M");
+    var commitImgData = await repo.LoadImageDiffAsync(commitImgSrc!, token: token);
+    Check(commitImgData.HasBoth && commitImgData.Old.Bytes!.SequenceEqual(pngV1) && commitImgData.New.Bytes!.SequenceEqual(pngV2),
+        "image diff loads commit parent vs commit revision bytes");
+    await Git("rm", "-q", "pixel.png");
+    await Git("commit", "-q", "-m", "delete pixel");
+    var delHash = (await repo.History(token, limit: 1)).Single().Hash;
+    var delImgData = await repo.LoadImageDiffAsync(ImageDiffSource.ForCommitFile(delHash, "pixel.png", null, "D")!, token: token);
+    Check(delImgData.Old.HasBytes && delImgData.New.Absent,
+        "image diff handles deleted image commit cleanly");
+
+    // --- Reflog parsing & recovery ---
+    var fakeReflog = "1111111111111111111111111111111111111111\u001f1111111\u001fHEAD@{1700000000}\u001freset: moving to HEAD~1\u001fbase\u001fAlice\u001f1699999900\u001fHEAD -> main\u001e"
+        + "2222222222222222222222222222222222222222\u001f2222222\u001fHEAD@{1699999950}\u001fcommit (amend): fix msg\u001ffix msg\u001fBob\u001f1699999800\u001f\u001e";
+    var parsedReflog = Repository.ParseReflog(fakeReflog, "HEAD");
+    Check(parsedReflog.Length == 2
+        && parsedReflog[0].ActionKind == "reset" && parsedReflog[0].Selector == "HEAD@{0}" && parsedReflog[0].ActionTimestamp == 1700000000
+        && parsedReflog[1].ActionKind == "amend" && parsedReflog[1].Selector == "HEAD@{1}" && parsedReflog[1].ActionTimestamp == 1699999950,
+        "reflog parser extracts timestamps, selectors and classifies actions");
+
+    var preReflogBranch = (await repo.Status(token)).Branch;
+    var preciousPath = Path.Combine(root, "precious.txt");
+    await File.WriteAllTextAsync(preciousPath, "do not lose");
+    await Git("add", "precious.txt");
+    await Git("commit", "-q", "-m", "precious commit");
+    var preciousHash = (await repo.History(token, limit: 1)).Single().Hash;
+    await Git("reset", "--hard", "HEAD~1");
+    var reflogEntries = await repo.ReflogAsync("HEAD", 20, 0, token);
+    Check(reflogEntries.Any(e => e.Hash == preciousHash), "reflog contains reset commit");
+    await repo.RecoverCommitAsBranchAsync("recover/precious", preciousHash, checkout: true, token);
+    Check((await repo.Status(token)).Branch == "recover/precious" && File.Exists(preciousPath),
+        "recover commit as branch restores lost commit and checks it out");
+    await Git("checkout", "-q", preReflogBranch);
+    await Git("branch", "-D", "recover/precious");
+
+    // --- Interactive Rebase, RebaseOnto & Edit Pause ---
+    var c1 = new RebaseCommit("aaaa1111aaaa1111aaaa1111aaaa1111aaaa1111", "aaaa111", "Alice", 1, "c1", "");
+    var c2 = new RebaseCommit("bbbb2222bbbb2222bbbb2222bbbb2222bbbb2222", "bbbb222", "Alice", 2, "c2", "");
+    Check(Repository.ValidateRebaseEntries([new RebaseEntry(c1, RebaseAction.Squash)]) != null,
+        "rebase validation rejects squash as first kept commit");
+    Check(Repository.ValidateRebaseEntries([new RebaseEntry(c1, RebaseAction.Reword, "  ")]) != null,
+        "rebase validation rejects empty reword message");
+    var builtScript = Repository.BuildRebaseScript(
+    [
+        new RebaseEntry(c1, RebaseAction.Reword, "c1 updated"),
+        new RebaseEntry(c2, RebaseAction.Fixup)
+    ], Path.Combine(root, ".git"));
+    var todoLines = builtScript.TodoContent.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+    Check(todoLines.Length == 3
+        && todoLines[0].StartsWith("pick ")
+        && todoLines[1].StartsWith("fixup ")
+        && todoLines[2].StartsWith("exec git commit --amend -F '")
+        && builtScript.MessageFiles.Count == 1
+        && !builtScript.MessageFiles[0].Path.Contains('\\'),
+        "rebase script places amend exec after fixup with POSIX forward-slash paths");
+
+    // Real interactive rebase: reorder + reword + squash + drop
+    await Git("checkout", "-q", "-b", "base-rb");
+    await File.WriteAllTextAsync(Path.Combine(root, "rb-base.txt"), "base\n");
+    await Git("add", "rb-base.txt");
+    await Git("commit", "-q", "-m", "rb base");
+    await Git("checkout", "-q", "-b", "feat-rb");
+    await File.WriteAllTextAsync(Path.Combine(root, "rb-1.txt"), "one\n");
+    await Git("add", "rb-1.txt");
+    await Git("commit", "-q", "-m", "rb one");
+    await File.WriteAllTextAsync(Path.Combine(root, "rb-2.txt"), "two\n");
+    await Git("add", "rb-2.txt");
+    await Git("commit", "-q", "-m", "rb two");
+    await File.WriteAllTextAsync(Path.Combine(root, "rb-drop.txt"), "drop\n");
+    await Git("add", "rb-drop.txt");
+    await Git("commit", "-q", "-m", "rb drop");
+    var rbCommits = await repo.InteractiveRebaseCommitsAsync("base-rb", token: token);
+    Check(rbCommits.Length == 3, "interactive rebase discovers 3 linear commits");
+    var rbOutcome = await repo.RunInteractiveRebaseAsync(new RebasePlan("base-rb", "base-rb",
+    [
+        new RebaseEntry(rbCommits[0], RebaseAction.Reword, "rb one reworded"),
+        new RebaseEntry(rbCommits[1], RebaseAction.Squash, "rb one+two squashed"),
+        new RebaseEntry(rbCommits[2], RebaseAction.Drop)
+    ], AutoStash: false), token);
+    Check(rbOutcome == RebaseOutcome.Completed
+        && (await repo.LastCommitMessage(token)) == "rb one+two squashed"
+        && File.Exists(Path.Combine(root, "rb-1.txt"))
+        && File.Exists(Path.Combine(root, "rb-2.txt"))
+        && !File.Exists(Path.Combine(root, "rb-drop.txt")),
+        "interactive rebase applies reword, squash and drop end-to-end");
+
+    // Edit pause detection + continue
+    var rbEditCommits = await repo.InteractiveRebaseCommitsAsync("base-rb", token: token);
+    var editOutcome = await repo.RunInteractiveRebaseAsync(new RebasePlan("base-rb", "base-rb",
+    [
+        new RebaseEntry(rbEditCommits[0], RebaseAction.Edit)
+    ], AutoStash: false), token);
+    Check(editOutcome == RebaseOutcome.PausedForEdit && await repo.IsRebasePausedForEditAsync(token),
+        "interactive rebase edit pauses cleanly and reports stopped-sha");
+    await repo.Finish("rebase", abort: false);
+    Check(await repo.Operation(token) == null, "continue finishes edit pause");
+
+    // Standalone rebase onto updated base branch
+    await Git("checkout", "-q", "base-rb");
+    await File.WriteAllTextAsync(Path.Combine(root, "rb-base2.txt"), "base2\n");
+    await Git("add", "rb-base2.txt");
+    await Git("commit", "-q", "-m", "rb base2");
+    await Git("checkout", "-q", "feat-rb");
+    var ontoOutcome = await repo.RebaseOntoAsync("base-rb", autoStash: false, token);
+    Check(ontoOutcome == RebaseOutcome.Completed && File.Exists(Path.Combine(root, "rb-base2.txt")),
+        "standalone rebase onto target branch succeeds");
+    await Git("checkout", "-q", preReflogBranch);
+    await Git("branch", "-D", "feat-rb");
+    await Git("branch", "-D", "base-rb");
+
     using var cancelled = new CancellationTokenSource();
     cancelled.Cancel();
     try { await repo.History(cancelled.Token); throw new Exception("Expected cancellation"); }

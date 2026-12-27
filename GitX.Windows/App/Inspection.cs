@@ -248,10 +248,13 @@ public sealed partial class MainWindow
         var hintText = new TextBlock { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Foreground = GitXPalette.TextSecondary(dark), FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
         var repeater = CreateDiffRepeater();
         var viewerScroll = new ScrollViewer { Content = repeater, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollMode = ScrollMode.Enabled };
+        var imgHost = new Border { Visibility = Visibility.Collapsed };
         Grid.SetRow(hintText, 2);
         Grid.SetRow(viewerScroll, 2);
+        Grid.SetRow(imgHost, 2);
         rightGrid.Children.Add(hintText);
         rightGrid.Children.Add(viewerScroll);
+        rightGrid.Children.Add(imgHost);
         rightCard.Child = rightGrid;
         Grid.SetColumn(rightCard, 1);
         body.Children.Add(rightCard);
@@ -274,6 +277,9 @@ public sealed partial class MainWindow
             var token = previewCts.Token;
 
             repeater.ItemsSource = null;
+            imgHost.Child = null;
+            imgHost.Visibility = Visibility.Collapsed;
+            viewerScroll.Visibility = Visibility.Visible;
             viewerScroll.ChangeView(0, 0, null, true);
             jumpBtn.IsEnabled = blameBtn.IsEnabled = restoreBtn.IsEnabled = selected != null;
             modeHost.Content = SheetSegmentedControl(
@@ -297,6 +303,20 @@ public sealed partial class MainWindow
             {
                 if (viewMode == "diff")
                 {
+                    if (ImageDiff.IsSupportedImagePath(filePath) || ImageDiff.IsSupportedImagePath(entry.Path))
+                    {
+                        var imgSource = new ImageDiffSource(
+                            entry.Path, filePath,
+                            entry.Status.StartsWith('D') ? null : new ImageRevisionRef.Revision(entry.Hash),
+                            new ImageRevisionRef.WorkingTree());
+                        var imgPanel = await BuildImageDiffPanelAsync(currentRepo, imgSource, token);
+                        if (closed || token.IsCancellationRequested) return;
+                        hintText.Visibility = Visibility.Collapsed;
+                        viewerScroll.Visibility = Visibility.Collapsed;
+                        imgHost.Child = imgPanel;
+                        imgHost.Visibility = Visibility.Visible;
+                        return;
+                    }
                     var lines = await currentRepo.FileDiff(filePath, entry.Hash, entry.Path, token: token);
                     if (closed || token.IsCancellationRequested) return;
                     if (lines.Length == 0)
@@ -309,6 +329,17 @@ public sealed partial class MainWindow
                 }
                 else
                 {
+                    if (ImageDiff.IsSupportedImagePath(entry.Path))
+                    {
+                        var imgSource = new ImageDiffSource(null, entry.Path, null, new ImageRevisionRef.Revision(entry.Hash));
+                        var imgPanel = await BuildImageDiffPanelAsync(currentRepo, imgSource, token);
+                        if (closed || token.IsCancellationRequested) return;
+                        hintText.Visibility = Visibility.Collapsed;
+                        viewerScroll.Visibility = Visibility.Collapsed;
+                        imgHost.Child = imgPanel;
+                        imgHost.Visibility = Visibility.Visible;
+                        return;
+                    }
                     var blob = await currentRepo.ReadFileAt(entry.Hash, entry.Path, token: token);
                     if (closed || token.IsCancellationRequested) return;
                     if (blob.IsBinary)
@@ -709,10 +740,13 @@ public sealed partial class MainWindow
         var hintText = new TextBlock { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Foreground = GitXPalette.TextSecondary(dark), FontSize = 12.5 };
         var repeater = CreateDiffRepeater();
         var viewerScroll = new ScrollViewer { Content = repeater, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollMode = ScrollMode.Enabled };
+        var imgHost = new Border { Visibility = Visibility.Collapsed };
         Grid.SetRow(hintText, 2);
         Grid.SetRow(viewerScroll, 2);
+        Grid.SetRow(imgHost, 2);
         rightGrid.Children.Add(hintText);
         rightGrid.Children.Add(viewerScroll);
+        rightGrid.Children.Add(imgHost);
         rightCard.Child = rightGrid;
         Grid.SetColumn(rightCard, 1);
         body.Children.Add(rightCard);
@@ -735,6 +769,9 @@ public sealed partial class MainWindow
             var token = previewCts.Token;
 
             repeater.ItemsSource = null;
+            imgHost.Child = null;
+            imgHost.Visibility = Visibility.Collapsed;
+            viewerScroll.Visibility = Visibility.Visible;
             viewerScroll.ChangeView(0, 0, null, true);
             histBtn.IsEnabled = blameBtn.IsEnabled = restoreBtn.IsEnabled = selected != null;
             modeHost.Content = SheetSegmentedControl(
@@ -758,6 +795,17 @@ public sealed partial class MainWindow
             {
                 if (viewMode == "source")
                 {
+                    if (ImageDiff.IsSupportedImagePath(entry.Path))
+                    {
+                        var imgSource = new ImageDiffSource(null, entry.Path, null, new ImageRevisionRef.Revision(revision));
+                        var imgPanel = await BuildImageDiffPanelAsync(currentRepo, imgSource, token);
+                        if (closed || token.IsCancellationRequested) return;
+                        hintText.Visibility = Visibility.Collapsed;
+                        viewerScroll.Visibility = Visibility.Collapsed;
+                        imgHost.Child = imgPanel;
+                        imgHost.Visibility = Visibility.Visible;
+                        return;
+                    }
                     var blob = await currentRepo.ReadFileAt(revision, entry.Path, token: token);
                     if (closed || token.IsCancellationRequested) return;
                     fileTitle.Text = $"{entry.Path}  ({FormatBytes(blob.ByteSize)})";
@@ -777,6 +825,18 @@ public sealed partial class MainWindow
                 }
                 else
                 {
+                    if (ImageDiff.IsSupportedImagePath(entry.Path))
+                    {
+                        var imgSource = new ImageDiffSource(entry.Path, entry.Path,
+                            new ImageRevisionRef.Revision(revision), new ImageRevisionRef.WorkingTree());
+                        var imgPanel = await BuildImageDiffPanelAsync(currentRepo, imgSource, token);
+                        if (closed || token.IsCancellationRequested) return;
+                        hintText.Visibility = Visibility.Collapsed;
+                        viewerScroll.Visibility = Visibility.Collapsed;
+                        imgHost.Child = imgPanel;
+                        imgHost.Visibility = Visibility.Visible;
+                        return;
+                    }
                     var diff = await currentRepo.FileDiff(entry.Path, revision, token: token);
                     if (closed || token.IsCancellationRequested) return;
                     if (diff.Length == 0)

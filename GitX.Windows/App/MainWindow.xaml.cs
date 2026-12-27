@@ -159,17 +159,29 @@ public sealed partial class MainWindow : Window
     {
         preview?.Cancel();
         preview = null;
+        selectedDiffLineKeys.Clear();
+        currentChangeDiffLines = [];
         ChangesListHost.Children.Clear();
         Lines.ItemsSource = null;
+        SideBySideDiffHost.Children.Clear();
+        SideBySideDiffHost.Visibility = Visibility.Collapsed;
+        ImageDiffHost.Child = null;
+        ImageDiffHost.Visibility = Visibility.Collapsed;
+        LineSelectionBar.Visibility = Visibility.Collapsed;
     }
 
     private void ClearHistoryVisuals()
     {
         commitPreview?.Cancel();
         commitPreview = null;
+        currentCommitDiffLines = [];
         History.ItemsSource = null;
         CommitFilesList.Items.Clear();
         CommitDiffLines.ItemsSource = null;
+        CommitSideBySideHost.Children.Clear();
+        CommitSideBySideHost.Visibility = Visibility.Collapsed;
+        CommitImageDiffHost.Child = null;
+        CommitImageDiffHost.Visibility = Visibility.Collapsed;
     }
 
     private void ClearWorkspaceVisuals()
@@ -264,6 +276,13 @@ public sealed partial class MainWindow : Window
         StashButton.Content = T("贮藏", "Stash");
         BranchButton.Content = T("+ 分支", "+ Branch");
         CompareQuickButton.Content = T("对比", "Compare");
+        ReflogQuickButton.Content = T("恢复", "Reflog");
+        ReflogHistoryBtn.Content = T("恢复", "Reflog");
+        ToolTipService.SetToolTip(ReflogQuickButton, T("操作历史与恢复 (Reflog)", "Operation History & Recovery (Reflog)"));
+        ToolTipService.SetToolTip(ReflogHistoryBtn, T("操作历史与恢复 (Reflog)", "Operation History & Recovery (Reflog)"));
+        OpResolveBtn.Content = T("前往解决", "Resolve");
+        OpSkipBtn.Content = T("跳过此提交", "Skip Commit");
+        UpdateDiffStyleButtons();
         ToolTipService.SetToolTip(RefreshButton, T("刷新 (F5)", "Refresh (F5)"));
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(RefreshButton, T("刷新", "Refresh"));
 
@@ -613,7 +632,7 @@ public sealed partial class MainWindow : Window
         SidebarGroups.IsHitTestVisible = enabled;
         RefreshButton.IsEnabled = enabled && repo != null;
         PullButton.IsEnabled = PushButton.IsEnabled = FetchButton.IsEnabled = StashButton.IsEnabled = enabled && repo != null;
-        BranchButton.IsEnabled = CompareQuickButton.IsEnabled = MoreToolsButton.IsEnabled = enabled && repo != null;
+        BranchButton.IsEnabled = CompareQuickButton.IsEnabled = ReflogQuickButton.IsEnabled = MoreToolsButton.IsEnabled = enabled && repo != null;
         Message.IsEnabled = History.IsEnabled = enabled;
         ChangesListHost.IsHitTestVisible = enabled;
         UpdateActions();
@@ -641,9 +660,12 @@ public sealed partial class MainWindow : Window
         var token = lifetime.Token;
         bool switching = repo?.Root != candidate.Root;
         if (switching) historyLimit = 200;
+        var operationTask = candidate.Operation(token);
         var status = await candidate.Status(token);
         var log = await candidate.History(token, historyLimit);
-        operation = await candidate.Operation(token);
+        operation = await operationTask;
+        bool pausedForEdit = operation == "rebase" && !status.Changes.Any(c => c.Conflict)
+            && await candidate.IsRebasePausedForEditAsync(token);
         token.ThrowIfCancellationRequested();
         if (switching)
         {
@@ -682,10 +704,18 @@ public sealed partial class MainWindow : Window
         if (operation != null || status.Changes.Any(c => c.Conflict))
         {
             int conflicts = status.Changes.Count(c => c.Conflict);
-            RepoStatusPill.Background = GitXPalette.ChangeSoftBrush('U', dark);
-            RepoStatusText.Foreground = GitXPalette.ChangeBrush('U', dark);
-            RepoStatusText.Text = $"{operation ?? "conflict"} · {conflicts} " + T("冲突", "conflicts");
-            Notice.Text = operation + T($"   {conflicts} 个冲突 · 请从右上「···」冲突菜单继续或中止", $"   {conflicts} conflicts · Open More → Conflicts");
+            RepoStatusPill.Background = GitXPalette.ChangeSoftBrush(conflicts > 0 ? 'U' : 'M', dark);
+            RepoStatusText.Foreground = GitXPalette.ChangeBrush(conflicts > 0 ? 'U' : 'M', dark);
+            RepoStatusText.Text = conflicts > 0
+                ? $"{operation ?? "conflict"} · {conflicts} " + T("冲突", "conflicts")
+                : pausedForEdit
+                    ? T("变基 · 编辑暂停中", "Rebase · Edit")
+                    : $"{operation}";
+            Notice.Text = conflicts > 0
+                ? operation + T($"   {conflicts} 个冲突 · 可点击顶部横幅或冲突文件解决", $"   {conflicts} conflicts · Resolve from banner or file list")
+                : pausedForEdit
+                    ? T("变基已停在 Edit 提交处，修改并暂存后点击「继续变基」。", "Rebase paused for Edit. Click Continue Rebase when ready.")
+                    : T("冲突已全部解决，请点击顶部横幅继续完成操作。", "All conflicts resolved. Click Continue in the banner.");
         }
         else if (total > 0)
         {
@@ -701,6 +731,7 @@ public sealed partial class MainWindow : Window
             RepoStatusText.Text = T("✓ 工作区干净", "✓ Clean");
             Notice.Text = T($"工作区干净   ·   最近 {log.Length} 条提交", $"Clean working tree   ·   {log.Length} recent commits");
         }
+        UpdateOperationBanner(status, pausedForEdit);
         SetTopMode("workspace", refresh: false);
         SetWorkspaceTab(workspaceTab, refresh: false);
         ApplyHistoryLayout();
@@ -937,6 +968,12 @@ public sealed partial class MainWindow : Window
         using var req = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         commitPreview = req;
         CommitDiffLines.ItemsSource = null;
+        currentCommitDiffLines = [];
+        CommitSideBySideHost.Children.Clear();
+        CommitSideBySideHost.Visibility = Visibility.Collapsed;
+        CommitImageDiffHost.Child = null;
+        CommitImageDiffHost.Visibility = Visibility.Collapsed;
+        CommitDiffStyleToggle.Visibility = Visibility.Visible;
         CommitDiffScroll.ChangeView(0, 0, null, true);
         CommitDiffHint.Text = T("正在载入…", "Loading…");
         UpdateBackToSplitVisibility();
@@ -944,28 +981,56 @@ public sealed partial class MainWindow : Window
         {
             if (item.Tag is CompareFile cf)
             {
-                var diff = await repo.PreviewCommitFile(commit.Hash, cf.Path, cf.OldPath, req.Token);
-                req.Token.ThrowIfCancellationRequested();
                 CommitDiffTitle.Text = cf.OldPath != null ? $"{cf.OldPath} → {cf.Path}" : cf.Path;
-                CommitDiffHint.Text = diff.Length == 0 ? T("没有可预览的差异", "No diff available") : "";
-                CommitDiffLines.ItemsSource = diff.Select(l => new LineItem(l)).ToArray();
+                if (ImageDiffSource.ForCommitFile(commit.Hash, cf.Path, cf.OldPath, cf.Status) is { } imgSrc)
+                {
+                    CommitDiffStyleToggle.Visibility = Visibility.Collapsed;
+                    CommitDiffScroll.Visibility = Visibility.Collapsed;
+                    CommitSideBySideHost.Visibility = Visibility.Collapsed;
+                    CommitImageDiffHost.Visibility = Visibility.Visible;
+                    CommitDiffHint.Text = "";
+                    CommitImageDiffHost.Child = await BuildImageDiffPanelAsync(repo, imgSrc, req.Token);
+                }
+                else
+                {
+                    var diff = await repo.PreviewCommitFile(commit.Hash, cf.Path, cf.OldPath, req.Token);
+                    req.Token.ThrowIfCancellationRequested();
+                    currentCommitDiffLines = diff;
+                    CommitDiffHint.Text = diff.Length == 0 ? T("没有可预览的差异", "No diff available") : "";
+                    RenderCurrentCommitDiffSurface();
+                }
                 UpdateBackToSplitVisibility();
             }
             else if (item.Tag is TreeEntry te)
             {
-                var blob = await repo.ReadFileAt(commit.Hash, te.Path, token: req.Token);
-                req.Token.ThrowIfCancellationRequested();
-                CommitDiffTitle.Text = $"{te.Path}  ({FormatBytes(blob.ByteSize)})";
-                if (blob.IsBinary)
+                if (ImageDiff.IsSupportedImagePath(te.Path))
                 {
-                    CommitDiffHint.Text = T("二进制文件，无法作为文本预览", "Binary file");
+                    CommitDiffTitle.Text = te.Path;
+                    CommitDiffStyleToggle.Visibility = Visibility.Collapsed;
+                    CommitDiffScroll.Visibility = Visibility.Collapsed;
+                    CommitSideBySideHost.Visibility = Visibility.Collapsed;
+                    CommitImageDiffHost.Visibility = Visibility.Visible;
+                    CommitDiffHint.Text = "";
+                    var treeImgSrc = new ImageDiffSource(null, te.Path, null, new ImageRevisionRef.Revision(commit.Hash));
+                    CommitImageDiffHost.Child = await BuildImageDiffPanelAsync(repo, treeImgSrc, req.Token);
                 }
                 else
                 {
-                    var lines = blob.Text.Split('\n').Take(2000)
-                        .Select((t, i) => new LineItem(new DiffLine("context", t.TrimEnd('\r'), i + 1, i + 1))).ToArray();
-                    CommitDiffHint.Text = lines.Length == 0 ? T("空文件", "Empty file") : "";
-                    CommitDiffLines.ItemsSource = lines;
+                    var blob = await repo.ReadFileAt(commit.Hash, te.Path, token: req.Token);
+                    req.Token.ThrowIfCancellationRequested();
+                    CommitDiffTitle.Text = $"{te.Path}  ({FormatBytes(blob.ByteSize)})";
+                    if (blob.IsBinary)
+                    {
+                        CommitDiffHint.Text = T("二进制文件，无法作为文本预览", "Binary file");
+                    }
+                    else
+                    {
+                        var lines = blob.Text.Split('\n').Take(2000)
+                            .Select((t, i) => new DiffLine("context", t.TrimEnd('\r'), i + 1, i + 1)).ToArray();
+                        currentCommitDiffLines = lines;
+                        CommitDiffHint.Text = lines.Length == 0 ? T("空文件", "Empty file") : "";
+                        RenderCurrentCommitDiffSurface();
+                    }
                 }
                 UpdateBackToSplitVisibility();
             }
@@ -980,7 +1045,15 @@ public sealed partial class MainWindow : Window
         UpdateActions();
         preview?.Cancel();
         preview = null;
+        selectedDiffLineKeys.Clear();
+        currentChangeDiffLines = [];
         Lines.ItemsSource = null;
+        SideBySideDiffHost.Children.Clear();
+        SideBySideDiffHost.Visibility = Visibility.Collapsed;
+        ImageDiffHost.Child = null;
+        ImageDiffHost.Visibility = Visibility.Collapsed;
+        LineSelectionBar.Visibility = Visibility.Collapsed;
+        DiffStyleToggle.Visibility = Visibility.Visible;
         DiffScroll.ChangeView(0, 0, null, true);
         var change = selectedChange;
         PreviewTitle.Text = change?.Label ?? T("差异预览", "Diff preview");
@@ -995,14 +1068,116 @@ public sealed partial class MainWindow : Window
         PreviewHint.Text = T("正在载入…", "Loading…");
         try
         {
-            var lines = await repo.Preview(change, request.Token);
-            request.Token.ThrowIfCancellationRequested();
-            PreviewHint.Text = lines.Length == 0 ? T("没有可预览的差异", "No diff available") : "";
-            Lines.ItemsSource = lines.Select(line => new LineItem(line)).ToArray();
+            if (ImageDiffSource.ForChange(change) is { } imgSrc)
+            {
+                DiffStyleToggle.Visibility = Visibility.Collapsed;
+                DiffScroll.Visibility = Visibility.Collapsed;
+                SideBySideDiffHost.Visibility = Visibility.Collapsed;
+                ImageDiffHost.Visibility = Visibility.Visible;
+                PreviewHint.Text = "";
+                ImageDiffHost.Child = await BuildImageDiffPanelAsync(repo, imgSrc, request.Token);
+            }
+            else
+            {
+                var lines = await repo.Preview(change, request.Token);
+                request.Token.ThrowIfCancellationRequested();
+                currentChangeDiffLines = lines;
+                PreviewHint.Text = lines.Length == 0 ? T("没有可预览的差异", "No diff available") : "";
+                RenderCurrentChangeDiffSurface();
+            }
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }
         catch (Exception ex) { if (!request.IsCancellationRequested) PreviewHint.Text = ex.Message; }
         finally { if (preview == request) preview = null; }
+    }
+
+    private async void ReflogQuickClicked(object sender, RoutedEventArgs args)
+    {
+        if (repo != null) await Execute(OpenReflogDialog);
+    }
+
+    private void UpdateOperationBanner(Snapshot status, bool pausedForEdit)
+    {
+        int conflicts = status.Changes.Count(c => c.Conflict);
+        if (operation == null && conflicts == 0)
+        {
+            OperationBanner.Visibility = Visibility.Collapsed;
+            return;
+        }
+        var dark = IsDark;
+        bool hasConflicts = conflicts > 0;
+        var tint = hasConflicts
+            ? Color.FromArgb(255, 0xEF, 0x44, 0x44)
+            : pausedForEdit
+                ? Color.FromArgb(255, 0xF5, 0x9E, 0x0B)
+                : Color.FromArgb(255, 0x10, 0xB9, 0x81);
+
+        OperationBanner.Background = GitXPalette.GetBrush(Color.FromArgb(dark ? (byte)42 : (byte)26, tint.R, tint.G, tint.B));
+        OperationBanner.BorderBrush = GitXPalette.GetBrush(Color.FromArgb(90, tint.R, tint.G, tint.B));
+        OperationBannerIcon.Foreground = GitXPalette.GetBrush(tint);
+        OperationBannerTitle.Text = operation switch
+        {
+            "rebase" => T("变基进行中 (Rebase)", "Rebase in Progress"),
+            "merge" => T("合并进行中 (Merge)", "Merge in Progress"),
+            "cherry-pick" => T("拣选进行中 (Cherry-pick)", "Cherry-pick in Progress"),
+            "revert" => T("回退进行中 (Revert)", "Revert in Progress"),
+            _ => T("检测到未解决冲突", "Unresolved Conflicts")
+        };
+        OperationBannerBadge.Background = GitXPalette.GetBrush(tint);
+        OperationBannerBadgeText.Foreground = GitXPalette.WhiteBrush;
+        OperationBannerBadgeText.Text = hasConflicts
+            ? T($"剩余 {conflicts} 个冲突", $"{conflicts} remaining")
+            : pausedForEdit
+                ? T("编辑暂停中", "Paused for Edit")
+                : T("全部已解决", "All resolved");
+        OperationBannerDesc.Text = hasConflicts
+            ? T("请逐块解决冲突并保存，完成后点击右侧继续按钮。", "Resolve each conflict and save, then click Continue.")
+            : pausedForEdit
+                ? T("已停在此提交供你编辑文件或修改提交信息，完成后点击「继续变基」。", "Paused at this commit for editing. Click Continue Rebase when done.")
+                : T("所有冲突已解决并暂存，可点击右侧按钮完成操作。", "All conflicts staged. Click Continue to finish.");
+
+        OpResolveBtn.Visibility = hasConflicts && workspaceTab != "changes" ? Visibility.Visible : Visibility.Collapsed;
+        OpAbortBtn.Visibility = operation != null ? Visibility.Visible : Visibility.Collapsed;
+        OpSkipBtn.Visibility = operation == "rebase" ? Visibility.Visible : Visibility.Collapsed;
+        OpContinueBtn.Visibility = operation != null ? Visibility.Visible : Visibility.Collapsed;
+        OpContinueBtn.IsEnabled = !hasConflicts;
+        OpAbortBtn.Content = operation switch
+        {
+            "rebase" => T("中止变基", "Abort Rebase"),
+            "merge" => T("中止合并", "Abort Merge"),
+            "cherry-pick" => T("中止拣选", "Abort Cherry-pick"),
+            "revert" => T("中止回退", "Abort Revert"),
+            _ => T("中止", "Abort")
+        };
+        OpContinueBtn.Content = operation switch
+        {
+            "rebase" => T("继续变基", "Continue Rebase"),
+            "merge" => T("完成合并", "Complete Merge"),
+            "cherry-pick" => T("继续拣选", "Continue Cherry-pick"),
+            "revert" => T("继续回退", "Continue Revert"),
+            _ => T("继续", "Continue")
+        };
+        OperationBanner.Visibility = Visibility.Visible;
+    }
+
+    private void OpResolveClicked(object sender, RoutedEventArgs args)
+    {
+        if (snapshot == null) return;
+        SetWorkspaceTab("changes");
+        var firstConflict = snapshot.Changes.FirstOrDefault(c => c.Conflict);
+        if (firstConflict != null) { selectedChange = firstConflict; Populate(); }
+    }
+
+    private async void OpAbortClicked(object sender, RoutedEventArgs args) => await Execute(() => Finish(true));
+    private async void OpContinueClicked(object sender, RoutedEventArgs args) => await Execute(() => Finish(false));
+
+    private async void OpSkipClicked(object sender, RoutedEventArgs args)
+    {
+        if (repo == null || operation is not string op) return;
+        if (!await Ask(T("确认跳过当前变基提交？", "Skip current rebase commit?"),
+            Note(T("跳过将丢弃该提交引入的修改并继续处理后续提交。", "Skipping discards this commit's changes and continues.")),
+            T("跳过此提交", "Skip Commit"))) return;
+        await Execute(() => RunGit(() => repo.SkipOperationAsync(op, lifetime.Token)));
     }
 
     private void MessageChanged(object sender, TextChangedEventArgs args)
