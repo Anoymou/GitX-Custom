@@ -115,6 +115,11 @@ actor GitRunner {
             process.environment = merged
         }
 
+        let credentialDirectory = try executableOverride == nil ? GitCredentials.configure(process, args: args) : nil
+        defer {
+            if let credentialDirectory { try? FileManager.default.removeItem(at: credentialDirectory) }
+        }
+
         let stdoutPipe = Pipe()
         let stderrPipe = Pipe()
         process.standardOutput = stdoutPipe
@@ -140,14 +145,14 @@ actor GitRunner {
                             ?? String(decoding: errBox.data, as: UTF8.self)
                         let result = GitCommandResult(
                             stdout: stdoutStr,
-                            stderr: stderrStr,
+                            stderr: credentialDirectory == nil ? stderrStr : GitCredentials.message(stderrStr),
                             exitCode: terminatedProcess.terminationStatus
                         )
                         if !allowFailure && !result.succeeded {
                             continuation.resume(throwing: GitError.commandFailed(
                                 args: args,
                                 exitCode: result.exitCode,
-                                stderr: stderrStr
+                                stderr: result.stderr
                             ))
                         } else {
                             continuation.resume(returning: result)
