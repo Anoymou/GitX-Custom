@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 using GitX.Client;
 
 string bridge = Path.GetFullPath(args.Single());
@@ -771,6 +772,38 @@ try
         && reloadedSecretState.ActiveTab == root
         && persistedEncryptedOk,
         "workspace state migrates legacy plaintext keys and preserves profiles and session across save/load");
+    var promptFile = Path.Combine(root, ".git", "prompt-language-workspace.json");
+    var stalePromptJson = JsonSerializer.Serialize(new WorkspaceState
+    {
+        Language = "en",
+        Assistant = new Assistant { Prompt = Assistant.DefaultPromptZh }
+    });
+    await File.WriteAllTextAsync(promptFile, stalePromptJson);
+    var migratedPromptState = WorkspaceState.Load(promptFile);
+    var syncCustomState = new WorkspaceState
+    {
+        Language = "zh",
+        Assistant = new Assistant { Prompt = "Custom user prompt" }
+    };
+    syncCustomState.SyncDefaultPrompt("en");
+    var syncSystemEnState = new WorkspaceState
+    {
+        Language = "",
+        Assistant = new Assistant { Prompt = Assistant.DefaultPromptZh.Replace("\n", "\r\n", StringComparison.Ordinal) }
+    };
+    syncSystemEnState.SyncDefaultPrompt("en");
+    Check(Assistant.DefaultPromptForLanguage("en") == Assistant.DefaultPromptEn
+        && Assistant.DefaultPromptForLanguage("zh") == Assistant.DefaultPromptZh
+        && Assistant.DefaultPromptForLanguage("", "en") == Assistant.DefaultPromptEn
+        && Assistant.DefaultPromptForLanguage("", "zh") == Assistant.DefaultPromptZh
+        && Assistant.IsBuiltInDefaultPrompt(Assistant.DefaultPromptZh)
+        && Assistant.IsBuiltInDefaultPrompt(Assistant.DefaultPromptEn)
+        && Assistant.IsBuiltInDefaultPrompt("")
+        && !Assistant.IsBuiltInDefaultPrompt("Custom user prompt")
+        && migratedPromptState.Assistant.Prompt == Assistant.DefaultPromptEn
+        && syncCustomState.Assistant.Prompt == "Custom user prompt"
+        && syncSystemEnState.Assistant.Prompt == Assistant.DefaultPromptEn,
+        "assistant resolves bilingual default prompts and migrates untouched defaults without overwriting custom prompts");
     var fullHist = await repo.History(token);
     var oneHist = await repo.History(token, limit: 1);
     Check(fullHist.Length > 1

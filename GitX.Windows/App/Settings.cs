@@ -208,6 +208,11 @@ public sealed partial class MainWindow
                     val =>
                     {
                         State.Language = val;
+                        if (Assistant.IsBuiltInDefaultPrompt(aiPrompt))
+                        {
+                            aiPrompt = Assistant.DefaultPromptForLanguage(State.Language);
+                            State.Assistant.Prompt = aiPrompt;
+                        }
                         Save();
                         Localize();
                         if (repo != null) DrawTabs();
@@ -875,7 +880,7 @@ public sealed partial class MainWindow
                 };
                 resetPromptBtn.Click += (_, _) =>
                 {
-                    aiPrompt = Assistant.DefaultPrompt;
+                    aiPrompt = Assistant.DefaultPromptForLanguage(State.Language);
                     PersistAiDraft();
                     Render();
                 };

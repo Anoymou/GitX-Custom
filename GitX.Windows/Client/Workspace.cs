@@ -156,10 +156,17 @@ public sealed class WorkspaceState
         return p;
     }
 
+    public void SyncDefaultPrompt(string? systemTwoLetterIsoLanguageName = null)
+    {
+        Assistant ??= new Assistant();
+        Assistant.SyncDefaultPrompt(Language, systemTwoLetterIsoLanguageName);
+    }
+
     public static WorkspaceState Load(string file)
     {
         if (!File.Exists(file)) return new();
         var state = JsonSerializer.Deserialize<WorkspaceState>(File.ReadAllBytes(file)) ?? new();
+        state.SyncDefaultPrompt();
         state.Assistant.ApiKey = SecretStore.Unprotect(state.Assistant.ApiKey);
         for (int i = 0; i < state.AIProfiles.Count; i++)
         {
