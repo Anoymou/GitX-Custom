@@ -146,6 +146,26 @@ enum ChangeListReconciler {
         let currentPathSet = Set(currentChanges.map(\.path))
         let untrackedPathSet = Set(currentChanges.filter(\.isUntracked).map(\.path))
 
+        // Earlier versions grouped an untracked directory as one "dir/" entry.
+        // Expand ordinary groups once, but retain directory rules for protected groups.
+        var expanded = false
+        let assignedPaths = Set(normalized.lists.flatMap(\.filePaths))
+        for idx in normalized.lists.indices {
+            let list = normalized.lists[idx]
+            let directories = list.filePaths.filter { $0.hasSuffix("/") }
+            guard !directories.isEmpty else { continue }
+            let candidates = list.isExcludedFromCommit ? currentPathSet : untrackedPathSet
+            let known = list.isExcludedFromCommit ? Set(list.filePaths) : assignedPaths
+            let children = candidates.filter { path in
+                !known.contains(path) && directories.contains { path.hasPrefix($0) }
+            }
+            if !children.isEmpty {
+                normalized.lists[idx].filePaths.append(contentsOf: children.sorted())
+                expanded = true
+            }
+        }
+        if expanded { normalized = normalize(normalized) }
+
         // Remove clean files from regular lists; preserve remembered paths in protected lists.
         // Also release untracked files out of the default non-protected list so legacy persisted
         // JSON never leaves new untracked files stuck inside "Changes" instead of "New / Unversioned".

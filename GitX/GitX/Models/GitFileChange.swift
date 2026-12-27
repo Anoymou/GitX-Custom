@@ -58,6 +58,8 @@ struct GitFileChange: Identifiable, Hashable, Sendable {
     var isUntracked: Bool
     var isConflicted: Bool
     var conflictCode: String? = nil
+    // Match the exact index version shown when confirming a changelist.
+    var indexEntry: String? = nil
 
     var conflictKind: GitConflictKind? {
         guard isConflicted else { return nil }
