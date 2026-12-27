@@ -50,6 +50,14 @@ public sealed partial class MainWindow
             Save();
         }
 
+        void SyncPromptLanguage()
+        {
+            State.Assistant.Prompt = aiPrompt;
+            State.SyncDefaultPrompt();
+            aiPrompt = State.Assistant.Prompt;
+            Save();
+        }
+
         static string HostOf(string url) =>
             Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri) ? uri.Host : url.Trim();
 
@@ -208,7 +216,7 @@ public sealed partial class MainWindow
                     val =>
                     {
                         State.Language = val;
-                        Save();
+                        SyncPromptLanguage();
                         Localize();
                         if (repo != null) DrawTabs();
                         RenderSidebar();
@@ -859,6 +867,15 @@ public sealed partial class MainWindow
                     Color.FromArgb(255, 0x8A, 0x63, 0xF2),
                     connRows));
 
+                var commitLanguage = SegmentedControl(
+                    [("", T("跟随界面", "Match app")), ("zh", "简体中文"), ("en", "English")],
+                    State.CommitLanguage,
+                    val =>
+                    {
+                        State.CommitLanguage = val;
+                        SyncPromptLanguage();
+                        Render();
+                    });
                 var promptHeader = new Grid();
                 promptHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 promptHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -875,7 +892,7 @@ public sealed partial class MainWindow
                 };
                 resetPromptBtn.Click += (_, _) =>
                 {
-                    aiPrompt = Assistant.DefaultPrompt;
+                    aiPrompt = Assistant.DefaultPromptForLanguage(State.EffectiveCommitLanguage);
                     PersistAiDraft();
                     Render();
                 };
@@ -896,9 +913,9 @@ public sealed partial class MainWindow
                 promptBox.TextChanged += (_, _) => { aiPrompt = promptBox.Text; PersistAiDraft(); };
 
                 bodyHost.Children.Add(MakeCard(
-                    "System Prompt", "\uE8A5",
+                    T("系统提示词", "System Prompt"), "\uE8A5",
                     Color.FromArgb(255, 0x8A, 0x63, 0xF2),
-                    [promptHeader, promptBox]));
+                    [SettingRow(T("提交信息语言", "Commit language"), null, commitLanguage), promptHeader, promptBox]));
             }
         }
 

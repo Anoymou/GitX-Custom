@@ -1444,7 +1444,7 @@ final class RepositoryWorkspaceModel {
     }
 
     func generateCommitMessageWithAI() async {
-        guard let config = appStore?.settings.aiConfig else { return }
+        guard let settings = appStore?.settings else { return }
         if changesViewMode == .changelists && selectedFilesForChangeListCommit.isEmpty {
             appStore?.showToast(
                 L10n.t("请先勾选至少一个待提交的文件", "Select at least one file to commit first"),
@@ -1464,7 +1464,12 @@ final class RepositoryWorkspaceModel {
             } else {
                 diff = try await GitService.stagedDiffRaw(at: repository.path)
             }
-            let generated = try await AICommitService.generateCommitMessage(diff: diff, config: config)
+            let generated = try await AICommitService.generateCommitMessage(
+                diff: diff,
+                config: settings.aiConfig,
+                language: settings.effectiveCommitLanguage,
+                explicitLanguage: settings.aiCommitLanguage != nil
+            )
             let lines = generated.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
             commitSummary = lines.first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? generated
             if lines.count > 1 {

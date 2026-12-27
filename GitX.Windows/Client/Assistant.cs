@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -8,7 +9,7 @@ public sealed record AIProfile(string Name, string Endpoint, string Model, strin
 
 public sealed class Assistant
 {
-    public const string DefaultPrompt = """
+    public const string DefaultPromptZh = """
         你是一个专业的 Git 提交信息助手。请根据给定的 git diff 生成一条简洁、规范的 Conventional Commits 提交信息。
         要求：
         1. 第一行格式为 `<type>(<scope>): <简明中文描述>`（如 feat(ui): 优化仓库卡片状态徽标）。
@@ -16,10 +17,47 @@ public sealed class Assistant
         3. 如改动涉及多个重要点，可空一行后用 `- ` 列出最多 3 条要点。
         """;
 
+    public const string DefaultPromptEn = """
+        You are a professional Git commit message assistant. Generate a concise, well-formatted Conventional Commits message for the given git diff.
+        Requirements:
+        1. Format the first line as `<type>(<scope>): <concise English description>` (e.g. feat(ui): refine repository card status badges).
+        2. Keep the subject line within 72 characters. Do not include Markdown code fences, quotes, or extra explanations.
+        3. If the change covers multiple key points, add a blank line followed by up to 3 bullet points starting with `- `.
+        """;
+
+    public const string DefaultPrompt = DefaultPromptZh;
+
+    public static bool IsChineseLanguage(string? language, string? systemTwoLetterIsoLanguageName = null)
+    {
+        var resolved = string.IsNullOrWhiteSpace(language)
+            ? (systemTwoLetterIsoLanguageName ?? CultureInfo.CurrentUICulture.TwoLetterISOLanguageName)
+            : language.Trim();
+        return resolved.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static string DefaultPromptForLanguage(string? language, string? systemTwoLetterIsoLanguageName = null) =>
+        IsChineseLanguage(language, systemTwoLetterIsoLanguageName) ? DefaultPromptZh : DefaultPromptEn;
+
+    public static bool IsBuiltInDefaultPrompt(string? prompt)
+    {
+        var normalized = (prompt ?? "").ReplaceLineEndings("\n").Trim();
+        var zhNormalized = DefaultPromptZh.ReplaceLineEndings("\n").Trim();
+        var enNormalized = DefaultPromptEn.ReplaceLineEndings("\n").Trim();
+        return normalized.Length == 0
+            || string.Equals(normalized, zhNormalized, StringComparison.Ordinal)
+            || string.Equals(normalized, enNormalized, StringComparison.Ordinal);
+    }
+
     public string Endpoint { get; set; } = "http://localhost:11434/v1";
     public string Model { get; set; } = "qwen2.5-coder:7b";
     public string ApiKey { get; set; } = "";
-    public string Prompt { get; set; } = DefaultPrompt;
+    public string Prompt { get; set; } = DefaultPromptForLanguage(null);
+
+    public void SyncDefaultPrompt(string? language, string? systemTwoLetterIsoLanguageName = null)
+    {
+        if (IsBuiltInDefaultPrompt(Prompt))
+            Prompt = DefaultPromptForLanguage(language, systemTwoLetterIsoLanguageName);
+    }
 
     private Uri BuildEndpointUri(string resource)
     {
@@ -37,14 +75,22 @@ public sealed class Assistant
 
     public Uri ModelsDestination() => BuildEndpointUri("/models");
 
-    public async Task<string> Generate(HttpClient http, string key, string diff, CancellationToken token)
+    public static string CommitUserPrompt(string diff, string? commitLanguage) => commitLanguage switch
+    {
+        "zh" => "请根据以下 git diff 用简体中文生成提交信息。\n\n" + diff,
+        "en" => "Generate a commit message in English for the following git diff.\n\n" + diff,
+        _ => diff
+    };
+
+    public async Task<string> Generate(HttpClient http, string key, string diff, CancellationToken token,
+        string? commitLanguage = null)
     {
         if (string.IsNullOrWhiteSpace(diff) || diff.Length > 12000 || string.IsNullOrWhiteSpace(Model))
             throw new ArgumentException("请检查模型和差异。 / Check the model and diff.");
         return await SendChatRequest(http, key, new
         {
             model = Model, stream = false,
-            messages = new[] { new { role = "system", content = Prompt }, new { role = "user", content = diff } }
+            messages = new[] { new { role = "system", content = Prompt }, new { role = "user", content = CommitUserPrompt(diff, commitLanguage) } }
         }, token).ConfigureAwait(false);
     }
 

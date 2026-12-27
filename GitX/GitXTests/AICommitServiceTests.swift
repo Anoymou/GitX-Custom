@@ -64,6 +64,38 @@ struct AICommitServiceParseTests {
             try AICommitService.parseContent(from: data("{\"choices\":[{\"message\":{\"content\":null}}]}"))
         }
     }
+
+    @Test func recognizesBuiltInPromptsAcrossLineEndings() {
+        for prompt in [AIConfig.defaultSystemPromptZh, AIConfig.defaultSystemPromptEn] {
+            for separator in ["\n", "\r\n", "\r"] {
+                let text = prompt.replacingOccurrences(of: "\n", with: separator)
+                #expect(AIConfig.isBuiltInDefaultSystemPrompt(text))
+                #expect(!AIConfig.isBuiltInDefaultSystemPrompt(text + "\ncustom"))
+            }
+        }
+    }
+
+    @Test func explicitCommitLanguageIsIncludedInTheRequest() {
+        let diff = "diff --git a/b b/b"
+        let zh = AICommitService.commitUserPrompt(for: diff, language: .zhHans, explicitLanguage: true)
+        let en = AICommitService.commitUserPrompt(for: diff, language: .en, explicitLanguage: true)
+        #expect(zh.contains("简体中文") && zh.hasSuffix(diff))
+        #expect(en.contains("in English") && en.hasSuffix(diff))
+    }
+
+    @Test func localizesCommitAndConnectionTestPromptsByLanguage() {
+        let diff = "diff --git a/a.swift b/a.swift"
+        let zhUser = AICommitService.commitUserPrompt(for: diff, language: .zhHans)
+        let enUser = AICommitService.commitUserPrompt(for: diff, language: .en)
+        #expect(zhUser.contains("请根据以下 git diff") && zhUser.hasSuffix(diff))
+        #expect(enUser.contains("Generate a commit message") && enUser.hasSuffix(diff))
+        #expect(!enUser.contains("请根据"))
+
+        let zhTest = AICommitService.connectionTestPrompts(for: .zhHans)
+        let enTest = AICommitService.connectionTestPrompts(for: .en)
+        #expect(zhTest.system.contains("连通性测试") && zhTest.user.contains("OK"))
+        #expect(enTest.system.contains("connectivity test") && enTest.user.contains("OK"))
+    }
 }
 
 struct AIModelListTests {

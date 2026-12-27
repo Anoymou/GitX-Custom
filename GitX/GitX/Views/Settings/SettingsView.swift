@@ -107,6 +107,26 @@ struct SettingsView: View {
         }
     }
 
+    private struct LanguageOption: Hashable, Identifiable {
+        let language: AppLanguage?
+        var id: AppLanguage? { language }
+        static let options = [LanguageOption(language: nil)] + AppLanguage.allCases.map { LanguageOption(language: $0) }
+    }
+
+    private func languagePicker(
+        automatic: String, selection: AppLanguage?, onChange: @escaping (AppLanguage?) -> Void
+    ) -> some View {
+        GlassPillSegmentedControl(
+            options: LanguageOption.options,
+            selection: Binding(
+                get: { LanguageOption(language: selection) },
+                set: { onChange($0.language) }
+            ),
+            label: { $0.language?.displayName ?? automatic }
+        )
+        .fixedSize()
+    }
+
     // MARK: - General Tab
 
     private var generalContent: some View {
@@ -134,19 +154,11 @@ struct SettingsView: View {
 
                     Spacer(minLength: 8)
 
-                    GlassPillSegmentedControl(
-                        options: AppLanguage.allCases,
-                        selection: Binding(
-                            get: { store.settings.language },
-                            set: { newLang in
-                                withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
-                                    store.setLanguage(newLang)
-                                }
-                            }
-                        ),
-                        label: { $0.displayName }
+                    languagePicker(
+                        automatic: lang.t("跟随系统", "System"),
+                        selection: store.settings.followsSystemLanguage ? nil : store.settings.language,
+                        onChange: { store.setLanguage($0) }
                     )
-                    .fixedSize()
                 }
 
                 cardDivider
@@ -589,14 +601,27 @@ struct SettingsView: View {
             // Card 2: System Prompt
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 10) {
+                    Text(lang.t("提交信息语言", "Commit language"))
+                        .font(.system(size: 13, weight: .medium))
+                    Spacer(minLength: 8)
+                    languagePicker(
+                        automatic: lang.t("跟随界面", "Match app"),
+                        selection: store.settings.aiCommitLanguage,
+                        onChange: { store.setAICommitLanguage($0) }
+                    )
+                }
+
+                cardDivider
+
+                HStack(spacing: 10) {
                     SettingsCardHeader(
-                        title: "System Prompt",
+                        title: lang.t("系统提示词", "System Prompt"),
                         icon: "text.alignleft",
                         tint: aiTint
                     )
                     Spacer()
                     Button {
-                        store.settings.aiConfig.systemPrompt = AIConfig.defaultSystemPrompt
+                        store.settings.resetCommitPrompt()
                         store.saveSettings()
                     } label: {
                         Label(lang.t("恢复默认", "Reset Default"), systemImage: "arrow.counterclockwise")
@@ -668,7 +693,10 @@ struct SettingsView: View {
         testSucceeded = false
         defer { isTestingAI = false }
         do {
-            let reply = try await AICommitService.testConnection(config: config)
+            let reply = try await AICommitService.testConnection(
+                config: config,
+                language: store.settings.language
+            )
             guard config == store.settings.aiConfig else { return }
             testSucceeded = true
             testResultText = lang.t("连接成功：\(reply.prefix(40))", "Connected: \(reply.prefix(40))")

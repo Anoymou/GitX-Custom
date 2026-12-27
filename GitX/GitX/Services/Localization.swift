@@ -5,6 +5,14 @@ enum AppLanguage: String, CaseIterable, Codable, Identifiable, Sendable {
     case zhHans = "zh-Hans"
     case en = "en"
 
+    static func systemDefault(preferredLanguages: [String] = Locale.preferredLanguages) -> AppLanguage {
+        guard let first = preferredLanguages.first?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+              !first.isEmpty else {
+            return .en
+        }
+        return first.hasPrefix("zh") ? .zhHans : .en
+    }
+
     var id: String { rawValue }
 
     var isEnglish: Bool { self == .en }
@@ -37,7 +45,7 @@ enum AppLanguage: String, CaseIterable, Codable, Identifiable, Sendable {
 
 enum L10n {
     private static let lock = NSLock()
-    private nonisolated(unsafe) static var _current: AppLanguage = .zhHans
+    private nonisolated(unsafe) static var _current: AppLanguage = AppLanguage.systemDefault()
 
     static var current: AppLanguage {
         get {
@@ -58,7 +66,7 @@ enum L10n {
 }
 
 private struct AppLanguageKey: EnvironmentKey {
-    static let defaultValue: AppLanguage = .zhHans
+    static let defaultValue: AppLanguage = AppLanguage.systemDefault()
 }
 
 extension EnvironmentValues {

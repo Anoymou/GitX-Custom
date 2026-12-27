@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Numerics;
 using GitX.Client;
 using Microsoft.UI;
@@ -42,7 +41,7 @@ public sealed partial class MainWindow : Window
         || (Shell.RequestedTheme == ElementTheme.Default && Application.Current.RequestedTheme == ApplicationTheme.Dark);
 
     private static string T(string zh, string en) =>
-        (State.Language.Length == 0 ? CultureInfo.CurrentUICulture.TwoLetterISOLanguageName : State.Language) == "zh" ? zh : en;
+        Assistant.IsChineseLanguage(State.Language) ? zh : en;
 
     public MainWindow(bool restoreSession = true)
     {

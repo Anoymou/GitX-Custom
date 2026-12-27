@@ -59,6 +59,10 @@ public sealed class WorkspaceState
     public string SkippedVersion { get; set; } = "";
     public string Theme { get; set; } = "Default";
     public string Language { get; set; } = "";
+    public string CommitLanguage { get; set; } = "";
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string EffectiveCommitLanguage => CommitLanguage is "zh" or "en" ? CommitLanguage : Language;
     public int WindowWidth { get; set; } = 1320;
     public int WindowHeight { get; set; } = 840;
     public bool WindowMaximized { get; set; }
@@ -156,10 +160,17 @@ public sealed class WorkspaceState
         return p;
     }
 
+    public void SyncDefaultPrompt(string? systemTwoLetterIsoLanguageName = null)
+    {
+        Assistant ??= new Assistant();
+        Assistant.SyncDefaultPrompt(EffectiveCommitLanguage, systemTwoLetterIsoLanguageName);
+    }
+
     public static WorkspaceState Load(string file)
     {
         if (!File.Exists(file)) return new();
         var state = JsonSerializer.Deserialize<WorkspaceState>(File.ReadAllBytes(file)) ?? new();
+        state.SyncDefaultPrompt();
         state.Assistant.ApiKey = SecretStore.Unprotect(state.Assistant.ApiKey);
         for (int i = 0; i < state.AIProfiles.Count; i++)
         {
@@ -192,6 +203,7 @@ public sealed class WorkspaceState
             SkippedVersion = SkippedVersion,
             Theme = Theme,
             Language = Language,
+            CommitLanguage = CommitLanguage,
             WindowWidth = WindowWidth,
             WindowHeight = WindowHeight,
             WindowMaximized = WindowMaximized,

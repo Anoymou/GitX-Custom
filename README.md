@@ -113,7 +113,7 @@ GitX covers everyday and advanced macOS Git workflows across **6 core pillars**:
 
 ### 6. Contribution Analytics, Bilingual UI & Auto-Updates
 - **Analytics Dashboards (`⌘2` / `⌥4`)**: Single-`Canvas` 52/53-week Contribution Heatmap, current & longest streaks, 12-week commit trends, repository breakdown, contributor distribution, and hot-file churn rankings.
-- **Instant Bilingual UI & Settings (`⌘,`)**: Switch between English and Simplified Chinese on the fly with persistence and automatic system `git` path/version detection.
+- **Instant Bilingual UI & Settings (`⌘,`)**: Follow the system language or choose English or Simplified Chinese. In **AI Assistant → Commit language**, match the app or set a separate language for commit messages. Custom system prompts are preserved. GitX also detects your system `git` path and version.
 - **Zero-Dependency Auto-Updates**: Checks GitHub Releases (on launch or manually), prioritizing the `latest.json` update manifest with GitHub API rate-limit fallback, with skip-version support, Markdown-rendered release notes, download progress, **SHA-256 verification**, quarantine cleanup, and atomic in-place replacement & relaunch (safe `.dmg` fallback outside writable targets).
 
 ---

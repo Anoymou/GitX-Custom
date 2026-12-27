@@ -45,14 +45,15 @@ public sealed partial class MainWindow
         var destination = settings.Destination();
         var list = scope.SelectedIndex == 0 ? null : lists[scope.SelectedIndex - 1];
         var diff = await repo!.AssistantDiff(ActiveProject, list, lifetime.Token);
-        var previewText = Note(diff);
+        var commitLanguage = State.CommitLanguage;
+        var previewText = Note(Assistant.CommitUserPrompt(diff, commitLanguage));
         if (!await Ask(T("确认发送以下内容？", "Send this content?"),
             Form(Note(destination.AbsoluteUri + "\n" + settings.Model), Note(settings.Prompt),
                 Note(T("最多 12,000 字符。请检查敏感信息。", "Up to 12,000 characters. Check for sensitive data.")), previewText),
             T("发送", "Send"))) return;
         State.Assistant = settings;
         Save();
-        var generated = await settings.Generate(AssistantHttp, key.Password, diff, lifetime.Token);
+        var generated = await settings.Generate(AssistantHttp, key.Password, diff, lifetime.Token, commitLanguage);
         if (!await Ask(T("使用以下提交说明？", "Use this message?"), Note(generated))) return;
         if (list == null) Message.Text = generated;
         else

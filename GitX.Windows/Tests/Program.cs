@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 using GitX.Client;
 
 string bridge = Path.GetFullPath(args.Single());
@@ -807,6 +808,78 @@ try
         && reloadedSecretState.ActiveTab == root
         && persistedEncryptedOk,
         "workspace state migrates legacy plaintext keys and preserves profiles and session across save/load");
+    var promptFile = Path.Combine(root, ".git", "prompt-language-workspace.json");
+    var stalePromptJson = JsonSerializer.Serialize(new WorkspaceState
+    {
+        Language = "en",
+        Assistant = new Assistant { Prompt = Assistant.DefaultPromptZh }
+    });
+    await File.WriteAllTextAsync(promptFile, stalePromptJson);
+    var migratedPromptState = WorkspaceState.Load(promptFile);
+    var syncCustomState = new WorkspaceState
+    {
+        Language = "zh",
+        Assistant = new Assistant { Prompt = "Custom user prompt" }
+    };
+    syncCustomState.SyncDefaultPrompt("en");
+    var syncSystemEnState = new WorkspaceState
+    {
+        Language = "",
+        Assistant = new Assistant { Prompt = Assistant.DefaultPromptZh.ReplaceLineEndings("\r\n") }
+    };
+    syncSystemEnState.SyncDefaultPrompt("en");
+    Check(Assistant.DefaultPromptForLanguage("en") == Assistant.DefaultPromptEn
+        && Assistant.DefaultPromptForLanguage("zh") == Assistant.DefaultPromptZh
+        && Assistant.DefaultPromptForLanguage("", "en") == Assistant.DefaultPromptEn
+        && Assistant.DefaultPromptForLanguage("", "zh") == Assistant.DefaultPromptZh
+        && Assistant.IsBuiltInDefaultPrompt(Assistant.DefaultPromptZh)
+        && Assistant.IsBuiltInDefaultPrompt(Assistant.DefaultPromptEn)
+        && Assistant.IsBuiltInDefaultPrompt("")
+        && !Assistant.IsBuiltInDefaultPrompt("Custom user prompt")
+        && migratedPromptState.Assistant.Prompt == Assistant.DefaultPromptEn
+        && syncCustomState.Assistant.Prompt == "Custom user prompt"
+        && syncSystemEnState.Assistant.Prompt == Assistant.DefaultPromptEn,
+        "assistant resolves bilingual default prompts and migrates untouched defaults without overwriting custom prompts");
+    foreach (var newline in new[] { "\n", "\r\n", "\r" })
+    {
+        var zhPrompt = Assistant.DefaultPromptZh.ReplaceLineEndings(newline);
+        var enPrompt = Assistant.DefaultPromptEn.ReplaceLineEndings(newline);
+        Check(Assistant.IsBuiltInDefaultPrompt(zhPrompt) && Assistant.IsBuiltInDefaultPrompt(enPrompt)
+            && !Assistant.IsBuiltInDefaultPrompt(enPrompt + newline + "custom"),
+            "recognize built-in prompt endings " + JsonSerializer.Serialize(newline));
+    }
+
+    var languageState = new WorkspaceState { Language = "zh", CommitLanguage = "en" };
+    languageState.SyncDefaultPrompt();
+    languageState.Save(promptFile);
+    var restored = WorkspaceState.Load(promptFile);
+    Check(restored.Language == "zh" && restored.CommitLanguage == "en"
+        && restored.Assistant.Prompt == Assistant.DefaultPromptEn, "persist English commits with a Chinese UI");
+    restored.CommitLanguage = "";
+    restored.SyncDefaultPrompt();
+    Check(restored.Assistant.Prompt == Assistant.DefaultPromptZh, "switch back to matching UI language");
+    restored.Language = "en";
+    restored.CommitLanguage = "zh";
+    restored.Assistant.Prompt = "Custom\r\nprompt";
+    restored.SyncDefaultPrompt();
+    restored.Save(promptFile);
+    Check(WorkspaceState.Load(promptFile).Assistant.Prompt == "Custom\r\nprompt"
+        && Assistant.DefaultPromptForLanguage(restored.EffectiveCommitLanguage) == Assistant.DefaultPromptZh,
+        "keep custom text and resolve reset language independently");
+    Check(Assistant.CommitUserPrompt("diff", "en").Contains("in English")
+        && Assistant.CommitUserPrompt("diff", "zh").Contains("简体中文")
+        && Assistant.CommitUserPrompt("diff", "") == "diff", "explicit output language in the request preview");
+    var assistantHandler = new FakeAssistant();
+    using (var previewHttp = new HttpClient(assistantHandler))
+    {
+        var preview = Assistant.CommitUserPrompt("diff", restored.CommitLanguage);
+        await restored.Assistant.Generate(previewHttp, "", "diff", token, restored.CommitLanguage);
+        using var body = JsonDocument.Parse(assistantHandler.LastChatBody!);
+        var messages = body.RootElement.GetProperty("messages");
+        Check(messages[0].GetProperty("content").GetString() == "Custom\r\nprompt"
+            && messages[1].GetProperty("content").GetString() == preview,
+            "commit request matches preview and retains the custom system prompt");
+    }
     var fullHist = await repo.History(token);
     var oneHist = await repo.History(token, limit: 1);
     Check(fullHist.Length > 1

@@ -550,33 +550,93 @@ struct MultiWindowTabTransferTests {
 
 @MainActor
 struct AppLanguageSettingsTests {
-    @Test func switchesPersistsAndDecodesLegacySettings() throws {
+    @Test func resolvesSystemDefaultLanguageFromPreferredLanguages() {
+        #expect(AppLanguage.systemDefault(preferredLanguages: ["en-US"]) == .en)
+        #expect(AppLanguage.systemDefault(preferredLanguages: ["en-CN", "zh-Hans-CN"]) == .en)
+        #expect(AppLanguage.systemDefault(preferredLanguages: ["ja-JP", "en-US"]) == .en)
+        #expect(AppLanguage.systemDefault(preferredLanguages: []) == .en)
+        #expect(AppLanguage.systemDefault(preferredLanguages: ["zh-Hans-CN", "en-US"]) == .zhHans)
+        #expect(AppLanguage.systemDefault(preferredLanguages: ["zh-Hant-TW"]) == .zhHans)
+        #expect(AppLanguage.systemDefault(preferredLanguages: ["ZH-cn"]) == .zhHans)
+    }
+
+    @Test func persistsSystemAndCommitLanguageIndependently() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let original = L10n.current
+        defer {
+            L10n.current = original
+            try? FileManager.default.removeItem(at: root)
+        }
+        let persistence = RepoStorePersistence(baseDirectory: root)
+        let store = AppStore(persistence: persistence, defaultLanguage: .en)
+        #expect(store.settings.followsSystemLanguage)
+        #expect(store.settings.aiCommitLanguage == nil)
+        store.setLanguage(.en)
+        store.refreshSystemLanguage(.zhHans)
+        #expect(store.settings.language == .en)
+        #expect(persistence.loadSettings(defaultLanguage: .zhHans).language == .en)
+        store.setLanguage(nil, systemLanguage: .en)
+        store.setAICommitLanguage(.en)
+        store.refreshSystemLanguage(.zhHans)
+        #expect(store.settings.language == .zhHans)
+        #expect(store.settings.aiConfig.systemPrompt == AIConfig.defaultSystemPromptEn)
+        let reloaded = persistence.loadSettings(defaultLanguage: .en)
+        #expect(reloaded.followsSystemLanguage && reloaded.language == .en)
+        #expect(reloaded.aiCommitLanguage == .en)
+        store.setAICommitLanguage(nil)
+        #expect(store.settings.aiConfig.systemPrompt == AIConfig.defaultSystemPromptZh)
+
+        let custom = "My format\r\nKeep my wording."
+        store.settings.aiConfig.systemPrompt = custom
+        store.setAICommitLanguage(.zhHans)
+        store.refreshSystemLanguage(.en)
+        #expect(persistence.loadSettings(defaultLanguage: .en).aiConfig.systemPrompt == custom)
+        store.settings.resetCommitPrompt()
+        #expect(store.settings.aiConfig.systemPrompt == AIConfig.defaultSystemPromptZh)
+        #expect(store.settings.language == .en)
+    }
+
+    @Test func initializesFromSystemLanguageAndSyncsDefaultAIPrompt() throws {
         let tempDir = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("GitXLangTest-\(UUID().uuidString)", isDirectory: true)
+        let originalLang = L10n.current
         defer {
-            L10n.current = .zhHans
+            L10n.current = originalLang
             try? FileManager.default.removeItem(at: tempDir)
         }
 
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
         let persistence = RepoStorePersistence(baseDirectory: tempDir)
 
-        // Default language is Simplified Chinese
-        let initialStore = AppStore(persistence: persistence)
-        #expect(initialStore.settings.language == .zhHans)
-        #expect(L10n.current == .zhHans)
-
-        // Switch to English and verify persistence + L10n sync
-        initialStore.setLanguage(.en)
-        #expect(initialStore.settings.language == .en)
+        // Fresh launch follows the detected system language and matching default AI prompt
+        let englishStore = AppStore(persistence: persistence, defaultLanguage: .en)
+        #expect(englishStore.settings.language == .en)
         #expect(L10n.current == .en)
-        #expect(persistence.loadSettings().language == .en)
+        #expect(englishStore.settings.aiConfig.systemPrompt == AIConfig.defaultSystemPromptEn)
 
-        // Switch back to Chinese and verify persistence + L10n sync
-        initialStore.setLanguage(.zhHans)
-        #expect(initialStore.settings.language == .zhHans)
+        // Switching language updates untouched built-in default prompt and persists both
+        englishStore.setLanguage(.zhHans)
+        #expect(englishStore.settings.language == .zhHans)
         #expect(L10n.current == .zhHans)
-        #expect(persistence.loadSettings().language == .zhHans)
+        #expect(englishStore.settings.aiConfig.systemPrompt == AIConfig.defaultSystemPromptZh)
+        let persistedZh = persistence.loadSettings(defaultLanguage: .en)
+        #expect(persistedZh.language == .zhHans)
+        #expect(persistedZh.aiConfig.systemPrompt == AIConfig.defaultSystemPromptZh)
+
+        // Switching back to English restores the English built-in default prompt
+        englishStore.setLanguage(.en)
+        #expect(englishStore.settings.language == .en)
+        #expect(L10n.current == .en)
+        #expect(englishStore.settings.aiConfig.systemPrompt == AIConfig.defaultSystemPromptEn)
+        #expect(persistence.loadSettings(defaultLanguage: .zhHans).language == .en)
+
+        // Custom system prompt is preserved when switching languages
+        englishStore.settings.aiConfig.systemPrompt = "Custom prompt kept across languages"
+        englishStore.saveSettings()
+        englishStore.setLanguage(.zhHans)
+        #expect(englishStore.settings.aiConfig.systemPrompt == "Custom prompt kept across languages")
+        englishStore.setLanguage(.en)
+        #expect(englishStore.settings.aiConfig.systemPrompt == "Custom prompt kept across languages")
 
         // Legacy settings.json without `language` field decodes cleanly without losing existing prefs
         let legacyJSON = """
@@ -589,11 +649,29 @@ struct AppLanguageSettingsTests {
         let settingsURL = tempDir.appendingPathComponent("settings.json")
         try Data(legacyJSON.utf8).write(to: settingsURL)
 
-        let decodedLegacy = persistence.loadSettings()
+        let decodedLegacy = persistence.loadSettings(defaultLanguage: .en)
         #expect(decodedLegacy.themeMode == .dark)
         #expect(decodedLegacy.autoRefreshEnabled == false)
         #expect(decodedLegacy.showCompactDashboard == true)
         #expect(decodedLegacy.language == .zhHans)
+        #expect(!decodedLegacy.followsSystemLanguage && decodedLegacy.aiCommitLanguage == nil)
+        #expect(decodedLegacy.aiConfig.systemPrompt == AIConfig.defaultSystemPromptZh)
+
+        // Existing English settings that still hold the legacy Chinese built-in default prompt migrate to English
+        var staleEnglishSettings = AppSettings(language: .en)
+        staleEnglishSettings.aiConfig.systemPrompt = AIConfig.defaultSystemPromptZh
+        persistence.saveSettings(staleEnglishSettings)
+        let migratedEnglish = persistence.loadSettings(defaultLanguage: .zhHans)
+        #expect(migratedEnglish.language == .en)
+        #expect(migratedEnglish.aiConfig.systemPrompt == AIConfig.defaultSystemPromptEn)
+
+        // Existing English settings with a custom prompt keep the custom prompt intact
+        var customEnglishSettings = AppSettings(language: .en)
+        customEnglishSettings.aiConfig.systemPrompt = "Use Chinese summary even in English UI"
+        persistence.saveSettings(customEnglishSettings)
+        let preservedCustom = persistence.loadSettings(defaultLanguage: .zhHans)
+        #expect(preservedCustom.language == .en)
+        #expect(preservedCustom.aiConfig.systemPrompt == "Use Chinese summary even in English UI")
 
         // DateDisplay emits localized month and full date strings
         let sampleDate = Date(timeIntervalSince1970: 1_705_276_800) // 2024-01-15 UTC
