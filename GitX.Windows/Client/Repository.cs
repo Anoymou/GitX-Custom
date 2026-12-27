@@ -79,7 +79,8 @@ public sealed partial class Repository
         bool allowDifference = false, int limit = 8_000_000) =>
         // stash -u invokes git clean internally with its own pathspec magic.
         Commands.Run(git, Root, ["--no-pager", .. (args[0] == "stash" ? Array.Empty<string>() : new[] { "--literal-pathspecs" }), "-c", "core.quotePath=false",
-            "-c", "i18n.logOutputEncoding=UTF-8", .. args], token, input, allowDifference, limit);
+            "-c", "i18n.logOutputEncoding=UTF-8", .. args], token, input, allowDifference, limit,
+            network: args[0] is "fetch" or "pull" or "push");
 
     private async Task<T[]> Parse<T>(string command, string input, CancellationToken token)
     {

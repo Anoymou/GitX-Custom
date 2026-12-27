@@ -13,6 +13,13 @@ public partial class App : Application
 
     public App()
     {
+        if (Environment.GetCommandLineArgs() is [_, "--gitx-credential", var operation])
+        {
+            // Never send credential inputs or helper exceptions to the crash log.
+            try { GitCredentialPrompt.Run(operation); }
+            catch { Environment.Exit(1); }
+            Environment.Exit(0);
+        }
         UnhandledException += (_, e) => LogCrash("UI", e.Exception, e.Message);
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
             LogCrash("Domain", e.ExceptionObject as Exception, e.ExceptionObject?.ToString());

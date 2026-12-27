@@ -16,7 +16,7 @@ public sealed partial class Repository
                 throw new ArgumentException("HTTPS / SSH / local path");
             args = ["clone", "--", source, path];
         }
-        await Commands.Run(Commands.FindGit(), parent, args, token);
+        await Commands.Run(Commands.FindGit(), parent, args, token, network: args[0] == "clone");
         return path;
     }
 

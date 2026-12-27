@@ -24,7 +24,7 @@ internal static class Commands
     }
 
     public static async Task<string> Run(string executable, string directory, IEnumerable<string> args,
-        CancellationToken token, string? input = null, bool allowDifference = false, int limit = 8_000_000)
+        CancellationToken token, string? input = null, bool allowDifference = false, int limit = 8_000_000, bool network = false)
     {
         token.ThrowIfCancellationRequested();
         var start = new ProcessStartInfo(executable)
@@ -34,6 +34,8 @@ internal static class Commands
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
             StandardInputEncoding = Utf8, StandardOutputEncoding = Utf8, StandardErrorEncoding = Utf8
         };
+        using var credentials = network && GitCredentials.UseChinese is { } language && Environment.ProcessPath is { } app
+            ? new GitCredentials.Session(start, app, language()) : null;
         foreach (var arg in args) start.ArgumentList.Add(arg);
         start.Environment["GIT_TERMINAL_PROMPT"] = "0";
         start.Environment["GIT_EDITOR"] = "true";
@@ -71,7 +73,8 @@ internal static class Commands
             token.ThrowIfCancellationRequested();
             if (process.ExitCode != 0 && !(allowDifference && process.ExitCode == 1))
                 throw new IOException(string.IsNullOrWhiteSpace(error.Result)
-                    ? $"{Path.GetFileName(executable)} ({process.ExitCode})" : error.Result.Trim());
+                    ? $"{Path.GetFileName(executable)} ({process.ExitCode})"
+                    : network ? GitCredentials.Message(error.Result.Trim()) : error.Result.Trim());
             return output.Result;
         }
         catch

@@ -2,6 +2,14 @@ using System.Diagnostics;
 using System.Text.Json;
 using GitX.Client;
 
+// Stand in for the desktop dialog only in this test executable.
+if (args is ["--gitx-credential", "get"])
+{
+    Console.In.ReadToEnd();
+    Console.Write("username=demo\npassword=fixture==\n");
+    return;
+}
+
 string bridge = Path.GetFullPath(args.Single());
 string root = Directory.CreateTempSubdirectory("GitX 内部测试 ").FullName;
 string file = Path.Combine(root, "-文件 [1].txt");
@@ -25,6 +33,7 @@ async Task Git(params string[] arguments)
 
 try
 {
+    await CredentialTests.Run(root, Check);
     await Git("init", "-q", "-b", "main");
     await Git("config", "user.name", "GitX Test");
     await Git("config", "user.email", "gitx@example.invalid");
