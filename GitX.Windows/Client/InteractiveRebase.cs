@@ -56,12 +56,9 @@ public sealed class RebaseEntry
     public static bool MeldsIntoPrevious(RebaseAction action) => action is RebaseAction.Squash or RebaseAction.Fixup;
 }
 
-public sealed record RebasePlan(
-    string BaseRef,
-    string BaseDisplayName,
-    IReadOnlyList<RebaseEntry> Entries,
-    bool AutoStash,
-    bool IsRootRebase = false);
+public sealed record RebaseSnapshot(string Head, string HeadRef, string? BaseRef, string? BaseCommit);
+
+public sealed record RebasePlan(RebaseSnapshot Snapshot, IReadOnlyList<RebaseEntry> Entries, bool AutoStash);
 
 public sealed record RebaseScript(string TodoContent, List<(string Path, string Content)> MessageFiles);
 
@@ -90,9 +87,31 @@ public sealed partial class Repository
         throw new IOException(string.IsNullOrWhiteSpace(stderr) ? $"git rebase ({exit})" : stderr.Trim());
     }
 
-    public async Task<RebaseCommit[]> InteractiveRebaseCommitsAsync(string baseRef, bool isRoot = false,
-        CancellationToken token = default)
+    private const string StaleRebasePlan =
+        "分支、HEAD 或变基基准已变化。请重新打开交互式变基并核对提交。 / " +
+        "The branch, HEAD or rebase base changed. Reopen interactive rebase and review the commits.";
+
+    private async Task<RebaseSnapshot> ReadRebaseSnapshot(string? baseRef, CancellationToken token)
     {
+        // Detached HEAD reports "HEAD" instead of a full branch ref.
+        var head = (await Git(["rev-parse", "HEAD", "--symbolic-full-name", "HEAD"], token))
+            .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+        if (head.Length != 2) throw new InvalidOperationException(StaleRebasePlan);
+        string? baseCommit = null;
+        if (baseRef != null)
+        {
+            ValidateRevision(baseRef);
+            baseCommit = (await Git(["rev-parse", "--verify", "--quiet", "--end-of-options", baseRef + "^{commit}"],
+                token, allowDifference: true)).TrimEnd();
+            if (baseCommit.Length == 0) throw new InvalidOperationException(StaleRebasePlan);
+        }
+        return new(head[0], head[1], baseRef, baseCommit);
+    }
+
+    public async Task<(RebaseSnapshot Snapshot, RebaseCommit[] Commits)> InteractiveRebaseCommitsAsync(
+        string baseRef, bool isRoot = false, CancellationToken token = default)
+    {
+        var snapshot = await ReadRebaseSnapshot(isRoot ? null : baseRef, token).ConfigureAwait(false);
         var args = new List<string>
         {
             "log", "--reverse", "--no-merges",
@@ -100,14 +119,13 @@ public sealed partial class Repository
         };
         if (isRoot)
         {
-            args.Add("HEAD");
+            args.Add(snapshot.Head);
         }
         else
         {
-            ValidateRevision(baseRef);
             args.Add("--right-only");
             args.Add("--cherry-pick");
-            args.Add($"{baseRef}...HEAD");
+            args.Add($"{snapshot.BaseCommit}...{snapshot.Head}");
         }
 
         var raw = await Git(args.ToArray(), token).ConfigureAwait(false);
@@ -121,7 +139,7 @@ public sealed partial class Repository
             var body = fields.Length > 5 ? fields[5].Trim() : "";
             list.Add(new(fields[0], fields[1], fields[2], ts, fields[4], body));
         }
-        return list.ToArray();
+        return (snapshot, list.ToArray());
     }
 
     public static string? ValidateRebaseEntries(IReadOnlyList<RebaseEntry> entries)
@@ -243,6 +261,10 @@ public sealed partial class Repository
         var err = ValidateRebaseEntries(plan.Entries);
         if (err != null) throw new InvalidOperationException(err);
 
+        var snapshot = plan.Snapshot;
+        if (await ReadRebaseSnapshot(snapshot.BaseRef, token).ConfigureAwait(false) != snapshot)
+            throw new InvalidOperationException(StaleRebasePlan);
+
         var tempDir = Path.Combine(Path.GetTempPath(), "gitx-irebase-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(tempDir);
 
@@ -254,22 +276,33 @@ public sealed partial class Repository
             await File.WriteAllTextAsync(path, content, utf8NoBom, token).ConfigureAwait(false);
 
         var posixTodo = todoPath.Replace('\\', '/');
-        var seqEditorCmd = $"cp {PosixSingleQuoted(posixTodo)}";
+        // Check again inside Git in case a hook or another process moved refs.
+        var editorPath = Path.Combine(tempDir, "seq-editor.sh").Replace('\\', '/');
+        var checks = new List<string>
+        {
+            $"test \"$(git rev-parse HEAD)\" = {PosixSingleQuoted(snapshot.Head)}",
+            $"test \"$(git rev-parse --symbolic-full-name HEAD)\" = {PosixSingleQuoted(snapshot.HeadRef)}"
+        };
+        if (snapshot.BaseRef != null && snapshot.BaseCommit != null)
+        {
+            var revision = PosixSingleQuoted(snapshot.BaseRef + "^{commit}");
+            checks.Add($"test \"$(git rev-parse --verify --quiet --end-of-options {revision})\" = {PosixSingleQuoted(snapshot.BaseCommit)}");
+        }
+        var editor = string.Join(" &&\n", checks) + " ||\n" +
+            $"{{ echo {PosixSingleQuoted(StaleRebasePlan)} >&2; exit 1; }}\n" +
+            $"cp {PosixSingleQuoted(posixTodo)} \"$1\"\n";
+        await File.WriteAllTextAsync(editorPath, editor, utf8NoBom, token).ConfigureAwait(false);
+        var seqEditorCmd = $"sh {PosixSingleQuoted(editorPath)}";
         var args = new List<string>
         {
             "--no-pager",
             "-c", "core.quotePath=false",
-            "-c", $"sequence.editor={seqEditorCmd}",
+            "-c", "rebase.missingCommitsCheck=error",
             "-c", "core.editor=true",
             "rebase", "-i"
         };
         if (plan.AutoStash) args.Add("--autostash");
-        if (plan.IsRootRebase) args.Add("--root");
-        else
-        {
-            ValidateRevision(plan.BaseRef);
-            args.Add(plan.BaseRef);
-        }
+        args.Add(snapshot.BaseCommit ?? "--root");
 
         var (exit, _, stderr) = await Commands.RunWithResult(git, Root, args, token,
             extraEnv: new Dictionary<string, string>

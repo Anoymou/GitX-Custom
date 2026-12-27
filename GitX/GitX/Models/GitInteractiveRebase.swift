@@ -100,13 +100,17 @@ struct InteractiveRebaseRequest: Identifiable, Equatable, Sendable {
     }
 }
 
+struct InteractiveRebaseSnapshot: Equatable, Sendable {
+    let head: String
+    let headRef: String
+    let baseRef: String?
+    let baseCommit: String?
+}
+
 struct InteractiveRebasePlan: Equatable, Sendable {
-    let baseRef: String
-    let baseDisplayName: String
-    /// Entries ordered oldest-first (matching `git rebase -i` execution order).
+    let snapshot: InteractiveRebaseSnapshot
     let entries: [InteractiveRebaseEntry]
     let autoStash: Bool
-    let isRootRebase: Bool
 }
 
 enum InteractiveRebaseOutcome: Equatable, Sendable {

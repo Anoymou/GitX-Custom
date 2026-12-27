@@ -9,6 +9,7 @@ struct InteractiveRebaseSheet: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.appLanguage) private var lang
 
+    @State private var snapshot: InteractiveRebaseSnapshot?
     @State private var originalEntries: [InteractiveRebaseEntry] = []
     @State private var entries: [InteractiveRebaseEntry] = []
     @State private var expandedSquashIDs: Set<String> = []
@@ -457,14 +458,19 @@ struct InteractiveRebaseSheet: View {
     private func loadCommits() async {
         isLoading = true
         errorMessage = nil
-        let commits = (try? await GitService.interactiveRebaseCommits(
-            at: model.repository.path,
-            baseRef: request.baseRef,
-            isRoot: request.isRootRebase
-        )) ?? []
-        let initial = commits.map { InteractiveRebaseEntry(commit: $0) }
-        originalEntries = initial
-        entries = initial
+        do {
+            let loaded = try await GitService.interactiveRebaseCommits(
+                at: model.repository.path, baseRef: request.baseRef, isRoot: request.isRootRebase
+            )
+            snapshot = loaded.snapshot
+            originalEntries = loaded.commits.map { InteractiveRebaseEntry(commit: $0) }
+            entries = originalEntries
+        } catch {
+            snapshot = nil
+            entries = []
+            originalEntries = []
+            errorMessage = error.localizedDescription
+        }
         isLoading = false
     }
 
@@ -504,13 +510,8 @@ struct InteractiveRebaseSheet: View {
     }
 
     private func startRebase() {
-        let plan = InteractiveRebasePlan(
-            baseRef: request.baseRef,
-            baseDisplayName: request.baseDisplayName,
-            entries: entries,
-            autoStash: autoStash,
-            isRootRebase: request.isRootRebase
-        )
+        guard let snapshot else { return }
+        let plan = InteractiveRebasePlan(snapshot: snapshot, entries: entries, autoStash: autoStash)
         isRunning = true
         errorMessage = nil
         Task {

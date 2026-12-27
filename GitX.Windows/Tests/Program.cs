@@ -1110,16 +1110,16 @@ try
     await Git("branch", "-D", "recover/precious");
 
     // --- Interactive Rebase, RebaseOnto & Edit Pause ---
-    var c1 = new RebaseCommit("aaaa1111aaaa1111aaaa1111aaaa1111aaaa1111", "aaaa111", "Alice", 1, "c1", "");
-    var c2 = new RebaseCommit("bbbb2222bbbb2222bbbb2222bbbb2222bbbb2222", "bbbb222", "Alice", 2, "c2", "");
-    Check(Repository.ValidateRebaseEntries([new RebaseEntry(c1, RebaseAction.Squash)]) != null,
+    var firstRebaseCommit = new RebaseCommit("aaaa1111aaaa1111aaaa1111aaaa1111aaaa1111", "aaaa111", "Alice", 1, "c1", "");
+    var secondRebaseCommit = new RebaseCommit("bbbb2222bbbb2222bbbb2222bbbb2222bbbb2222", "bbbb222", "Alice", 2, "c2", "");
+    Check(Repository.ValidateRebaseEntries([new RebaseEntry(firstRebaseCommit, RebaseAction.Squash)]) != null,
         "rebase validation rejects squash as first kept commit");
-    Check(Repository.ValidateRebaseEntries([new RebaseEntry(c1, RebaseAction.Reword, "  ")]) != null,
+    Check(Repository.ValidateRebaseEntries([new RebaseEntry(firstRebaseCommit, RebaseAction.Reword, "  ")]) != null,
         "rebase validation rejects empty reword message");
     var builtScript = Repository.BuildRebaseScript(
     [
-        new RebaseEntry(c1, RebaseAction.Reword, "c1 updated"),
-        new RebaseEntry(c2, RebaseAction.Fixup)
+        new RebaseEntry(firstRebaseCommit, RebaseAction.Reword, "c1 updated"),
+        new RebaseEntry(secondRebaseCommit, RebaseAction.Fixup)
     ], Path.Combine(root, ".git"));
     var todoLines = builtScript.TodoContent.Split('\n', StringSplitOptions.RemoveEmptyEntries);
     Check(todoLines.Length == 3
@@ -1145,9 +1145,67 @@ try
     await File.WriteAllTextAsync(Path.Combine(root, "rb-drop.txt"), "drop\n");
     await Git("add", "rb-drop.txt");
     await Git("commit", "-q", "-m", "rb drop");
-    var rbCommits = await repo.InteractiveRebaseCommitsAsync("base-rb", token: token);
+    var (rbSnapshot, rbCommits) = await repo.InteractiveRebaseCommitsAsync("base-rb", token: token);
     Check(rbCommits.Length == 3, "interactive rebase discovers 3 linear commits");
-    var rbOutcome = await repo.RunInteractiveRebaseAsync(new RebasePlan("base-rb", "base-rb",
+    var stalePlan = new RebasePlan(rbSnapshot, rbCommits.Select(c => new RebaseEntry(c)).ToArray(), AutoStash: true);
+    async Task RejectStalePlan(RebasePlan plan, string scenario)
+    {
+        var before = await repo.Status(token);
+        try
+        {
+            await repo.RunInteractiveRebaseAsync(plan, token);
+            throw new Exception($"Expected rejection after {scenario}");
+        }
+        catch (InvalidOperationException e) when (e.Message.Contains("Reopen interactive rebase"))
+        {
+            var after = await repo.Status(token);
+            Check(before.Head == after.Head && before.Branch == after.Branch
+                && before.Changes.SequenceEqual(after.Changes) && await repo.Operation(token) == null,
+                $"reject stale interactive rebase after {scenario}");
+        }
+    }
+    await Git("checkout", "-q", "-b", "same-tip-rb");
+    await RejectStalePlan(stalePlan, "switching branches at the same commit");
+    await Git("checkout", "-q", "--detach");
+    await RejectStalePlan(stalePlan, "detaching HEAD");
+    await Git("checkout", "-q", "feat-rb");
+    await Git("branch", "-f", "base-rb", "HEAD~1");
+    await RejectStalePlan(stalePlan, "moving the base");
+    await Git("branch", "-D", "base-rb");
+    await RejectStalePlan(stalePlan, "deleting the base");
+    await Git("branch", "base-rb", rbSnapshot.BaseCommit!);
+    await Git("commit", "-q", "--allow-empty", "-m", "external");
+    var draft = Path.Combine(root, "rb-draft.txt");
+    await File.WriteAllTextAsync(draft, "staged");
+    await Git("add", "rb-draft.txt");
+    await File.WriteAllTextAsync(draft, "unstaged");
+    await RejectStalePlan(stalePlan, "external commit with staged and unstaged changes");
+    Check(await File.ReadAllTextAsync(draft) == "unstaged", "rejected rebase preserves worktree");
+    await Git("checkout", "--", "rb-draft.txt");
+    Check(await File.ReadAllTextAsync(draft) == "staged", "rejected rebase preserves index");
+    await Git("reset", "--hard", "same-tip-rb");
+    await Git("branch", "-D", "same-tip-rb");
+
+    var preRebaseHook = Path.Combine(root, ".git", "test-hooks", "pre-rebase");
+    Directory.CreateDirectory(Path.GetDirectoryName(preRebaseHook)!);
+    await File.WriteAllTextAsync(preRebaseHook, "#!/bin/sh\ngit branch -f base-rb HEAD\n");
+    if (!OperatingSystem.IsWindows())
+        File.SetUnixFileMode(preRebaseHook, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+    await Git("config", "core.hooksPath", ".git/test-hooks");
+    try
+    {
+        await repo.RunInteractiveRebaseAsync(stalePlan, token);
+        throw new Exception("Expected rejection after pre-rebase hook moved base");
+    }
+    catch (IOException ex) when (ex.Message.Contains("Reopen interactive rebase"))
+    {
+        Check((await repo.Status(token)).Head == rbSnapshot.Head && await repo.Operation(token) == null,
+            "sequence editor rejects base moved by pre-rebase hook");
+    }
+    await Git("config", "core.hooksPath", ".git/empty-hooks");
+    await Git("branch", "-f", "base-rb", rbSnapshot.BaseCommit!);
+
+    var rbOutcome = await repo.RunInteractiveRebaseAsync(new RebasePlan(rbSnapshot,
     [
         new RebaseEntry(rbCommits[0], RebaseAction.Reword, "rb one reworded"),
         new RebaseEntry(rbCommits[1], RebaseAction.Squash, "rb one+two squashed"),
@@ -1161,8 +1219,8 @@ try
         "interactive rebase applies reword, squash and drop end-to-end");
 
     // Edit pause detection + continue
-    var rbEditCommits = await repo.InteractiveRebaseCommitsAsync("base-rb", token: token);
-    var editOutcome = await repo.RunInteractiveRebaseAsync(new RebasePlan("base-rb", "base-rb",
+    var (rbEditSnapshot, rbEditCommits) = await repo.InteractiveRebaseCommitsAsync("base-rb", token: token);
+    var editOutcome = await repo.RunInteractiveRebaseAsync(new RebasePlan(rbEditSnapshot,
     [
         new RebaseEntry(rbEditCommits[0], RebaseAction.Edit)
     ], AutoStash: false), token);
