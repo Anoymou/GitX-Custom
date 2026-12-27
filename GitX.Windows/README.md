@@ -6,6 +6,8 @@
 
 - **多仓库工作区**：多标签页、固定标签、独立窗口（`Ctrl+N`）、快速切换（`Ctrl+K` / `Ctrl+Tab`）、记住窗口尺寸/最大化状态与上次打开的标签页会话、顶部标签栏自适应滚动并完整保留原生标题栏空白拖拽与双击最大化/还原、目录扫描、分组与别名、Sourcetree XML 书签导入、基于 `FileSystemWatcher` 的实时自动刷新，以及自动识别本机编辑器与终端（VS Code、Cursor、Windsurf、Trae、Antigravity、VSCodium、Zed、Sublime Text、JetBrains IDEs、Windows Terminal、PowerShell 7、Windows PowerShell、Git Bash、CMD）一键打开仓库或工作树。
 - **变更与暂存**：分列显示同一路径的暂存与未暂存状态，提供每行内联一键暂存/取消暂存勾选框与单次 Git 批处理批量暂存，支持筛选、预览、按文件及代码块（Hunk）级暂存/取消暂存/丢弃、重命名与冲突识别、超大文本截断预览（普通文本差异最多解析 6000 行，超过 200 万字符停止加载），以及提交区 `Amend`（自动回填上次提交说明，支持纯修改说明）、`提交后推送`（结合异名上游安全确认与 Amend `--force-with-lease`）和一键清空当前提交说明并保留其他变更列表草稿。
+- **代码与图片对比** — 左右分栏同步滚动，支持跨代码块逐行暂存、取消暂存和回滚。图片支持并排、卷帘和叠加对比。
+- **变基与恢复** — 可将当前分支变基到目标分支，或通过交互式变基调整提交顺序、改写说明、合并和删除提交。通过 Reflog 查看操作历史并创建恢复分支。
 - **变更列表与补丁**：支持 IDEA 风格变更分组、不提交保护路径（Protected）、按组独占提交与草稿记忆、回滚文件到暂存区、复制单文件补丁及导出分组 `.patch` 文件。
   - 按组提交前会核对确认时的分支、HEAD 和分组文件状态。重命名后旧路径被占用时会停止提交，失败时会清理临时待添加标记并保留草稿。
 - **克隆、远程同步与历史操作**：新建/克隆仓库、Fetch & Prune、Fetch All、Pull（可选 Rebase）、Push（可选推送全部标签 / Force-with-lease）、添加远程、分支/标签/贮藏管理，以及 Cherry-pick、Revert、Soft/Mixed/Hard Reset。
@@ -49,10 +51,10 @@ pwsh -File ./GitX.Windows/build.ps1 -Package -Version 0.1.5
 
 ### ShipMate + GitHub Actions 联合发版流程
 
-1. 日常发版保持不变：在 ShipMate 中照常打包 macOS `.dmg`、确认版本号（如 `0.2.1`）、打 Tag 并发布 GitHub Release（`v0.2.1`）。
+1. 日常发版保持不变：在 ShipMate 中照常打包 macOS `.dmg`、确认版本号（如 `0.2.2`）、打 Tag 并发布 GitHub Release（`v0.2.2`）。
 2. Release 发布后，`.github/workflows/windows.yml` 会自动监听 `release: published`，按 Tag 注入版本号在 `windows-2025` runner 上完成 WinUI 3 编译、Swift 桥接测试、Swift 运行库收集和 Inno Setup 打包，随后通过独立权限隔离的 `attach-release` 任务调用 `gh release upload --clobber` 将 `GitX-vX.Y.Z-Windows-x64.exe` 与 `.sha256` 追加挂载到同一个 Release（不影响已上传的 macOS `.dmg`）。
 3. **请等待 Actions 自动挂载完成后再测试更新，避免手动重复上传覆盖 `.exe` 导致客户端缓存的 SHA-256 与最新资产不一致。**
-4. 如需对已有正式 Release 手动补传或重试，可在 GitHub Actions 中手动触发 `GitX Windows`（`workflow_dispatch`）并填写 `release_tag`（例如 `v0.2.1`）。
+4. 如需对已有正式 Release 手动补传或重试，可在 GitHub Actions 中手动触发 `GitX Windows`（`workflow_dispatch`）并填写 `release_tag`（例如 `v0.2.2`）。
 
 使用 Visual Studio 时打开 `GitX.Windows.slnx`，选择 x64 和 `GitX.Windows` 启动项目。构建时 MSBuild 会自动编译并复制 `GitXBridge.exe`。开发预览目录依赖已安装的 Swift 运行时和 Git for Windows，请勿仅复制 `GitX.exe`。
 

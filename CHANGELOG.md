@@ -7,19 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-27
+
 ### Added
 
+- **Side-by-side diffs (macOS & Windows)** — Compare old and new code with synchronized scrolling and fixed line numbers.
+- **Line staging (macOS & Windows)** — Select changes across hunks to stage, unstage or discard individual lines.
+- **Image diffs (macOS & Windows)** — Preview added and deleted images. Compare revisions side by side, drag a divider across them or adjust the overlay opacity.
+- **Reflog recovery (macOS & Windows)** — Review past operations, inspect changes and create a recovery branch from an earlier commit.
+- **Rebase (macOS & Windows)** — Rebase onto another branch or use interactive rebase to reorder, reword, edit, combine or drop commits. Continue, skip or abort when Git pauses.
 - **Resizable branch panel (#19)** — Drag to resize the branch panel on macOS and Windows, double-click to reset, or hover to read a full branch name. Changes and History share a width preference for each repository.
-
 - **Language preferences (#20)** — GitX for macOS now follows the system language on first launch and preserves existing language choices. On both platforms, AI commit messages can follow the interface or use English or Simplified Chinese independently. Built-in prompts switch languages across LF, CRLF and CR line endings. Custom prompts stay intact.
 
 ### Fixed
 
 - **Interactive rebase (macOS & Windows)** — GitX stops outdated plans if the current branch, HEAD or base changes while the dialog is open. Reopen the dialog to review the latest commits.
 - **Windows build** — Removed the Swift bridge’s dependency on macOS Diff UI strings and fixed conflicting variable names in the integration tests.
-
 - **HTTPS authentication (#18)** — Both clients now prompt for missing credentials during clone, fetch, pull and push. GitX uses configured Git helpers first and offers optional storage in macOS Keychain or Windows Credential Manager after authentication succeeds.
-
 - **Changelist commits (#17)** — The first macOS commit now leaves unselected staged versions intact. GitX lists new files individually, checks the selection before committing, and stops if a renamed file’s original path has been reused. Both clients clear temporary intent-to-add entries after a failed group commit.
 
 ## [0.2.1] - 2026-12-25

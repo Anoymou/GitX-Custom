@@ -85,6 +85,7 @@ GitX covers everyday and advanced macOS Git workflows across **6 core pillars**:
 - **Smart Real-Time Refresh (`FSEvents`)**: Separates worktree edits from `.git` metadata updates (including shared worktree metadata), automatically syncing external CLI/IDE commits while preserving your active selection.
 
 ### 2. Changes, Changelists & AI Commit Assistant
+- **Line staging and image comparison** — In Staging, select lines across hunks to stage, unstage or discard them. Compare code in synchronized panes and images side by side, with a slider or as an overlay.
 - **IDEA-Style Changelists**: Toggle smoothly between **Changelists** and traditional **Staging Area** modes; organize files into custom color-coded groups alongside a dedicated **New / Unversioned** section, drag-and-drop across groups, and toggle flat vs. **collapsible directory tree** views.
 - **Do Not Commit Protection**: Shield local configs or debug files from accidental commits; protected paths are remembered and automatically re-grouped on future edits.
 - **Exclusive Group Commit & Patch Workflow**: Commit a single changelist exclusively with automatic draft sync and composer focus; rollback, shelve/stash, or export/copy full **Unified Patches** (`.patch`, supporting tracked and untracked files) per group or file.
@@ -93,6 +94,7 @@ GitX covers everyday and advanced macOS Git workflows across **6 core pillars**:
 - **Commit Composer & AI Assistant**: `⌘Return` quick commit, Amend, one-click clear commit draft (preserving other changelists' drafts), push-after-commit (with push destination confirmation when local and upstream branch names differ), and built-in **AI commit message generation** supporting **Ollama (local)**, **OpenAI**, **DeepSeek**, and custom OpenAI-compatible gateways (including proxy `body`-wrapped responses) with named AI profiles and a dynamic `/models` picker.
 
 ### 3. Visual Commit Graph, Branches & Worktrees
+- **Rebase and recovery** — Reorder, edit, combine or drop commits with interactive rebase. Use Reflog to inspect past operations and create a recovery branch.
 - **Resizable branch panel** — Drag the handle on the right edge of the branch panel or double-click it to reset. Changes and History share a saved width per repository. Hover over a branch to see its full name.
 - **History layout (macOS & Windows)** — Use the three controls next to **Refs** to show the graph, both panes, or just the details and diff. GitX remembers the mode and both divider positions for each repository, supports jumping to commits from File History / Blame / Compare without clearing filters, and opens two-commit comparisons with `⌘`-Click (macOS) / `Ctrl`-Click (Windows).
 - **Interactive Commit Graph (`⌥2`)**: Topological multi-branch graph with a pinned real-time **Working Copy (WIP)** row, scope/remote filters, message search, and a collapsible **Branch / Worktree / Stash / Tag drawer (`⌥⌘B`)**.
@@ -325,6 +327,7 @@ GitX/
 
 | Version | Highlights |
 | :--- | :--- |
+| **[v0.2.2](CHANGELOG.md#022---2026-12-27)** | Both platforms add [side-by-side diffs](docs/USER_GUIDE.md#diff-side-by-side), line staging, image comparison, Reflog recovery and interactive rebase. This release also improves HTTPS sign-in and changelist commits, remembers branch panel width per repository and lets you choose the AI commit language independently. |
 | **[v0.2.1](CHANGELOG.md#021---2026-12-25)** | Both platforms add [three History layouts](docs/USER_GUIDE.md#history-layout), per-repository layout persistence, jump-to-commit preserving filters, smart remote branch tracking & unified New Branch sheet, safe push destination confirmation, and `latest.json` update manifest. macOS aligns workspace cards and scrollbar/graph polish. Windows adds macOS-aligned frosted-glass shadows, soft rims & ambient canvas glow, titlebar drag/maximize fix, Markdown updater notes, DPAPI key encryption, memory/startup optimizations, commit ref badges & pagination, inline staging/Amend/Commit & Push, dual-pane inspectors & conflict resolver, session persistence & Simplified Chinese installer. |
 | **[v0.2.0](CHANGELOG.md#020---2026-12-24)** | Named AI profiles, dynamic `/models` picker with error redaction, auto-detected editors/terminals, clear commit draft & unified glass menus (macOS & Windows) |
 | **[v0.1.6](CHANGELOG.md#016---2026-12-24)** | Windows WinUI 3 UI overhaul aligned with macOS: Bezier commit graph, dual-pane compare, collapsible changelists & context menus, card sheets, checkbox repo import, Settings center & updater fixes |
@@ -336,7 +339,7 @@ GitX/
 | **[v0.1.0](CHANGELOG.md#010---2026-12-22)** | Initial release: frosted-glass native architecture, multi-tab/multi-window, commit graph, virtualized diff, heatmap analytics & AI commit assistant |
 
 - [Windows Client Guide (GitX.Windows/README.md)](GitX.Windows/README.md) — features, build steps, and unified release workflow for Windows x64 (WinUI 3 + Swift bridge).
-- [User Guide (Chinese, `docs/USER_GUIDE.md`)](docs/USER_GUIDE.md) — complete visual handbook covering every feature, version introduced (`v0.1.0`–`v0.2.1`), and keyboard shortcuts.
+- [User Guide (Chinese, `docs/USER_GUIDE.md`)](docs/USER_GUIDE.md) — complete visual handbook covering every feature, version introduced (`v0.1.0`–`v0.2.2`), and keyboard shortcuts.
 - [Changelog](CHANGELOG.md) — full version history and release notes.
 - [Contributing Guide](CONTRIBUTING.md) — build setup, coding guidelines, and pull request checklist.
 
