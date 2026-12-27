@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Resizable branch panel (#19)** — Drag to resize the branch panel on macOS and Windows, double-click to reset, or hover to read a full branch name. Changes and History share a width preference for each repository.
+
 - **Language preferences (#20)** — GitX for macOS now follows the system language on first launch and preserves existing language choices. On both platforms, AI commit messages can follow the interface or use English or Simplified Chinese independently. Built-in prompts switch languages across LF, CRLF and CR line endings. Custom prompts stay intact.
 
 ### Fixed

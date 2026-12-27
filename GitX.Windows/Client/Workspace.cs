@@ -5,6 +5,12 @@ namespace GitX.Client;
 
 public sealed partial class Project
 {
+    public const double DefaultBranchDrawerWidth = 228;
+    public const double MinBranchDrawerWidth = 172;
+    public const double MaxBranchDrawerWidth = 420;
+    public const double SplitterWidth = 12;
+    public const double MinDiffWidth = 220;
+    public const double MinChangesListWidth = 240;
     public const double DefaultHistoryGraphFraction = 0.56;
     public const double MinHistoryGraphFraction = 0.22;
     public const double MaxHistoryGraphFraction = 0.82;
@@ -20,6 +26,7 @@ public sealed partial class Project
     public string HistoryFocus { get; set; } = "both";
     public double? HistoryGraphFraction { get; set; }
     public double? HistoryFileListWidth { get; set; }
+    public double? BranchDrawerWidth { get; set; }
     public string Name => Alias.Length > 0 ? Alias : Path.GetFileName(Root);
 
     public string NormalizedHistoryFocus() =>
@@ -35,8 +42,20 @@ public sealed partial class Project
             ? Math.Clamp(w, MinHistoryFileListWidth, MaxHistoryFileListWidth)
             : DefaultHistoryFileListWidth;
 
+    private static double? NormalizeDrawerWidth(double? width) =>
+        width is double w && double.IsFinite(w) && w > 0 ? Math.Clamp(w, MinBranchDrawerWidth, MaxBranchDrawerWidth) : null;
+
+    // Keep the saved preference intact while the window temporarily constrains the drawer.
+    public static double FitBranchDrawerWidth(double? preferred, double workspaceWidth)
+    {
+        double desired = NormalizeDrawerWidth(preferred) ?? DefaultBranchDrawerWidth;
+        double available = workspaceWidth - SplitterWidth - MinChangesListWidth - SplitterWidth - MinDiffWidth;
+        return workspaceWidth > 0 ? Math.Min(desired, Math.Max(MinBranchDrawerWidth, Math.Floor(available))) : desired;
+    }
+
     public void NormalizeHistoryLayout()
     {
+        BranchDrawerWidth = NormalizeDrawerWidth(BranchDrawerWidth);
         HistoryFocus = NormalizedHistoryFocus();
         HistoryGraphFraction = HistoryGraphFraction is double f && double.IsFinite(f) && f > 0 && f < 1
             ? Math.Clamp(f, MinHistoryGraphFraction, MaxHistoryGraphFraction)

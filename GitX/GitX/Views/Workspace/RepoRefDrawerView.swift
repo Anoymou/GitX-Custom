@@ -3,7 +3,6 @@ import SwiftUI
 
 struct RepoRefDrawerView: View {
     @Bindable var model: RepositoryWorkspaceModel
-    var width: CGFloat = WorkspaceLayoutMetrics.refDrawerRegularWidth
     @Environment(AppStore.self) private var store
     @Environment(\.colorScheme) private var scheme
     @Environment(\.openWindow) private var openWindow
@@ -126,7 +125,6 @@ struct RepoRefDrawerView: View {
             }
             .padding(10)
         }
-        .frame(width: width)
         .glassCard(cornerRadius: 16, padding: 0)
         .onAppear {
             if model.worktrees.count > 1 {
@@ -214,6 +212,7 @@ struct RepoRefDrawerView: View {
                     .foregroundStyle(branch.isCurrent ? Color.primary : Color.primary.opacity(0.84))
                     .lineLimit(1)
                     .truncationMode(.middle)
+                    .help(branch.name)
                 Spacer(minLength: 2)
                 if let occupied {
                     Image(systemName: "rectangle.stack")

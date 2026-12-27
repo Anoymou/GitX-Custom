@@ -14,7 +14,6 @@ struct RepositoryWorkspaceView: View {
         GeometryReader { workspaceGeo in
             let workspaceWidth = max(1, workspaceGeo.size.width)
             let headerDensity = WorkspaceLayoutMetrics.headerDensity(for: workspaceWidth)
-            let refDrawerWidth = WorkspaceLayoutMetrics.refDrawerWidth(for: workspaceWidth)
 
             VStack(spacing: 0) {
                 workspaceHeader(density: headerDensity)
@@ -71,34 +70,8 @@ struct RepositoryWorkspaceView: View {
                 } else {
                     Group {
                         switch model.selectedTab {
-                        case .changes:
-                            HStack(spacing: 0) {
-                                if store.showRepoRefDrawer {
-                                    RepoRefDrawerView(model: model, width: refDrawerWidth)
-                                        .padding(.leading, 16)
-                                        .padding(.bottom, 14)
-                                        .transition(.move(edge: .leading).combined(with: .opacity))
-                                }
-                                ChangesView(
-                                    model: model,
-                                    leadingInset: store.showRepoRefDrawer ? 12 : 16
-                                )
-                                    .frame(minWidth: 0, maxWidth: .infinity)
-                            }
-                        case .history:
-                            HStack(spacing: 0) {
-                                if store.showRepoRefDrawer {
-                                    RepoRefDrawerView(model: model, width: refDrawerWidth)
-                                        .padding(.leading, 16)
-                                        .padding(.bottom, 14)
-                                        .transition(.move(edge: .leading).combined(with: .opacity))
-                                }
-                                HistoryView(
-                                    model: model,
-                                    leadingInset: store.showRepoRefDrawer ? 12 : 16
-                                )
-                                    .frame(minWidth: 0, maxWidth: .infinity)
-                            }
+                        case .changes, .history:
+                            workspacePanes(width: workspaceWidth)
                         case .branches:
                             BranchesStashesView(model: model)
                         case .stats:
@@ -171,6 +144,29 @@ struct RepositoryWorkspaceView: View {
         .task {
             await model.loadInitialIfNeeded()
         }
+    }
+
+    private func workspacePanes(width: CGFloat) -> some View {
+        GlassSplitView(
+            axis: .horizontal,
+            sizing: .fixedFirst(defaultSize: WorkspaceLayoutMetrics.refDrawerWidth(for: width),
+                                maxFirst: WorkspaceLayoutMetrics.refDrawerLimit(for: width)),
+            minFirst: WorkspaceLayoutMetrics.refDrawerMinWidth,
+            minSecond: 0, // refDrawerLimit already reserves space for the nested split.
+            spacing: WorkspaceLayoutMetrics.refDrawerSpacing,
+            focus: store.showRepoRefDrawer ? .both : .secondOnly,
+            preferredSize: $model.historyLayout.refDrawerWidth
+        ) {
+            RepoRefDrawerView(model: model)
+                .padding(.bottom, 14)
+        } second: {
+            if model.selectedTab == .changes {
+                ChangesView(model: model, leadingInset: 0)
+            } else {
+                HistoryView(model: model, leadingInset: 0)
+            }
+        }
+        .padding(.leading, WorkspaceLayoutMetrics.refDrawerLeadingPadding)
     }
 
     private func workspaceHeader(density: WorkspaceHeaderDensity) -> some View {

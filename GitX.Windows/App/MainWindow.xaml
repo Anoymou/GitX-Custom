@@ -1,7 +1,8 @@
 <Window
     x:Class="GitX.Desktop.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:GitX.Desktop">
     <Grid x:Name="Shell" Background="{ThemeResource GitXCanvasBrush}">
         <Grid.RowDefinitions>
             <RowDefinition Height="46"/>
@@ -203,9 +204,10 @@
                         </StackPanel>
                     </Border>
 
-                    <Grid Grid.Row="1" ColumnSpacing="12">
+                    <Grid x:Name="WorkspacePanes" Grid.Row="1" SizeChanged="WorkspacePanesSizeChanged">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition x:Name="BranchDrawerColumn" Width="228"/>
+                            <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
 
@@ -215,10 +217,19 @@
                             </ScrollViewer>
                         </Border>
 
-                        <Grid Grid.Column="1">
+                        <local:HorizontalResizeHandle x:Name="BranchSplitter" Grid.Column="1" Width="12" Background="Transparent"
+                                PointerPressed="BranchSplitterPressed" PointerMoved="BranchSplitterMoved"
+                                PointerReleased="BranchSplitterReleased" PointerCanceled="BranchSplitterCanceled"
+                                PointerCaptureLost="BranchSplitterCanceled" DoubleTapped="BranchSplitterDoubleTapped"
+                                PointerEntered="BranchSplitterEntered" PointerExited="BranchSplitterExited">
+                            <Border x:Name="BranchSplitterGrip" Width="3" Height="28" CornerRadius="2"
+                                    Background="{ThemeResource GitXBorderBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </local:HorizontalResizeHandle>
+
+                        <Grid Grid.Column="2" SizeChanged="WorkspaceContentSizeChanged">
                             <Grid x:Name="ChangesPane" ColumnSpacing="12">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="340"/>
+                                    <ColumnDefinition x:Name="ChangesFilesCol" Width="340"/>
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
                                 <Border x:Name="ChangesFilesCard" Grid.Column="0" Background="{ThemeResource GitXCardBrush}" BorderBrush="{ThemeResource GitXCardBorderBrush}" BorderThickness="1" CornerRadius="16" Padding="12">
