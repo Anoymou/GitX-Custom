@@ -13,7 +13,14 @@ public sealed partial class MainWindow
         var currentRepo = repo;
         var dark = IsDark;
 
-        var commits = await currentRepo.InteractiveRebaseCommitsAsync(baseRef, isRoot, lifetime.Token);
+        RebaseSnapshot rebaseSnapshot;
+        RebaseCommit[] commits;
+        try
+        {
+            (rebaseSnapshot, commits) = await currentRepo.InteractiveRebaseCommitsAsync(baseRef, isRoot, lifetime.Token);
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { return; }
+        catch (Exception ex) { Notice.Text = ex.Message; return; }
         var original = commits.Select(c => new RebaseEntry(c)).ToList();
         var entries = commits.Select(c => new RebaseEntry(c)).ToList();
 
@@ -231,7 +238,7 @@ public sealed partial class MainWindow
 
         if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
 
-        var plan = new RebasePlan(baseRef, baseDisplayName, entries, autoStashCheck.IsChecked == true, isRoot);
+        var plan = new RebasePlan(rebaseSnapshot, entries, autoStashCheck.IsChecked == true);
         await Execute(async () =>
         {
             var outcome = await currentRepo.RunInteractiveRebaseAsync(plan, lifetime.Token);
