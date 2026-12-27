@@ -560,6 +560,42 @@ struct AppLanguageSettingsTests {
         #expect(AppLanguage.systemDefault(preferredLanguages: ["ZH-cn"]) == .zhHans)
     }
 
+    @Test func persistsSystemAndCommitLanguageIndependently() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let original = L10n.current
+        defer {
+            L10n.current = original
+            try? FileManager.default.removeItem(at: root)
+        }
+        let persistence = RepoStorePersistence(baseDirectory: root)
+        let store = AppStore(persistence: persistence, defaultLanguage: .en)
+        #expect(store.settings.followsSystemLanguage)
+        #expect(store.settings.aiCommitLanguage == nil)
+        store.setLanguage(.en)
+        store.refreshSystemLanguage(.zhHans)
+        #expect(store.settings.language == .en)
+        #expect(persistence.loadSettings(defaultLanguage: .zhHans).language == .en)
+        store.setLanguage(nil, systemLanguage: .en)
+        store.setAICommitLanguage(.en)
+        store.refreshSystemLanguage(.zhHans)
+        #expect(store.settings.language == .zhHans)
+        #expect(store.settings.aiConfig.systemPrompt == AIConfig.defaultSystemPromptEn)
+        let reloaded = persistence.loadSettings(defaultLanguage: .en)
+        #expect(reloaded.followsSystemLanguage && reloaded.language == .en)
+        #expect(reloaded.aiCommitLanguage == .en)
+        store.setAICommitLanguage(nil)
+        #expect(store.settings.aiConfig.systemPrompt == AIConfig.defaultSystemPromptZh)
+
+        let custom = "My format\r\nKeep my wording."
+        store.settings.aiConfig.systemPrompt = custom
+        store.setAICommitLanguage(.zhHans)
+        store.refreshSystemLanguage(.en)
+        #expect(persistence.loadSettings(defaultLanguage: .en).aiConfig.systemPrompt == custom)
+        store.settings.resetCommitPrompt()
+        #expect(store.settings.aiConfig.systemPrompt == AIConfig.defaultSystemPromptZh)
+        #expect(store.settings.language == .en)
+    }
+
     @Test func initializesFromSystemLanguageAndSyncsDefaultAIPrompt() throws {
         let tempDir = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("GitXLangTest-\(UUID().uuidString)", isDirectory: true)
@@ -618,6 +654,7 @@ struct AppLanguageSettingsTests {
         #expect(decodedLegacy.autoRefreshEnabled == false)
         #expect(decodedLegacy.showCompactDashboard == true)
         #expect(decodedLegacy.language == .zhHans)
+        #expect(!decodedLegacy.followsSystemLanguage && decodedLegacy.aiCommitLanguage == nil)
         #expect(decodedLegacy.aiConfig.systemPrompt == AIConfig.defaultSystemPromptZh)
 
         // Existing English settings that still hold the legacy Chinese built-in default prompt migrate to English

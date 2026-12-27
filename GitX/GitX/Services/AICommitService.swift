@@ -30,7 +30,11 @@ enum AICommitService {
         return Set(models.compactMap { $0["id"] as? String }).sorted()
     }
 
-    static func commitUserPrompt(for trimmedDiff: String, language: AppLanguage) -> String {
+    static func commitUserPrompt(for trimmedDiff: String, language: AppLanguage, explicitLanguage: Bool = false) -> String {
+        if explicitLanguage {
+            return language.t("请根据以下 git diff 用简体中文生成提交信息。", "Generate a commit message in English for the following git diff.")
+                + "\n\n" + trimmedDiff
+        }
         switch language {
         case .zhHans:
             return "请根据以下 git diff 生成提交信息：\n\n\(trimmedDiff)"
@@ -51,7 +55,8 @@ enum AICommitService {
     static func generateCommitMessage(
         diff: String,
         config: AIConfig,
-        language: AppLanguage = L10n.current
+        language: AppLanguage = L10n.current,
+        explicitLanguage: Bool = false
     ) async throws -> String {
         guard config.isEnabled else { throw AICommitError.disabled }
         let trimmedDiff = diff.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -60,7 +65,7 @@ enum AICommitService {
         return try await sendChatCompletion(
             config: config,
             systemPrompt: config.systemPrompt,
-            userPrompt: commitUserPrompt(for: trimmedDiff, language: language)
+            userPrompt: commitUserPrompt(for: trimmedDiff, language: language, explicitLanguage: explicitLanguage)
         )
     }
 

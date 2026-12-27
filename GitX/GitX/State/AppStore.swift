@@ -73,9 +73,11 @@ final class AppStore {
 
     private let persistence: RepoStorePersistence
     private var toastTask: Task<Void, Never>?
-    nonisolated(unsafe) private var appActiveObserver: NSObjectProtocol?
+    @ObservationIgnored nonisolated(unsafe) private var appActiveObserver: NSObjectProtocol?
+    @ObservationIgnored nonisolated(unsafe) private var localeObserver: NSObjectProtocol?
 
     deinit {
+        if let localeObserver { NotificationCenter.default.removeObserver(localeObserver) }
         if let appActiveObserver {
             NotificationCenter.default.removeObserver(appActiveObserver)
         }
@@ -117,6 +119,11 @@ final class AppStore {
 
         if NSApp != nil {
             applyAppearance()
+            localeObserver = NotificationCenter.default.addObserver(
+                forName: NSLocale.currentLocaleDidChangeNotification, object: nil, queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor [weak self] in self?.refreshSystemLanguage() }
+            }
             appActiveObserver = NotificationCenter.default.addObserver(
                 forName: NSApplication.didBecomeActiveNotification,
                 object: nil,
@@ -124,6 +131,7 @@ final class AppStore {
             ) { [weak self] _ in
                 Task { @MainActor [weak self] in
                     guard let self else { return }
+                    self.refreshSystemLanguage()
                     let apps = RepositoryExternalApp.installed { $0.applicationURL }
                     if self.installedRepositoryApps != apps { self.installedRepositoryApps = apps }
                     if self.settings.autoRefreshEnabled { self.handleAppDidBecomeActive() }
@@ -617,15 +625,29 @@ final class AppStore {
         applyAppearance()
     }
 
-    func setLanguage(_ language: AppLanguage) {
-        guard settings.language != language else { return }
+    func refreshSystemLanguage(_ system: AppLanguage = .systemDefault()) {
+        guard settings.followsSystemLanguage else { return }
+        setLanguage(nil, systemLanguage: system)
+    }
+
+    func setLanguage(_ choice: AppLanguage?, systemLanguage: AppLanguage = .systemDefault()) {
+        let language = choice ?? systemLanguage
+        guard settings.language != language || settings.followsSystemLanguage != (choice == nil) else { return }
+        settings.followsSystemLanguage = choice == nil
         settings.language = language
-        settings.aiConfig.syncDefaultSystemPrompt(to: language)
+        settings.syncCommitPrompt()
         L10n.current = language
         saveSettings()
         for model in workspaceCache.values {
             model.rebuildLocalizedRelativeDates(for: language)
         }
+    }
+
+    func setAICommitLanguage(_ choice: AppLanguage?) {
+        guard settings.aiCommitLanguage != choice else { return }
+        settings.aiCommitLanguage = choice
+        settings.syncCommitPrompt()
+        saveSettings()
     }
 
     func setChangesViewMode(_ mode: ChangesViewMode) {

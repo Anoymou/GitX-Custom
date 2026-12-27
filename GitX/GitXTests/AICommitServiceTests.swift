@@ -75,6 +75,14 @@ struct AICommitServiceParseTests {
         }
     }
 
+    @Test func explicitCommitLanguageIsIncludedInTheRequest() {
+        let diff = "diff --git a/b b/b"
+        let zh = AICommitService.commitUserPrompt(for: diff, language: .zhHans, explicitLanguage: true)
+        let en = AICommitService.commitUserPrompt(for: diff, language: .en, explicitLanguage: true)
+        #expect(zh.contains("简体中文") && zh.hasSuffix(diff))
+        #expect(en.contains("in English") && en.hasSuffix(diff))
+    }
+
     @Test func localizesCommitAndConnectionTestPromptsByLanguage() {
         let diff = "diff --git a/a.swift b/a.swift"
         let zhUser = AICommitService.commitUserPrompt(for: diff, language: .zhHans)

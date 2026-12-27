@@ -118,9 +118,23 @@ struct AppSettings: Codable, Equatable, Sendable {
     var autoRefreshEnabled: Bool = true
     var autoCheckUpdates: Bool = true
     var skippedUpdateVersion: String? = nil
-    var language: AppLanguage = AppLanguage.systemDefault()
+    // Keep the resolved language for existing consumers and older versions of GitX.
+    var language: AppLanguage
+    var followsSystemLanguage: Bool
+    var aiCommitLanguage: AppLanguage?
     var changesViewMode: ChangesViewMode = .changelists
     var useChangesTreeView: Bool = false
+
+    var effectiveCommitLanguage: AppLanguage { aiCommitLanguage ?? language }
+
+    mutating func syncCommitPrompt() {
+        let target = effectiveCommitLanguage
+        aiConfig.syncDefaultSystemPrompt(to: target)
+    }
+
+    mutating func resetCommitPrompt() {
+        aiConfig.systemPrompt = AIConfig.defaultSystemPrompt(for: effectiveCommitLanguage)
+    }
 
     init(
         themeMode: AppThemeMode = .system,
@@ -129,23 +143,19 @@ struct AppSettings: Codable, Equatable, Sendable {
         autoRefreshEnabled: Bool = true,
         autoCheckUpdates: Bool = true,
         skippedUpdateVersion: String? = nil,
-        language: AppLanguage = AppLanguage.systemDefault(),
+        language: AppLanguage? = nil,
         changesViewMode: ChangesViewMode = .changelists,
         useChangesTreeView: Bool = false
     ) {
         self.themeMode = themeMode
-        if let aiConfig {
-            self.aiConfig = aiConfig
-        } else {
-            var defaultAI = AIConfig()
-            defaultAI.systemPrompt = AIConfig.defaultSystemPrompt(for: language)
-            self.aiConfig = defaultAI
-        }
+        self.aiConfig = aiConfig ?? AIConfig()
+        self.followsSystemLanguage = language == nil
         self.showCompactDashboard = showCompactDashboard
         self.autoRefreshEnabled = autoRefreshEnabled
         self.autoCheckUpdates = autoCheckUpdates
         self.skippedUpdateVersion = skippedUpdateVersion
-        self.language = language
+        self.language = language ?? AppLanguage.systemDefault()
+        syncCommitPrompt()
         self.changesViewMode = changesViewMode
         self.useChangesTreeView = useChangesTreeView
     }
@@ -159,6 +169,8 @@ struct AppSettings: Codable, Equatable, Sendable {
         case autoCheckUpdates
         case skippedUpdateVersion
         case language
+        case followsSystemLanguage
+        case aiCommitLanguage
         case changesViewMode
         case useChangesTreeView
     }
@@ -167,15 +179,17 @@ struct AppSettings: Codable, Equatable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let decodedLanguage = try container.decodeIfPresent(AppLanguage.self, forKey: .language) ?? .zhHans
         self.themeMode = try container.decodeIfPresent(AppThemeMode.self, forKey: .themeMode) ?? .system
-        var decodedAI = try container.decodeIfPresent(AIConfig.self, forKey: .aiConfig) ?? AIConfig()
-        decodedAI.syncDefaultSystemPrompt(to: decodedLanguage)
-        self.aiConfig = decodedAI
+        self.aiConfig = try container.decodeIfPresent(AIConfig.self, forKey: .aiConfig) ?? AIConfig()
+        // Older files represented a fixed choice, including the legacy Chinese fallback.
+        followsSystemLanguage = try container.decodeIfPresent(Bool.self, forKey: .followsSystemLanguage) ?? false
+        aiCommitLanguage = try container.decodeIfPresent(AppLanguage.self, forKey: .aiCommitLanguage)
         self.aiProfiles = try container.decodeIfPresent([AIProfile].self, forKey: .aiProfiles) ?? []
         self.showCompactDashboard = try container.decodeIfPresent(Bool.self, forKey: .showCompactDashboard) ?? false
         self.autoRefreshEnabled = try container.decodeIfPresent(Bool.self, forKey: .autoRefreshEnabled) ?? true
         self.autoCheckUpdates = try container.decodeIfPresent(Bool.self, forKey: .autoCheckUpdates) ?? true
         self.skippedUpdateVersion = try container.decodeIfPresent(String.self, forKey: .skippedUpdateVersion)
         self.language = decodedLanguage
+        syncCommitPrompt()
         self.changesViewMode = try container.decodeIfPresent(ChangesViewMode.self, forKey: .changesViewMode) ?? .changelists
         self.useChangesTreeView = try container.decodeIfPresent(Bool.self, forKey: .useChangesTreeView) ?? false
     }
