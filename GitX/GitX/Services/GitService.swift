@@ -2,6 +2,7 @@ import Foundation
 
 struct ParsedPorcelainStatus: Equatable, Sendable {
     var branch: String = "HEAD"
+    var headOID: String?
     var isDetachedHead: Bool = false
     var upstream: String? = nil
     var ahead: Int = 0
@@ -19,7 +20,10 @@ enum GitService {
 
         while i < records.count {
             let record = records[i]
-            if record.hasPrefix("# branch.head ") {
+            if record.hasPrefix("# branch.oid ") {
+                let oid = String(record.dropFirst("# branch.oid ".count))
+                result.headOID = oid == "(initial)" ? nil : oid
+            } else if record.hasPrefix("# branch.head ") {
                 let head = String(record.dropFirst("# branch.head ".count))
                 if head == "(detached)" {
                     result.branch = L10n.t("HEAD (游离)", "HEAD (Detached)")
@@ -46,7 +50,7 @@ enum GitService {
                     let xy = Array(parts[1])
                     let indexKind = xy.count > 0 ? GitChangeKind.fromCode(xy[0]) : nil
                     let workKind = xy.count > 1 ? GitChangeKind.fromCode(xy[1]) : nil
-                    result.changes.append(GitFileChange(
+                    var change = GitFileChange(
                         path: parts[8],
                         oldPath: nil,
                         indexKind: indexKind,
@@ -55,7 +59,9 @@ enum GitService {
                         isUnstaged: workKind != nil,
                         isUntracked: false,
                         isConflicted: false
-                    ))
+                    )
+                    change.indexEntry = "\(parts[4]):\(parts[7])"
+                    result.changes.append(change)
                 }
             } else if record.hasPrefix("2 ") {
                 // Renamed/copied entry: 2 <XY> <sub> <mH> <mI> <mW> <hH> <hI> <X><score> <path>\0<origPath>
@@ -66,7 +72,7 @@ enum GitService {
                     let workKind = xy.count > 1 ? GitChangeKind.fromCode(xy[1]) : nil
                     let origPath = (i + 1 < records.count) ? records[i + 1] : nil
                     if origPath != nil { i += 1 }
-                    result.changes.append(GitFileChange(
+                    var change = GitFileChange(
                         path: parts[9],
                         oldPath: origPath,
                         indexKind: indexKind,
@@ -75,7 +81,9 @@ enum GitService {
                         isUnstaged: workKind != nil,
                         isUntracked: false,
                         isConflicted: false
-                    ))
+                    )
+                    change.indexEntry = "\(parts[4]):\(parts[7])"
+                    result.changes.append(change)
                 }
             } else if record.hasPrefix("u ") {
                 // Unmerged entry: u <XY> <sub> <m1> <m2> <m3> <mW> <h1> <h2> <h3> <path>
@@ -243,13 +251,13 @@ enum GitService {
     }
 
     /// Runs a single `git status --porcelain=v2 --branch -z` together with `log -1` and `remote get-url origin`.
-    static func workspaceSnapshot(at path: String) async -> (summary: RepositoryStatusSummary, changes: [GitFileChange]) {
+    static func workspaceSnapshot(at path: String, expandUntracked: Bool = true) async -> (summary: RepositoryStatusSummary, changes: [GitFileChange]) {
         guard isGitRepository(at: path) else {
             return (.missing, [])
         }
         do {
             async let statusResult = GitRunner.shared.run(
-                args: ["status", "--porcelain=v2", "--branch", "-z"],
+                args: ["status", "--porcelain=v2", "--branch", "-z"] + (expandUntracked ? ["-uall"] : []),
                 in: path,
                 allowFailure: true
             )
@@ -314,7 +322,7 @@ enum GitService {
                 behindCount: parsed.behind,
                 isMissing: false,
                 isDetachedHead: parsed.isDetachedHead,
-                lastCommitHash: lastHash,
+                lastCommitHash: status.succeeded ? parsed.headOID : lastHash,
                 lastCommitSubject: lastSubject,
                 lastCommitDate: lastDate,
                 remoteURL: (remoteURL?.isEmpty == false) ? remoteURL : nil
@@ -326,12 +334,12 @@ enum GitService {
     }
 
     static func statusSummary(at path: String) async -> RepositoryStatusSummary {
-        await workspaceSnapshot(at: path).summary
+        await workspaceSnapshot(at: path, expandUntracked: false).summary
     }
 
     static func workingChanges(at path: String) async throws -> ParsedPorcelainStatus {
         let result = try await GitRunner.shared.run(
-            args: ["status", "--porcelain=v2", "--branch", "-z"],
+            args: ["status", "--porcelain=v2", "--branch", "-z", "-uall"],
             in: path
         )
         return parsePorcelainV2Status(result.stdout)
@@ -654,17 +662,16 @@ enum GitService {
         try await GitRunner.shared.run(args: args, in: path)
     }
 
+    /// 提交选中文件的工作区内容，保留选区外原有的暂存内容。
     static func commitSelectedFiles(
         at path: String,
         files: [GitFileChange],
         message: String,
-        amend: Bool = false
+        amend: Bool = false,
+        expected: RepositoryStatusSummary? = nil,
+        protectedPaths: Set<String> = []
     ) async throws {
-        if amend && files.isEmpty {
-            try await GitRunner.shared.run(args: ["commit", "--amend", "--only", "-m", message], in: path)
-            return
-        }
-        guard !files.isEmpty else {
+        guard amend || !files.isEmpty else {
             throw GitError.commandFailed(
                 args: ["commit"],
                 exitCode: 1,
@@ -687,84 +694,110 @@ enum GitService {
             }
         }
 
+        let current = try await workingChanges(at: path)
+        let selectedPaths = Set(files.map(\.path))
+        let liveFiles = current.changes.filter { selectedPaths.contains($0.path) }
+        let headChanged = expected.map {
+            $0.currentBranch != current.branch || $0.isDetachedHead != current.isDetachedHead ||
+                $0.lastCommitHash != current.headOID
+        } ?? false
+        guard !headChanged, !current.changes.contains(where: \.isConflicted),
+              files.count == selectedPaths.count, liveFiles.count == files.count,
+              Set(liveFiles) == Set(files) else {
+            throw GitError.commandFailed(args: ["commit"], exitCode: 1, stderr: L10n.t(
+                "分支、提交或文件状态已变化，请重新检查勾选内容和冲突。",
+                "Branch, HEAD or file status changed. Review your selection and conflicts."
+            ))
+        }
+
+        // A literal directory path still matches its descendants. Never pass a directory
+        // selection or a reused deletion path to commit --only, even if Git ignores it.
         var commitPaths: [String] = []
-        var seenPaths = Set<String>()
         for file in files {
-            if let oldPath = file.oldPath, !oldPath.isEmpty, seenPaths.insert(oldPath).inserted {
-                commitPaths.append(oldPath)
+            let renamed = file.indexKind == .renamed || file.workTreeKind == .renamed
+            let deleted = file.indexKind == .deleted || file.workTreeKind == .deleted
+            let removed = renamed ? file.oldPath : (deleted ? file.path : nil)
+            if let removed {
+                let absolute = (path as NSString).appendingPathComponent(removed)
+                if (try? FileManager.default.attributesOfItem(atPath: absolute)) != nil {
+                    throw GitError.commandFailed(args: ["commit"], exitCode: 1, stderr: L10n.t(
+                        "原路径已被占用：\(removed)。请先移走同名文件，或在暂存区确认提交范围。",
+                        "The original path \(removed) is occupied. Move it aside or review the commit in Staging."
+                    ))
+                }
+                if renamed { commitPaths.append(removed) }
             }
-            if seenPaths.insert(file.path).inserted {
-                commitPaths.append(file.path)
+            commitPaths.append(file.path)
+        }
+        let protectedDirectories = protectedPaths.filter { $0.hasSuffix("/") }
+        for item in commitPaths {
+            guard !item.hasSuffix("/"), !protectedPaths.contains(item),
+                  !protectedDirectories.contains(where: { item.hasPrefix($0) }) else {
+                throw GitError.commandFailed(args: ["commit"], exitCode: 1, stderr: L10n.t(
+                    "路径受保护或需要展开目录，请检查：\(item)",
+                    "Protected path or unexpanded directory. Review \(item)."
+                ))
             }
         }
+
         let untrackedPaths = files.filter(\.isUntracked).map(\.path)
-        let hasHead = await hasHeadCommit(at: path)
+        // 首次提交也可以指定路径，由 Git 保留选区外的索引条目。
+        var args = ["--literal-pathspecs", "commit"]
+        if amend { args.append("--amend") }
+        args.append(contentsOf: ["--only", "-m", message])
+        if !commitPaths.isEmpty { args.append(contentsOf: ["--"] + commitPaths) }
 
-        if hasHead {
-            var addedUntracked = false
+        try await withCommitIntents(at: path, untrackedPaths: untrackedPaths) {
+            try await GitRunner.shared.run(args: args, in: path)
+        }
+    }
+
+    static func withCommitIntents(
+        at path: String, untrackedPaths: [String], commit: () async throws -> Void
+    ) async throws {
+        do {
+            // add can update part of the index even when it exits with an error.
             if !untrackedPaths.isEmpty {
-                try await GitRunner.shared.run(args: ["add", "--"] + untrackedPaths, in: path)
-                addedUntracked = true
-            }
-
-            var args = ["commit"]
-            if amend { args.append("--amend") }
-            args.append(contentsOf: ["--only", "-m", message, "--"])
-            args.append(contentsOf: commitPaths)
-
-            do {
-                try await GitRunner.shared.run(args: args, in: path)
-            } catch {
-                if addedUntracked {
-                    _ = try? await GitRunner.shared.run(
-                        args: ["reset", "HEAD", "--"] + untrackedPaths,
-                        in: path,
-                        allowFailure: true
-                    )
-                }
-                throw error
-            }
-        } else {
-            // Unborn branch: preserve any previously staged files outside this selection.
-            let stagedRes = try? await GitRunner.shared.run(
-                args: ["diff", "--cached", "--name-only", "-z"],
-                in: path,
-                allowFailure: true
-            )
-            let previouslyStaged = (stagedRes?.stdout ?? "")
-                .split(separator: "\0", omittingEmptySubsequences: true)
-                .map(String.init)
-            let otherStaged = previouslyStaged.filter { !seenPaths.contains($0) }
-
-            if !otherStaged.isEmpty {
-                _ = try? await GitRunner.shared.run(
-                    args: ["rm", "--cached", "--"] + otherStaged,
-                    in: path,
-                    allowFailure: true
+                try await GitRunner.shared.run(
+                    args: ["--literal-pathspecs", "add", "--intent-to-add", "--"] + untrackedPaths,
+                    in: path
                 )
             }
-
+            try await commit()
+        } catch let commitError {
             do {
-                try await GitRunner.shared.run(args: ["add", "--"] + commitPaths, in: path)
-                try await GitRunner.shared.run(args: ["commit", "-m", message], in: path)
-                if !otherStaged.isEmpty {
-                    _ = try? await GitRunner.shared.run(
-                        args: ["add", "--"] + otherStaged,
-                        in: path,
-                        allowFailure: true
-                    )
-                }
-            } catch {
-                if !otherStaged.isEmpty {
-                    _ = try? await GitRunner.shared.run(
-                        args: ["add", "--"] + otherStaged,
-                        in: path,
-                        allowFailure: true
-                    )
-                }
-                throw error
+                try await clearCommitIntents(at: path, paths: untrackedPaths)
+            } catch let cleanupError {
+                throw GitError.commitCleanupFailed(
+                    commit: commitError.localizedDescription,
+                    cleanup: cleanupError.localizedDescription
+                )
             }
+            throw commitError
         }
+    }
+
+    /// 清理此次提交登记的待添加条目，跳过已被其他操作实际暂存的路径。
+    private static func clearCommitIntents(at path: String, paths: [String]) async throws {
+        guard !paths.isEmpty else { return }
+        // 比较 Git 的两种待添加显示模式，即使工作区文件已被删除也能找出该条目。
+        let diffArgs = ["--literal-pathspecs", "diff", "--cached", "--name-only", "-z", "--no-renames"]
+        let includingIntents = try await GitRunner.shared.run(
+            args: diffArgs + ["--ita-visible-in-index", "--"] + paths,
+            in: path
+        )
+        let staged = try await GitRunner.shared.run(
+            args: diffArgs + ["--ita-invisible-in-index", "--"] + paths,
+            in: path
+        )
+        let stagedPaths = Set(staged.stdout.split(separator: "\0"))
+        let requested = Set(paths)
+        let pendingPaths = includingIntents.stdout.split(separator: "\0")
+            .filter { !stagedPaths.contains($0) }
+            .map(String.init)
+            .filter { requested.contains($0) }
+        guard !pendingPaths.isEmpty else { return }
+        try await GitRunner.shared.run(args: ["--literal-pathspecs", "rm", "--cached", "--"] + pendingPaths, in: path)
     }
 
     static func lastCommitMessage(at path: String) async -> (subject: String, body: String) {

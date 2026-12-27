@@ -88,9 +88,44 @@ public sealed partial class Repository
         if (changes.Length == 0 || current.Head != shown.Head || current.Branch != shown.Branch ||
             current.Changes.Any(c => c.Conflict) || !changes.SequenceEqual(Selected(shown)))
             throw new InvalidOperationException("请重新检查分组。 / Review the changelist again.");
+        foreach (var change in changes)
+        {
+            var removed = change.Code == 'R' ? change.Original : change.Code == 'D' ? change.Path : null;
+            if (removed != null && (File.Exists(Path.Combine(Root, removed)) || Directory.Exists(Path.Combine(Root, removed))))
+                throw new InvalidOperationException($"原路径已被占用，请检查暂存区。 / Original path is occupied. Review staging: {removed}");
+            if (change.Path.EndsWith('/'))
+                throw new InvalidOperationException($"请展开目录选择文件。 / Select individual files: {change.Path}");
+        }
+
         var added = changes.Where(c => c.Code == '?').Select(c => c.Path).ToArray();
-        if (added.Length > 0) await Git(["add", "--intent-to-add", "--", .. added], default);
-        await Git(["commit", "--only", "-F", "-", "--", .. Paths(changes)], default, message);
+        try
+        {
+            if (added.Length > 0) await Git(["add", "--intent-to-add", "--", .. added], default);
+            await Git(["commit", "--only", "-F", "-", "--", .. Paths(changes)], default, message);
+        }
+        catch (Exception commitError) when (added.Length > 0)
+        {
+            try { await ClearCommitIntents(added); }
+            catch (Exception cleanupError)
+            {
+                throw new IOException($"{commitError.Message}\n清理待添加条目失败 / Failed to clear intent-to-add entries: {cleanupError.Message}",
+                    new AggregateException(commitError, cleanupError));
+            }
+            throw;
+        }
+    }
+
+    private async Task ClearCommitIntents(string[] added)
+    {
+        // A hook can stage a real version. Only remove entries still marked intent-to-add.
+        async Task<string[]> Cached(string mode) =>
+            (await Git(["diff", "--cached", "--name-only", "-z", "--no-renames", mode, "--", .. added], default))
+                .Split('\0', StringSplitOptions.RemoveEmptyEntries);
+
+        var visible = await Cached("--ita-visible-in-index");
+        var staged = await Cached("--ita-invisible-in-index");
+        var pending = visible.Intersect(added).Except(staged).ToArray();
+        if (pending.Length > 0) await Git(["rm", "--cached", "--", .. pending], default);
     }
 
     public async Task<string> Patch(IEnumerable<Change> selection, bool staged = false, bool binary = true)

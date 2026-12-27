@@ -471,12 +471,12 @@ final class RepositoryWorkspaceModel {
         }
     }
 
+    private var protectedCommitPaths: Set<String> {
+        Set(changeListState.lists.filter(\.isExcludedFromCommit).flatMap(\.filePaths))
+    }
+
     var selectedFilesForChangeListCommit: [GitFileChange] {
-        let protectedPaths = Set(
-            changeListState.lists
-                .filter(\.isExcludedFromCommit)
-                .flatMap(\.filePaths)
-        )
+        let protectedPaths = protectedCommitPaths
         return changes.filter {
             selectedCommitPaths.contains($0.path) && !protectedPaths.contains($0.path)
         }
@@ -635,11 +635,7 @@ final class RepositoryWorkspaceModel {
         let currentPathSet = Set(changes.map(\.path))
         manuallyUncheckedPaths.formIntersection(currentPathSet)
 
-        let protectedPaths = Set(
-            changeListState.lists
-                .filter(\.isExcludedFromCommit)
-                .flatMap(\.filePaths)
-        )
+        let protectedPaths = protectedCommitPaths
         selectedCommitPaths.formIntersection(currentPathSet)
         selectedCommitPaths.subtract(protectedPaths)
 
@@ -1373,8 +1369,10 @@ final class RepositoryWorkspaceModel {
             }
         }
 
+        let usingChangeLists = changesViewMode == .changelists
+        let checkedBeforeCommit = selectedCommitPaths
+        var didCommit = false
         do {
-            let usingChangeLists = changesViewMode == .changelists
             let committedListId = usingChangeLists ? selectedCommitChangeList?.id : nil
             let committedFiles = usingChangeLists ? selectedFilesForChangeListCommit : []
             if usingChangeLists {
@@ -1382,7 +1380,9 @@ final class RepositoryWorkspaceModel {
                     at: repository.path,
                     files: committedFiles,
                     message: fullMessage,
-                    amend: amend
+                    amend: amend,
+                    expected: statusSummary,
+                    protectedPaths: protectedCommitPaths
                 )
                 let committedPaths = Set(committedFiles.map(\.path))
                 selectedCommitPaths.subtract(committedPaths)
@@ -1394,6 +1394,7 @@ final class RepositoryWorkspaceModel {
             } else {
                 try await GitService.commit(at: repository.path, message: fullMessage, amend: amend)
             }
+            didCommit = true
             commitSummary = ""
             commitBody = ""
             isAmend = false
@@ -1423,6 +1424,12 @@ final class RepositoryWorkspaceModel {
             lastAutoSyncAt = Date()
             Task { await appStore?.loadGlobalStats(force: true) }
         } catch {
+            await refreshStatusAndChanges()
+            if usingChangeLists && !didCommit {
+                // Reconciliation auto-checks new active files. A retry must not widen the selection.
+                manuallyUncheckedPaths.formUnion(selectedCommitPaths.subtracting(checkedBeforeCommit))
+                selectedCommitPaths.formIntersection(checkedBeforeCommit)
+            }
             errorMessage = error.localizedDescription
             appStore?.showToast(error.localizedDescription, isError: true)
         }
@@ -1684,11 +1691,7 @@ final class RepositoryWorkspaceModel {
     }
 
     func selectOnlyFilesForCommit(_ paths: [String], focusComposer: Bool = false) {
-        let protectedPaths = Set(
-            changeListState.lists
-                .filter(\.isExcludedFromCommit)
-                .flatMap(\.filePaths)
-        )
+        let protectedPaths = protectedCommitPaths
         let currentPaths = Set(changes.map(\.path))
         let targetPaths = Set(paths).intersection(currentPaths).subtracting(protectedPaths)
         guard !targetPaths.isEmpty else { return }

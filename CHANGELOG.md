@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Changelist commits (#17)** — The first macOS commit now leaves unselected staged versions intact. GitX lists new files individually, checks the selection before committing, and stops if a renamed file’s original path has been reused. Both clients clear temporary intent-to-add entries after a failed group commit.
+
 ## [0.2.1] - 2026-12-25
 
 ### Added
