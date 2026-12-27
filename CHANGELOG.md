@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Language preferences (#20)** — GitX for macOS now follows the system language on first launch and preserves existing language choices. On both platforms, AI commit messages can follow the interface or use English or Simplified Chinese independently. Built-in prompts switch languages across LF, CRLF and CR line endings. Custom prompts stay intact.
+
 ## [0.2.1] - 2026-12-25
 
 ### Added
