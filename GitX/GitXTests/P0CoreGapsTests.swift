@@ -251,6 +251,61 @@ struct P0InteractiveRebaseTests {
         #expect(!script.messageFiles[0].content.contains("three"))
     }
 
+    @Test(arguments: ["commit", "branch", "detach", "move-base", "delete-base", "root", "hook"])
+    func rejectsStaleRebaseWithoutChangingRepository(_ change: String) async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        @discardableResult func git(_ args: String...) async throws -> String {
+            try await GitRunner.shared.run(args: args, in: root.path).stdout
+        }
+        try await git("init", "-b", "main")
+        try await git("config", "user.name", "Test")
+        try await git("config", "user.email", "test@example.invalid")
+        try await git("config", "commit.gpgSign", "false")
+        try await git("commit", "--allow-empty", "-m", "base")
+        try await git("branch", "base")
+        try await git("commit", "--allow-empty", "-m", "feature")
+        let loaded = try await GitService.interactiveRebaseCommits(
+            at: root.path, baseRef: "base", isRoot: change == "root"
+        )
+        let plan = InteractiveRebasePlan(snapshot: loaded.snapshot, entries: loaded.commits.map {
+            InteractiveRebaseEntry(commit: $0, action: .reword, customMessage: "changed")
+        }, autoStash: true)
+        if change == "hook" {
+            try await git("config", "core.hooksPath", ".git/hooks")
+            let hook = root.appendingPathComponent(".git/hooks/pre-rebase")
+            try "#!/bin/sh\ngit branch -f base HEAD\n".write(to: hook, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: hook.path)
+            await #expect(throws: GitError.self) {
+                try await GitService.runInteractiveRebase(at: root.path, plan: plan)
+            }
+            #expect(try await git("rev-parse", "base") == loaded.snapshot.head + "\n")
+            #expect(try await git("rev-parse", "HEAD") == loaded.snapshot.head + "\n")
+            #expect(GitService.operationInProgress(at: root.path) == nil)
+            return
+        }
+        switch change {
+        case "branch": try await git("switch", "-c", "other")
+        case "detach": try await git("switch", "--detach")
+        case "move-base": try await git("branch", "-f", "base", "HEAD")
+        case "delete-base": try await git("branch", "-D", "base")
+        default: try await git("commit", "--allow-empty", "-m", "external")
+        }
+        let file = root.appendingPathComponent("draft.txt")
+        try "staged".write(to: file, atomically: true, encoding: .utf8)
+        try await git("add", "draft.txt")
+        try "unstaged".write(to: file, atomically: true, encoding: .utf8)
+        let before = try await git("status", "--porcelain=v2", "--branch")
+        await #expect(throws: BranchActionError.self) {
+            try await GitService.runInteractiveRebase(at: root.path, plan: plan)
+        }
+        #expect(try await git("status", "--porcelain=v2", "--branch") == before)
+        #expect(try await git("show", ":draft.txt") == "staged")
+        #expect(try String(contentsOf: file, encoding: .utf8) == "unstaged")
+        #expect(GitService.operationInProgress(at: root.path) == nil)
+    }
+
     @Test func executesReorderRewordSquashFixupDropAndEditPauseEndToEnd() async throws {
         let root = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("GitXP0IRebase-\(UUID().uuidString)", isDirectory: true)
@@ -280,7 +335,7 @@ struct P0InteractiveRebaseTests {
             try await GitService.commit(at: path, message: msg)
         }
 
-        let loaded = try await GitService.interactiveRebaseCommits(at: path, baseRef: baseHash)
+        let (snapshot, loaded) = try await GitService.interactiveRebaseCommits(at: path, baseRef: baseHash)
         #expect(loaded.count == 4)
 
         // Plan: [three (reword), one (pick), two (squash -> merged into one), drop me (drop)]
@@ -291,11 +346,9 @@ struct P0InteractiveRebaseTests {
             InteractiveRebaseEntry(commit: loaded[3], action: .drop)
         ]
         let plan = InteractiveRebasePlan(
-            baseRef: baseHash,
-            baseDisplayName: String(baseHash.prefix(7)),
+            snapshot: snapshot,
             entries: planEntries,
-            autoStash: false,
-            isRootRebase: false
+            autoStash: false
         )
         let outcome = try await GitService.runInteractiveRebase(at: path, plan: plan)
         #expect(outcome == .completed)
@@ -313,16 +366,14 @@ struct P0InteractiveRebaseTests {
         #expect(!fm.fileExists(atPath: root.appendingPathComponent("f4.txt").path))
 
         // Scenario B: edit pause & continue
-        let loaded2 = try await GitService.interactiveRebaseCommits(at: path, baseRef: baseHash)
+        let (snapshot2, loaded2) = try await GitService.interactiveRebaseCommits(at: path, baseRef: baseHash)
         let editPlan = InteractiveRebasePlan(
-            baseRef: baseHash,
-            baseDisplayName: String(baseHash.prefix(7)),
+            snapshot: snapshot2,
             entries: [
                 InteractiveRebaseEntry(commit: loaded2[0], action: .edit),
                 InteractiveRebaseEntry(commit: loaded2[1], action: .pick)
             ],
-            autoStash: false,
-            isRootRebase: false
+            autoStash: false
         )
         let editOutcome = try await GitService.runInteractiveRebase(at: path, plan: editPlan)
         #expect(editOutcome == .pausedForEdit)

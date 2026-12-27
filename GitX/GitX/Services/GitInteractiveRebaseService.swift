@@ -54,25 +54,47 @@ extension GitService {
         )
     }
 
+    private static var staleRebasePlan: BranchActionError {
+        BranchActionError(
+            "分支、HEAD 或变基基准已变化。请重新打开交互式变基并核对提交。",
+            "The branch, HEAD or rebase base changed. Reopen interactive rebase and review the commits."
+        )
+    }
+
+    private static func rebaseSnapshot(at path: String, baseRef: String?) async throws -> InteractiveRebaseSnapshot {
+        // Read both the object ID and the full ref. Detached HEAD reports "HEAD".
+        let result = try await GitRunner.shared.run(args: ["rev-parse", "HEAD", "--symbolic-full-name", "HEAD"], in: path)
+        let head = result.stdout.split(whereSeparator: \.isNewline)
+        guard head.count == 2 else { throw staleRebasePlan }
+        var baseCommit: String?
+        if let baseRef {
+            let base = try await GitRunner.shared.run(
+                args: ["rev-parse", "--verify", "--quiet", "--end-of-options", "\(baseRef)^{commit}"],
+                in: path, allowFailure: true
+            )
+            guard base.succeeded else { throw staleRebasePlan }
+            baseCommit = base.stdout.trimmingCharacters(in: .newlines)
+        }
+        return InteractiveRebaseSnapshot(head: String(head[0]), headRef: String(head[1]),
+                                         baseRef: baseRef, baseCommit: baseCommit)
+    }
+
     /// Loads linear non-merge commits between `baseRef` and `HEAD`, ordered oldest-first for interactive rebase.
     static func interactiveRebaseCommits(
         at path: String,
         baseRef: String,
         isRoot: Bool = false
-    ) async throws -> [GitCommit] {
+    ) async throws -> (snapshot: InteractiveRebaseSnapshot, commits: [GitCommit]) {
+        let snapshot = try await rebaseSnapshot(at: path, baseRef: isRoot ? nil : baseRef)
         let format = "%H%x1f%h%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%D%x1f%s%x1f%b%x1e"
         var args = ["log", "--reverse", "--no-merges", "--decorate=full", "--format=\(format)"]
-        if isRoot {
-            args.append("HEAD")
+        if let base = snapshot.baseCommit {
+            args += ["--right-only", "--cherry-pick", "\(base)...\(snapshot.head)"]
         } else {
-            args.append("--right-only")
-            args.append("--cherry-pick")
-            args.append("\(baseRef)...HEAD")
+            args.append(snapshot.head)
         }
 
-        let result = try await GitRunner.shared.run(args: args, in: path, allowFailure: true)
-        guard result.succeeded else { return [] }
-
+        let result = try await GitRunner.shared.run(args: args, in: path)
         var commits: [GitCommit] = []
         let records = result.stdout.split(separator: "\u{1e}", omittingEmptySubsequences: true)
         for record in records {
@@ -101,7 +123,7 @@ extension GitService {
                 refs: refs
             ))
         }
-        return commits
+        return (snapshot, commits)
     }
 
     static func validateInteractiveRebaseEntries(_ entries: [InteractiveRebaseEntry]) -> String? {
@@ -250,6 +272,11 @@ extension GitService {
             throw GitError.commandFailed(args: ["rebase", "-i"], exitCode: 1, stderr: validationError)
         }
 
+        let snapshot = plan.snapshot
+        guard try await rebaseSnapshot(at: path, baseRef: snapshot.baseRef) == snapshot else {
+            throw staleRebasePlan
+        }
+
         let fm = FileManager.default
         let tempDir = fm.temporaryDirectory.appendingPathComponent("gitx-irebase-\(UUID().uuidString)", isDirectory: true)
         try fm.createDirectory(at: tempDir, withIntermediateDirectories: true)
@@ -263,30 +290,40 @@ extension GitService {
             try Data(file.content.utf8).write(to: file.url, options: .atomic)
         }
 
-        let seqEditorContent = "#!/bin/sh\ncp \(posixSingleQuoted(todoURL.path)) \"$1\"\n"
+        // A hook or another Git process can move refs after the preflight check.
+        var checks = [
+            "test \"$(git rev-parse HEAD)\" = \(posixSingleQuoted(snapshot.head))",
+            "test \"$(git rev-parse --symbolic-full-name HEAD)\" = \(posixSingleQuoted(snapshot.headRef))"
+        ]
+        if let ref = snapshot.baseRef, let commit = snapshot.baseCommit {
+            let revision = posixSingleQuoted(ref + "^{commit}")
+            checks.append("test \"$(git rev-parse --verify --quiet --end-of-options \(revision))\" = \(posixSingleQuoted(commit))")
+        }
+        let seqEditorContent = """
+        #!/bin/sh
+        \(checks.joined(separator: " &&\n")) ||
+        { echo \(posixSingleQuoted(staleRebasePlan.localizedDescription)) >&2; exit 1; }
+        cp \(posixSingleQuoted(todoURL.path)) "$1"
+        """
         try Data(seqEditorContent.utf8).write(to: seqEditorURL, options: .atomic)
         try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: seqEditorURL.path)
 
         var args = [
-            "-c", "sequence.editor=\(seqEditorURL.path)",
+            "-c", "rebase.missingCommitsCheck=error",
             "-c", "core.editor=true",
             "rebase", "-i"
         ]
         if plan.autoStash {
             args.append("--autostash")
         }
-        if plan.isRootRebase {
-            args.append("--root")
-        } else {
-            args.append(plan.baseRef)
-        }
+        args.append(snapshot.baseCommit ?? "--root")
 
         let result = try await GitRunner.shared.run(
             args: args,
             in: path,
             allowFailure: true,
             extraEnvironment: [
-                "GIT_SEQUENCE_EDITOR": seqEditorURL.path,
+                "GIT_SEQUENCE_EDITOR": posixSingleQuoted(seqEditorURL.path),
                 "GIT_EDITOR": "true",
                 "EDITOR": "true"
             ]
