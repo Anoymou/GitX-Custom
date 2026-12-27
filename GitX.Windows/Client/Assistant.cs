@@ -75,14 +75,22 @@ public sealed class Assistant
 
     public Uri ModelsDestination() => BuildEndpointUri("/models");
 
-    public async Task<string> Generate(HttpClient http, string key, string diff, CancellationToken token)
+    public static string CommitUserPrompt(string diff, string? commitLanguage) => commitLanguage switch
+    {
+        "zh" => "请根据以下 git diff 用简体中文生成提交信息。\n\n" + diff,
+        "en" => "Generate a commit message in English for the following git diff.\n\n" + diff,
+        _ => diff
+    };
+
+    public async Task<string> Generate(HttpClient http, string key, string diff, CancellationToken token,
+        string? commitLanguage = null)
     {
         if (string.IsNullOrWhiteSpace(diff) || diff.Length > 12000 || string.IsNullOrWhiteSpace(Model))
             throw new ArgumentException("请检查模型和差异。 / Check the model and diff.");
         return await SendChatRequest(http, key, new
         {
             model = Model, stream = false,
-            messages = new[] { new { role = "system", content = Prompt }, new { role = "user", content = diff } }
+            messages = new[] { new { role = "system", content = Prompt }, new { role = "user", content = CommitUserPrompt(diff, commitLanguage) } }
         }, token).ConfigureAwait(false);
     }
 

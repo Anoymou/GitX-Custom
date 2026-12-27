@@ -813,6 +813,37 @@ try
             "recognize built-in prompt endings " + JsonSerializer.Serialize(newline));
     }
 
+    var languageState = new WorkspaceState { Language = "zh", CommitLanguage = "en" };
+    languageState.SyncDefaultPrompt();
+    languageState.Save(promptFile);
+    var restored = WorkspaceState.Load(promptFile);
+    Check(restored.Language == "zh" && restored.CommitLanguage == "en"
+        && restored.Assistant.Prompt == Assistant.DefaultPromptEn, "persist English commits with a Chinese UI");
+    restored.CommitLanguage = "";
+    restored.SyncDefaultPrompt();
+    Check(restored.Assistant.Prompt == Assistant.DefaultPromptZh, "switch back to matching UI language");
+    restored.Language = "en";
+    restored.CommitLanguage = "zh";
+    restored.Assistant.Prompt = "Custom\r\nprompt";
+    restored.SyncDefaultPrompt();
+    restored.Save(promptFile);
+    Check(WorkspaceState.Load(promptFile).Assistant.Prompt == "Custom\r\nprompt"
+        && Assistant.DefaultPromptForLanguage(restored.EffectiveCommitLanguage) == Assistant.DefaultPromptZh,
+        "keep custom text and resolve reset language independently");
+    Check(Assistant.CommitUserPrompt("diff", "en").Contains("in English")
+        && Assistant.CommitUserPrompt("diff", "zh").Contains("简体中文")
+        && Assistant.CommitUserPrompt("diff", "") == "diff", "explicit output language in the request preview");
+    var assistantHandler = new FakeAssistant();
+    using (var previewHttp = new HttpClient(assistantHandler))
+    {
+        var preview = Assistant.CommitUserPrompt("diff", restored.CommitLanguage);
+        await restored.Assistant.Generate(previewHttp, "", "diff", token, restored.CommitLanguage);
+        using var body = JsonDocument.Parse(assistantHandler.LastChatBody!);
+        var messages = body.RootElement.GetProperty("messages");
+        Check(messages[0].GetProperty("content").GetString() == "Custom\r\nprompt"
+            && messages[1].GetProperty("content").GetString() == preview,
+            "commit request matches preview and retains the custom system prompt");
+    }
     var fullHist = await repo.History(token);
     var oneHist = await repo.History(token, limit: 1);
     Check(fullHist.Length > 1
