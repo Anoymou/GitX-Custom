@@ -148,24 +148,28 @@ public sealed partial class MainWindow
 
         Button DrawerItem(string text, bool active, Func<Task> action, Color? dot = null, Action<MenuFlyout>? buildMenu = null, bool doubleTap = false)
         {
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7 };
+            var row = new Grid();
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             if (dot != null)
                 row.Children.Add(new Border
                 {
-                    Width = 7, Height = 7, CornerRadius = new CornerRadius(4),
+                    Width = 7, Height = 7, CornerRadius = new CornerRadius(4), Margin = new Thickness(0, 0, 7, 0),
                     Background = GitXPalette.GetBrush(dot.Value), VerticalAlignment = VerticalAlignment.Center
                 });
-            row.Children.Add(new TextBlock
+            var label = new TextBlock
             {
                 Text = text, FontSize = 12,
                 FontWeight = active ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
                 Foreground = active ? GitXPalette.ChangeBrush('A', dark) : GitXPalette.TextPrimary(dark),
                 TextTrimming = TextTrimming.CharacterEllipsis
-            });
+            };
+            Grid.SetColumn(label, 1);
+            row.Children.Add(label);
             var btn = new Button
             {
                 Content = row, HorizontalAlignment = HorizontalAlignment.Stretch,
-                HorizontalContentAlignment = HorizontalAlignment.Left,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 Padding = new Thickness(8, 4, 8, 4), CornerRadius = new CornerRadius(7),
                 BorderThickness = new Thickness(0),
                 Background = active ? GitXPalette.ChangeSoftBrush('A', dark) : GitXPalette.TransparentBrush,
@@ -187,7 +191,11 @@ public sealed partial class MainWindow
                 };
                 ToolTipService.SetToolTip(btn, T($"双击切换或跟踪 {text}", $"Double-click to switch or track {text}"));
             }
-            else btn.Click += async (_, _) => await Execute(action);
+            else
+            {
+                ToolTipService.SetToolTip(btn, text);
+                btn.Click += async (_, _) => await Execute(action);
+            }
             return btn;
         }
 

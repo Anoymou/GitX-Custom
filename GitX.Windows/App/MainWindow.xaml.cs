@@ -270,6 +270,8 @@ public sealed partial class MainWindow : Window
         TabBranchesBtn.Content = T("分支贮藏", "Branches");
         TabStatsBtn.Content = T("仓库统计", "Stats");
         ToggleBranchDrawerBtn.Content = T("分支栏", "Refs");
+        ToolTipService.SetToolTip(BranchSplitter, T("拖动调整分支栏宽度，双击恢复默认宽度",
+            "Drag to resize the branch panel. Double-click to reset."));
         FocusGraphBtn.Content = T("仅提交图", "Graph");
         FocusSplitBtn.Content = T("分栏", "Split");
         FocusDetailsBtn.Content = T("仅详情", "Details");
@@ -445,8 +447,9 @@ public sealed partial class MainWindow : Window
     private void ToggleBranchDrawerClicked(object sender, RoutedEventArgs args)
     {
         branchDrawerVisible = !branchDrawerVisible;
-        BranchDrawerColumn.Width = new GridLength(branchDrawerVisible ? 228 : 0);
-        BranchDrawer.Visibility = branchDrawerVisible ? Visibility.Visible : Visibility.Collapsed;
+        CancelBranchDrag();
+        BranchDrawer.Visibility = BranchSplitter.Visibility = branchDrawerVisible ? Visibility.Visible : Visibility.Collapsed;
+        ApplyBranchDrawerWidth();
         UpdateNavButtonStyles();
         if (!branchDrawerVisible)
         {
@@ -654,7 +657,9 @@ public sealed partial class MainWindow : Window
             Filter.Text = "";
             HistoryFilter.Text = "";
         }
+        if (switching) CancelBranchDrag();
         repo = candidate;
+        ApplyBranchDrawerWidth();
         snapshot = status;
         commits = log;
         var displayName = State.Remember(repo.Root).Name;

@@ -909,6 +909,7 @@ try
     validProj.HistoryFocus = "details";
     validProj.HistoryGraphFraction = 0.65;
     validProj.HistoryFileListWidth = 420;
+    validProj.BranchDrawerWidth = 360;
     layoutState.Save(layoutFile);
     var reloadedLayout = WorkspaceState.Load(layoutFile);
     var reloadedProj = reloadedLayout.Remember(root);
@@ -916,6 +917,24 @@ try
         && reloadedProj.HistoryGraphFraction == 0.65
         && reloadedProj.HistoryFileListWidth == 420,
         "workspace state persists valid per-repo history layout");
+    Check(reloadedProj.BranchDrawerWidth == 360
+        && reloadedLayout.Remember(Path.Combine(root, "other")).BranchDrawerWidth == null,
+        "branch drawer width persists per repository");
+    Check(Project.FitBranchDrawerWidth(reloadedProj.BranchDrawerWidth, 730) == 246
+        && Project.FitBranchDrawerWidth(reloadedProj.BranchDrawerWidth, 1200) == 360
+        && reloadedProj.BranchDrawerWidth == 360, "narrow windows constrain the drawer without losing its preference");
+    Check(Project.FitBranchDrawerWidth(null, 0) == Project.DefaultBranchDrawerWidth
+        && Project.FitBranchDrawerWidth(double.NaN, 1100) == Project.DefaultBranchDrawerWidth
+        && Project.FitBranchDrawerWidth(120, 1100) == Project.MinBranchDrawerWidth
+        && Project.FitBranchDrawerWidth(520, 1100) == Project.MaxBranchDrawerWidth
+        && Project.FitBranchDrawerWidth(420, 600) == Project.MinBranchDrawerWidth,
+        "drawer width respects default, minimum and maximum bounds");
+    reloadedProj.BranchDrawerWidth = null;
+    reloadedLayout.Save(layoutFile);
+    var resetProject = WorkspaceState.Load(layoutFile).Remember(root);
+    Check(resetProject.BranchDrawerWidth == null && resetProject.HistoryFileListWidth == 420
+        && Project.FitBranchDrawerWidth(resetProject.BranchDrawerWidth, 1200) == Project.DefaultBranchDrawerWidth,
+        "resetting the drawer leaves the history split alone");
     var corruptLayoutJson = $$"""
         {
           "Projects": [
@@ -929,7 +948,8 @@ try
               "Root": {{System.Text.Json.JsonSerializer.Serialize(Path.Combine(root, "clamp"))}},
               "HistoryFocus": "graph",
               "HistoryGraphFraction": 0.05,
-              "HistoryFileListWidth": 900
+              "HistoryFileListWidth": 900,
+              "BranchDrawerWidth": 999
             }
           ]
         }
@@ -938,6 +958,8 @@ try
     var normalizedLayout = WorkspaceState.Load(layoutFile);
     var invalidProj = normalizedLayout.Projects[0];
     var clampedProj = normalizedLayout.Projects[1];
+    Check(invalidProj.BranchDrawerWidth == null && clampedProj.BranchDrawerWidth == Project.MaxBranchDrawerWidth,
+        "legacy projects and invalid branch drawer preferences load safely");
     Check(invalidProj.HistoryFocus == "both"
         && invalidProj.HistoryGraphFraction == null
         && invalidProj.EffectiveHistoryGraphFraction() == Project.DefaultHistoryGraphFraction
