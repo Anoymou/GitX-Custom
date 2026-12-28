@@ -241,7 +241,7 @@ struct ReflogSheet: View {
                 minFirst: 300,
                 minSecond: 460,
                 spacing: 12,
-                accentColor: GitXTheme.accentColor(for: model.repository.accentIndex)
+                accentColor: GitXTheme.accentColor(for: model.effectiveAccentIndex)
             ) {
                 timelinePane
             } second: {
@@ -438,7 +438,7 @@ struct ReflogSheet: View {
                                 .frame(maxWidth: .infinity)
                             }
                             .buttonStyle(.plain)
-                            .foregroundStyle(GitXTheme.accentColor(for: model.repository.accentIndex))
+                            .foregroundStyle(GitXTheme.accentColor(for: model.effectiveAccentIndex))
                         }
                     }
                     .padding(.vertical, 4)
@@ -516,7 +516,7 @@ struct ReflogSheet: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 7.5)
             .background(
-                isSelected ? GitXTheme.accentColor(for: model.repository.accentIndex).opacity(scheme == .dark ? 0.22 : 0.12) : Color.clear,
+                isSelected ? GitXTheme.accentColor(for: model.effectiveAccentIndex).opacity(scheme == .dark ? 0.22 : 0.12) : Color.clear,
                 in: RoundedRectangle(cornerRadius: 10, style: .continuous)
             )
             .padding(.horizontal, 6)
@@ -586,7 +586,7 @@ struct ReflogSheet: View {
                                     Text(lang.t("创建恢复分支…", "Recover as Branch…"))
                                 }
                             }
-                            .buttonStyle(GlassPrimaryButtonStyle(accentIndex: model.repository.accentIndex, size: .compact))
+                            .buttonStyle(GlassPrimaryButtonStyle(accentIndex: model.effectiveAccentIndex, size: .compact))
 
                             Button {
                                 dismiss()
@@ -665,7 +665,7 @@ struct ReflogSheet: View {
                         minFirst: 160,
                         minSecond: 260,
                         spacing: 10,
-                        accentColor: GitXTheme.accentColor(for: model.repository.accentIndex)
+                        accentColor: GitXTheme.accentColor(for: model.effectiveAccentIndex)
                     ) {
                         VStack(alignment: .leading, spacing: 0) {
                             HStack {
@@ -722,7 +722,7 @@ struct ReflogSheet: View {
                                                 .padding(.horizontal, 8)
                                                 .padding(.vertical, 5.5)
                                                 .background(
-                                                    isSelected ? GitXTheme.accentColor(for: model.repository.accentIndex).opacity(scheme == .dark ? 0.22 : 0.12) : Color.clear,
+                                                    isSelected ? GitXTheme.accentColor(for: model.effectiveAccentIndex).opacity(scheme == .dark ? 0.22 : 0.12) : Color.clear,
                                                     in: RoundedRectangle(cornerRadius: 7, style: .continuous)
                                                 )
                                                 .contentShape(Rectangle())
@@ -777,7 +777,7 @@ struct ReflogSheet: View {
             HStack(spacing: 8) {
                 Image(systemName: "arrow.uturn.up.circle.fill")
                     .font(.system(size: 18))
-                    .foregroundStyle(GitXTheme.accentColor(for: model.repository.accentIndex))
+                    .foregroundStyle(GitXTheme.accentColor(for: model.effectiveAccentIndex))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(lang.t("创建恢复分支", "Create Recovery Branch"))
                         .font(.system(size: 15, weight: .bold))
@@ -836,7 +836,7 @@ struct ReflogSheet: View {
                         }
                     }
                 }
-                .buttonStyle(GlassPrimaryButtonStyle(accentIndex: model.repository.accentIndex, size: .medium))
+                .buttonStyle(GlassPrimaryButtonStyle(accentIndex: model.effectiveAccentIndex, size: .medium))
                 .disabled(isRecovering || recoverBranchName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }

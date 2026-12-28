@@ -37,7 +37,7 @@ struct StatsDashboardView: View {
     private var accentIndex: Int {
         switch mode {
         case .global: return 3
-        case let .singleRepo(repo): return repo.accentIndex
+        case let .singleRepo(repo): return store.accentIndex(for: repo)
         }
     }
 
@@ -177,7 +177,7 @@ struct StatsDashboardView: View {
                             if !day.repoBreakdown.isEmpty {
                                 HStack(spacing: 6) {
                                     ForEach(day.repoBreakdown.sorted(by: { $0.value > $1.value }), id: \.key) { name, count in
-                                        StatusBadgePill(text: "\(name) · \(count)", tint: GitXTheme.accentColor(for: SavedRepository.stableAccentIndex(for: name)))
+                                        StatusBadgePill(text: "\(name) · \(count)", tint: GitXTheme.accentColor(for: store.accentIndex(forRepositoryAccentIndex: SavedRepository.stableAccentIndex(for: name))))
                                     }
                                 }
                             }
@@ -226,7 +226,7 @@ struct StatsDashboardView: View {
                                     VStack(spacing: 10) {
                                         ForEach(stats.repoActivity.prefix(8)) { item in
                                             HStack(spacing: 10) {
-                                                RepoAvatarBadge(name: item.name, accentIndex: item.accentIndex, size: 22, cornerRadius: 6, showShadow: false, imagePath: store.iconPath(forRepoId: item.id))
+                                                RepoAvatarBadge(name: item.name, accentIndex: store.accentIndex(forRepositoryAccentIndex: item.accentIndex), size: 22, cornerRadius: 6, showShadow: false, imagePath: store.iconPath(forRepoId: item.id))
                                                 VStack(alignment: .leading, spacing: 3) {
                                                     HStack {
                                                         Text(item.name)
@@ -239,7 +239,7 @@ struct StatsDashboardView: View {
                                                     }
                                                     StatsProgressBar(
                                                         progress: item.share,
-                                                        accentIndex: item.accentIndex
+                                                        accentIndex: store.accentIndex(forRepositoryAccentIndex: item.accentIndex)
                                                     )
                                                 }
                                             }

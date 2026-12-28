@@ -625,6 +625,32 @@ final class AppStore {
         applyAppearance()
     }
 
+    func setRepoAccentMode(_ mode: RepoAccentColorMode) {
+        guard settings.repoAccentMode != mode else { return }
+        settings.repoAccentMode = mode
+        saveSettings()
+    }
+
+    func setFixedRepoAccentIndex(_ index: Int) {
+        let normalized = GitXTheme.normalizedAccentIndex(index)
+        guard settings.fixedRepoAccentIndex != normalized || settings.repoAccentMode != .fixed else { return }
+        settings.fixedRepoAccentIndex = normalized
+        settings.repoAccentMode = .fixed
+        saveSettings()
+    }
+
+    func accentIndex(for repo: SavedRepository) -> Int {
+        settings.resolvedAccentIndex(for: repo.accentIndex)
+    }
+
+    func accentIndex(forRepositoryAccentIndex rawIndex: Int) -> Int {
+        settings.resolvedAccentIndex(for: rawIndex)
+    }
+
+    func accentColor(for repo: SavedRepository) -> Color {
+        GitXTheme.accentColor(for: accentIndex(for: repo))
+    }
+
     func refreshSystemLanguage(_ system: AppLanguage = .systemDefault()) {
         guard settings.followsSystemLanguage else { return }
         setLanguage(nil, systemLanguage: system)

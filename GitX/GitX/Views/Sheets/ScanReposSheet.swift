@@ -179,11 +179,12 @@ struct ImportRepoSelectRow: View {
     let missingLabel: String
     let onToggle: () -> Void
 
+    @Environment(AppStore.self) private var store
     @Environment(\.colorScheme) private var scheme
     @State private var isHovered = false
 
     var body: some View {
-        let accentIndex = SavedRepository.stableAccentIndex(for: name)
+        let accentIndex = store.accentIndex(forRepositoryAccentIndex: SavedRepository.stableAccentIndex(for: name))
         let accent = GitXTheme.accentColor(for: accentIndex)
 
         Button(action: onToggle) {

@@ -61,7 +61,7 @@ struct BranchesStashesView: View {
                         } label: {
                             Label(lang.t("新建分支", "New Branch"), systemImage: "plus")
                         }
-                        .buttonStyle(GlassPrimaryButtonStyle(accentIndex: model.repository.accentIndex, size: isCompact ? .compact : .regular))
+                        .buttonStyle(GlassPrimaryButtonStyle(accentIndex: model.effectiveAccentIndex, size: isCompact ? .compact : .regular))
 
                     case .stashes:
                         Button {
@@ -69,7 +69,7 @@ struct BranchesStashesView: View {
                         } label: {
                             Label(lang.t("新建贮藏", "New Stash"), systemImage: "archivebox.fill")
                         }
-                        .buttonStyle(GlassPrimaryButtonStyle(accentIndex: model.repository.accentIndex, size: isCompact ? .compact : .regular))
+                        .buttonStyle(GlassPrimaryButtonStyle(accentIndex: model.effectiveAccentIndex, size: isCompact ? .compact : .regular))
 
                     case .tags:
                         Button {
@@ -78,7 +78,7 @@ struct BranchesStashesView: View {
                         } label: {
                             Label(lang.t("新建标签", "New Tag"), systemImage: "tag.fill")
                         }
-                        .buttonStyle(GlassPrimaryButtonStyle(accentIndex: model.repository.accentIndex, size: isCompact ? .compact : .regular))
+                        .buttonStyle(GlassPrimaryButtonStyle(accentIndex: model.effectiveAccentIndex, size: isCompact ? .compact : .regular))
 
                     case .worktrees:
                         Button {
@@ -98,7 +98,7 @@ struct BranchesStashesView: View {
                         } label: {
                             Label(lang.t("新建工作树", "New Worktree"), systemImage: "plus.rectangle.on.folder")
                         }
-                        .buttonStyle(GlassPrimaryButtonStyle(accentIndex: model.repository.accentIndex, size: isCompact ? .compact : .regular))
+                        .buttonStyle(GlassPrimaryButtonStyle(accentIndex: model.effectiveAccentIndex, size: isCompact ? .compact : .regular))
 
                     case .remotes:
                         Button {
@@ -354,7 +354,7 @@ struct BranchesStashesView: View {
             minFirst: WorkspaceLayoutMetrics.branchesLeftMinWidth,
             minSecond: WorkspaceLayoutMetrics.branchesRightMinWidth,
             spacing: 12,
-            accentColor: GitXTheme.accentColor(for: model.repository.accentIndex)
+            accentColor: GitXTheme.accentColor(for: model.effectiveAccentIndex)
         ) {
             VStack(alignment: .leading, spacing: 8) {
                 if model.stashes.isEmpty {
@@ -369,7 +369,7 @@ struct BranchesStashesView: View {
                                 let isSelected = model.selectedStash?.ref == stash.ref
                                 HoverableListSurface(
                                     isHighlighted: isSelected,
-                                    accentTint: GitXTheme.accentColor(for: model.repository.accentIndex),
+                                    accentTint: GitXTheme.accentColor(for: model.effectiveAccentIndex),
                                     cornerRadius: 12
                                 ) {
                                     VStack(alignment: .leading, spacing: 7) {
@@ -389,7 +389,7 @@ struct BranchesStashesView: View {
                                             Button(lang.t("应用", "Apply")) { Task { await model.applyStash(stash) } }
                                                 .buttonStyle(GlassSecondaryButtonStyle(size: .compact))
                                             Button(lang.t("弹出", "Pop")) { Task { await model.popStash(stash) } }
-                                                .buttonStyle(GlassPrimaryButtonStyle(accentIndex: model.repository.accentIndex, size: .compact))
+                                                .buttonStyle(GlassPrimaryButtonStyle(accentIndex: model.effectiveAccentIndex, size: .compact))
                                             Spacer()
                                             GlassCircleIconButton(
                                                 symbol: "trash",

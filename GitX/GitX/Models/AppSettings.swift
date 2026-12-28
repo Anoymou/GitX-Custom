@@ -110,6 +110,27 @@ struct AIConfig: Codable, Equatable, Sendable {
     }
 }
 
+enum RepoAccentColorMode: String, CaseIterable, Codable, Identifiable, Sendable {
+    case perRepository = "perRepository"
+    case fixed = "fixed"
+
+    var id: String { rawValue }
+
+    func label(in lang: AppLanguage) -> String {
+        switch self {
+        case .perRepository: return lang.t("各仓库随机色", "Per Repository")
+        case .fixed: return lang.t("统一固定色", "Fixed Color")
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .perRepository: return "paintpalette"
+        case .fixed: return "circle.fill"
+        }
+    }
+}
+
 struct MergeDisplayOptions: Codable, Equatable, Sendable {
     var enabled = true
     var github = true
@@ -121,6 +142,8 @@ struct MergeDisplayOptions: Codable, Equatable, Sendable {
 
 struct AppSettings: Codable, Equatable, Sendable {
     var themeMode: AppThemeMode = .system
+    var repoAccentMode: RepoAccentColorMode = .perRepository
+    var fixedRepoAccentIndex: Int = GitXTheme.defaultFixedAccentIndex
     var aiConfig: AIConfig = AIConfig()
     var aiProfiles: [AIProfile] = []
     var showCompactDashboard: Bool = false
@@ -138,6 +161,19 @@ struct AppSettings: Codable, Equatable, Sendable {
 
     var effectiveCommitLanguage: AppLanguage { aiCommitLanguage ?? language }
 
+    func resolvedAccentIndex(for repositoryAccentIndex: Int) -> Int {
+        switch repoAccentMode {
+        case .perRepository:
+            return GitXTheme.normalizedAccentIndex(repositoryAccentIndex)
+        case .fixed:
+            return GitXTheme.normalizedAccentIndex(fixedRepoAccentIndex)
+        }
+    }
+
+    func resolvedAccentIndex(for repo: SavedRepository) -> Int {
+        resolvedAccentIndex(for: repo.accentIndex)
+    }
+
     mutating func syncCommitPrompt() {
         let target = effectiveCommitLanguage
         aiConfig.syncDefaultSystemPrompt(to: target)
@@ -149,6 +185,8 @@ struct AppSettings: Codable, Equatable, Sendable {
 
     init(
         themeMode: AppThemeMode = .system,
+        repoAccentMode: RepoAccentColorMode = .perRepository,
+        fixedRepoAccentIndex: Int = GitXTheme.defaultFixedAccentIndex,
         aiConfig: AIConfig? = nil,
         showCompactDashboard: Bool = false,
         autoRefreshEnabled: Bool = true,
@@ -159,6 +197,8 @@ struct AppSettings: Codable, Equatable, Sendable {
         useChangesTreeView: Bool = false
     ) {
         self.themeMode = themeMode
+        self.repoAccentMode = repoAccentMode
+        self.fixedRepoAccentIndex = GitXTheme.normalizedAccentIndex(fixedRepoAccentIndex)
         self.aiConfig = aiConfig ?? AIConfig()
         self.followsSystemLanguage = language == nil
         self.showCompactDashboard = showCompactDashboard
@@ -173,6 +213,8 @@ struct AppSettings: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case themeMode
+        case repoAccentMode
+        case fixedRepoAccentIndex
         case aiConfig
         case aiProfiles
         case showCompactDashboard
@@ -192,6 +234,9 @@ struct AppSettings: Codable, Equatable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let decodedLanguage = try container.decodeIfPresent(AppLanguage.self, forKey: .language) ?? .zhHans
         self.themeMode = try container.decodeIfPresent(AppThemeMode.self, forKey: .themeMode) ?? .system
+        self.repoAccentMode = try container.decodeIfPresent(RepoAccentColorMode.self, forKey: .repoAccentMode) ?? .perRepository
+        let decodedFixedAccent = try container.decodeIfPresent(Int.self, forKey: .fixedRepoAccentIndex) ?? GitXTheme.defaultFixedAccentIndex
+        self.fixedRepoAccentIndex = GitXTheme.normalizedAccentIndex(decodedFixedAccent)
         self.aiConfig = try container.decodeIfPresent(AIConfig.self, forKey: .aiConfig) ?? AIConfig()
         // Older files represented a fixed choice, including the legacy Chinese fallback.
         followsSystemLanguage = try container.decodeIfPresent(Bool.self, forKey: .followsSystemLanguage) ?? false

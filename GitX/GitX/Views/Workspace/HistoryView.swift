@@ -41,7 +41,7 @@ struct HistoryView: View {
                 spacing: 12,
                 focus: model.historyLayout.focus,
                 preferredSize: $model.historyLayout.graphFraction,
-                accentColor: GitXTheme.accentColor(for: model.repository.accentIndex)
+                accentColor: GitXTheme.accentColor(for: model.effectiveAccentIndex)
             ) {
                 // Top: Commit Graph Card (integrated filter toolbar + column header + graph table)
                 VStack(spacing: 0) {
@@ -180,7 +180,7 @@ struct HistoryView: View {
                         .font(.system(size: 11.5, weight: .medium))
                         .padding(.horizontal, 12)
                         .frame(height: rowHeight)
-                        .background(GitXTheme.accentColor(for: model.repository.accentIndex).opacity(0.12))
+                        .background(GitXTheme.accentColor(for: model.effectiveAccentIndex).opacity(0.12))
                     }
                     if model.isLoadingHistory && model.graphRows.isEmpty {
                         ProgressView(lang.t("正在加载提交历史...", "Loading commit history..."))
@@ -226,7 +226,7 @@ struct HistoryView: View {
                                         .frame(maxWidth: .infinity)
                                     }
                                     .buttonStyle(.plain)
-                                    .foregroundStyle(GitXTheme.accentColor(for: model.repository.accentIndex))
+                                    .foregroundStyle(GitXTheme.accentColor(for: model.effectiveAccentIndex))
                                 }
                             }
                         }
@@ -280,7 +280,7 @@ struct HistoryView: View {
             : (model.selectedCommit?.hash == row.commit.hash)
         let rowAccent: Color = isBase
             ? Color(hex: 0x8B5CF6)
-            : GitXTheme.accentColor(for: model.repository.accentIndex)
+            : GitXTheme.accentColor(for: model.effectiveAccentIndex)
 
         return HistoryCommitRowHoverWrapper(
             isSelected: isSelected,
@@ -296,7 +296,7 @@ struct HistoryView: View {
                 if isBase {
                     StatusBadgePill(text: lang.t("基准", "Base"), tint: Color(hex: 0x8B5CF6), filled: true)
                 } else if isTarget {
-                    StatusBadgePill(text: lang.t("对比", "Target"), tint: GitXTheme.accentColor(for: model.repository.accentIndex), filled: true)
+                    StatusBadgePill(text: lang.t("对比", "Target"), tint: GitXTheme.accentColor(for: model.effectiveAccentIndex), filled: true)
                 }
                 if let info = model.mergeInsights.layout.badges[row.id] {
                     MergeBadge(model: model, info: info, style: .graph)
@@ -605,7 +605,7 @@ struct HistoryView: View {
             minSecond: WorkspaceLayoutMetrics.historyDetailRightMinWidth,
             spacing: 12,
             preferredSize: $model.historyLayout.fileListWidth,
-            accentColor: GitXTheme.accentColor(for: model.repository.accentIndex)
+            accentColor: GitXTheme.accentColor(for: model.effectiveAccentIndex)
         ) {
             // Left: Inline Uncommitted, Inline Two-Commit Compare, OR Commit Metadata + Changed Files
             VStack(alignment: .leading, spacing: 10) {
@@ -689,7 +689,7 @@ struct HistoryView: View {
                                     }
                                     .padding(.horizontal, 8)
                                     .padding(.vertical, 5)
-                                    .background(isSelected ? GitXTheme.accentColor(for: model.repository.accentIndex).opacity(0.14) : Color.clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                                    .background(isSelected ? GitXTheme.accentColor(for: model.effectiveAccentIndex).opacity(0.14) : Color.clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                                     .contentShape(Rectangle())
                                     .onTapGesture {
                                         model.selectCommitFile(file.path)
@@ -846,7 +846,7 @@ struct HistoryView: View {
 
     private var inlineUncommittedPane: some View {
         let isChangeListMode = model.changesViewMode == .changelists
-        let repoAccent = GitXTheme.accentColor(for: model.repository.accentIndex)
+        let repoAccent = GitXTheme.accentColor(for: model.effectiveAccentIndex)
 
         return VStack(alignment: .leading, spacing: 8) {
             VStack(spacing: 7) {
@@ -1019,7 +1019,7 @@ struct HistoryView: View {
                 Button(lang.t("提交", "Commit")) {
                     Task { await model.submitCommit() }
                 }
-                .buttonStyle(GlassPrimaryButtonStyle(accentIndex: model.repository.accentIndex, size: .compact))
+                .buttonStyle(GlassPrimaryButtonStyle(accentIndex: model.effectiveAccentIndex, size: .compact))
                 .disabled(!model.canCommit)
             }
         }
@@ -1291,7 +1291,7 @@ struct HistoryView: View {
         .padding(.leading, 16 + indent)
         .padding(.trailing, 6)
         .padding(.vertical, 3.5)
-        .background(isSelected ? GitXTheme.accentColor(for: model.repository.accentIndex).opacity(0.14) : Color.clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .background(isSelected ? GitXTheme.accentColor(for: model.effectiveAccentIndex).opacity(0.14) : Color.clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
         .contentShape(Rectangle())
         .onTapGesture {
             model.selectFile(file, staged: false)
@@ -1608,7 +1608,7 @@ struct HistoryView: View {
         .padding(.leading, 16 + indent)
         .padding(.trailing, 6)
         .padding(.vertical, 3.5)
-        .background(isSelected ? GitXTheme.accentColor(for: model.repository.accentIndex).opacity(0.14) : Color.clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .background(isSelected ? GitXTheme.accentColor(for: model.effectiveAccentIndex).opacity(0.14) : Color.clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
         .contentShape(Rectangle())
         .onTapGesture {
             model.selectFile(file, staged: false)
@@ -1739,7 +1739,7 @@ struct HistoryView: View {
     }
 
     private func commitFileTreePane(for commit: GitCommit) -> some View {
-        let accent = GitXTheme.accentColor(for: model.repository.accentIndex)
+        let accent = GitXTheme.accentColor(for: model.effectiveAccentIndex)
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 HStack(spacing: 5) {
@@ -1883,7 +1883,7 @@ struct HistoryView: View {
     }
 
     private func historicalTreePreviewPane(for commit: GitCommit) -> some View {
-        let accent = GitXTheme.accentColor(for: model.repository.accentIndex)
+        let accent = GitXTheme.accentColor(for: model.effectiveAccentIndex)
         return VStack(spacing: 0) {
             if let entry = model.selectedTreeFileEntry {
                 HStack(spacing: 8) {
@@ -2020,7 +2020,7 @@ struct HistoryView: View {
     }
 
     private func inlineTwoCommitComparePane(base: GitCommit, target: GitCommit) -> some View {
-        let accent = GitXTheme.accentColor(for: model.repository.accentIndex)
+        let accent = GitXTheme.accentColor(for: model.effectiveAccentIndex)
         let allFiles = model.inlineCompareSummary?.files ?? []
         let trimmed = model.inlineCompareFilterText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let filtered = trimmed.isEmpty

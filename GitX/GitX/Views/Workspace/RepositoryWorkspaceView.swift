@@ -187,7 +187,7 @@ struct RepositoryWorkspaceView: View {
             // Row 1: Repo identity (flexible, truncates) + Unified Frosted Toolbar Groups (responsive)
             HStack(spacing: isCompact ? 8 : 12) {
                 HStack(spacing: isCompact ? 8 : 10) {
-                    RepoAvatarBadge(name: repository.name, accentIndex: repository.accentIndex, size: isCompact ? 36 : 40, cornerRadius: 11, imagePath: store.iconPath(for: repository))
+                    RepoAvatarBadge(name: repository.name, accentIndex: model.effectiveAccentIndex, size: isCompact ? 36 : 40, cornerRadius: 11, imagePath: store.iconPath(for: repository))
                         .glassActions {
                             Button(lang.t("设置项目图标...", "Set Project Icon..."), systemImage: "photo") {
                                 store.chooseRepositoryIconPanel(for: repository.id)
@@ -283,13 +283,13 @@ struct RepositoryWorkspaceView: View {
                                     Image(systemName: "chevron.down")
                                         .font(.system(size: 8.5, weight: .bold))
                                 }
-                                .foregroundStyle(GitXTheme.accentColor(for: repository.accentIndex))
+                                .foregroundStyle(GitXTheme.accentColor(for: model.effectiveAccentIndex))
                                 .padding(.horizontal, isCompact ? 7.5 : 9)
                                 .padding(.vertical, 4)
-                                .background(GitXTheme.accentColor(for: repository.accentIndex).opacity(0.13), in: Capsule())
+                                .background(GitXTheme.accentColor(for: model.effectiveAccentIndex).opacity(0.13), in: Capsule())
                                 .overlay {
                                     Capsule()
-                                        .strokeBorder(GitXTheme.accentColor(for: repository.accentIndex).opacity(0.24), lineWidth: 1)
+                                        .strokeBorder(GitXTheme.accentColor(for: model.effectiveAccentIndex).opacity(0.24), lineWidth: 1)
                                 }
                             }
                             .frame(maxWidth: iconOnlySecondaryActions ? 115 : 165, alignment: .leading)

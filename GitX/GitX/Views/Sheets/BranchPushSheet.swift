@@ -10,9 +10,9 @@ struct BranchPushSheet: View {
     @State private var failure: String?
 
     var body: some View {
-        GlassSheetContainer(accentIndex: model.repository.accentIndex) {
+        GlassSheetContainer(accentIndex: model.effectiveAccentIndex) {
             HStack(spacing: 12) {
-                GlassSheetBadgeIcon(symbol: "arrow.up.circle", accentIndex: model.repository.accentIndex)
+                GlassSheetBadgeIcon(symbol: "arrow.up.circle", accentIndex: model.effectiveAccentIndex)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(lang.t("选择推送目标", "Choose Push Destination")).font(.headline)
                     Text("\(choice.local) · \(choice.tip.prefix(8))").font(.system(.callout, design: .monospaced))
@@ -47,7 +47,7 @@ struct BranchPushSheet: View {
                         if failure == nil { dismiss() }
                     }
                 }
-                .buttonStyle(GlassPrimaryButtonStyle(accentIndex: model.repository.accentIndex, size: .regular))
+                .buttonStyle(GlassPrimaryButtonStyle(accentIndex: model.effectiveAccentIndex, size: .regular))
                 .disabled(target == nil || model.isBusy)
             }
         }
@@ -63,7 +63,7 @@ struct BranchPushSheet: View {
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: target == value ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(GitXTheme.accentColor(for: model.repository.accentIndex))
+                    .foregroundStyle(GitXTheme.accentColor(for: model.effectiveAccentIndex))
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title).fontWeight(.medium)
                     Text(path).font(.system(.callout, design: .monospaced)).textSelection(.disabled)

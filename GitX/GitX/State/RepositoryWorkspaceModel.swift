@@ -131,6 +131,10 @@ struct HistoryPaneLayout: Equatable, Codable, Sendable {
 final class RepositoryWorkspaceModel {
     var repository: SavedRepository
 
+    var effectiveAccentIndex: Int {
+        appStore?.accentIndex(for: repository) ?? GitXTheme.normalizedAccentIndex(repository.accentIndex)
+    }
+
     var selectedTab: WorkspaceTab = .history
     var branchesSubTab: BranchesSubTab = .branches
     var statusSummary: RepositoryStatusSummary = .init()

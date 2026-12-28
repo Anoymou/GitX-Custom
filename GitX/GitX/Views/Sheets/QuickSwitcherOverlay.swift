@@ -80,7 +80,7 @@ struct QuickSwitcherOverlay: View {
                                     close()
                                 } content: {
                                     HStack(spacing: 11) {
-                                        RepoAvatarBadge(name: repo.name, accentIndex: repo.accentIndex, size: 28, cornerRadius: 7.5, imagePath: store.iconPath(for: repo))
+                                        RepoAvatarBadge(name: repo.name, accentIndex: store.accentIndex(for: repo), size: 28, cornerRadius: 7.5, imagePath: store.iconPath(for: repo))
                                         VStack(alignment: .leading, spacing: 1.5) {
                                             HStack(spacing: 6) {
                                                 Text(repo.name)
@@ -97,7 +97,7 @@ struct QuickSwitcherOverlay: View {
                                         }
                                         Spacer()
                                         if let summary, !summary.isMissing {
-                                            StatusBadgePill(text: summary.currentBranch, tint: GitXTheme.accentColor(for: repo.accentIndex))
+                                            StatusBadgePill(text: summary.currentBranch, tint: store.accentColor(for: repo))
                                             if summary.totalDirtyCount > 0 {
                                                 StatusBadgePill(text: "\(summary.totalDirtyCount)", tint: Color(hex: 0xF06A4E), filled: true)
                                             }
