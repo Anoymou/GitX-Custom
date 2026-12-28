@@ -97,11 +97,11 @@ internal static class MergeAndFilterTests
         }
 
         var sha = new string('b', 40);
-        var json = $$"""
-            [{"number":21,"merged_at":"2026-01-01","merge_commit_sha":"{{sha}}",
-              "base":{"ref":"main","sha":"{{sha}}","repo":{"full_name":"owner/repo"}},
-              "head":{"ref":"feature","sha":"{{sha}}","repo":{"full_name":"Owner/Repo"}}}]
-            """;
+        var json = """
+            [{"number":21,"merged_at":"2026-01-01","merge_commit_sha":"__SHA__",
+              "base":{"ref":"main","sha":"__SHA__","repo":{"full_name":"owner/repo"}},
+              "head":{"ref":"feature","sha":"__SHA__","repo":{"full_name":"Owner/Repo"}}}]
+            """.Replace("__SHA__", sha);
         check(project!.ParseRecords(json).Length == 1, "ParseRecords accepts valid same-repo merged PR");
         check(project.ParseRecords(json.Replace("Owner/Repo", "fork/repo")).Length == 0, "ParseRecords rejects fork PR");
         check(project.ParseRecords(json.Replace("\"2026-01-01\"", "null")).Length == 0, "ParseRecords rejects unmerged PR");
