@@ -255,13 +255,69 @@ public sealed partial class MainWindow
                     else if (repo != null) _ = Watch(repo);
                 };
 
+                var confirmFilteredToggle = new ToggleSwitch
+                {
+                    IsOn = State.ConfirmFilteredCommit,
+                    OnContent = "", OffContent = "", MinWidth = 0
+                };
+                confirmFilteredToggle.Toggled += (_, _) =>
+                {
+                    State.ConfirmFilteredCommit = confirmFilteredToggle.IsOn;
+                    Save();
+                };
+
                 bodyHost.Children.Add(MakeCard(
                     T("外观与体验", "Appearance & Experience"), "\uE790",
                     Color.FromArgb(255, 0x4A, 0x8E, 0xF7),
                     [
                         SettingRow(T("界面语言", "Language"), T("实时切换全应用显示语言", "Switch app display language immediately"), langSeg),
                         SettingRow(T("主题模式", "Theme Mode"), T("支持浅色、深色或跟随系统", "Light, dark, or match system appearance"), themeSeg),
-                        SettingRow(T("自动监听本地文件改动", "Auto-watch Local Changes"), T("通过文件系统监听自动刷新工作区状态", "Automatically refresh workspace status on file changes"), autoRefreshToggle)
+                        SettingRow(T("自动监听本地文件改动", "Auto-watch Local Changes"), T("通过文件系统监听自动刷新工作区状态", "Automatically refresh workspace status on file changes"), autoRefreshToggle),
+                        SettingRow(
+                            T("筛选后提交前二次确认", "Confirm commits with filtered files"),
+                            T("文件筛选隐藏了部分待提交文件时弹出确认；关闭后仍保留提示条", "Ask before committing when a filter hides files in the commit; the warning banner remains visible"),
+                            confirmFilteredToggle)
+                    ]));
+
+                // Card 1b: Commit Graph & Branches (Merged Branch Detection)
+                var mergeOpts = State.MergeDisplay;
+                ToggleSwitch MakeMergeToggle(bool isOn, bool isEnabled, Func<MergeDisplayOptions, bool, MergeDisplayOptions> update, bool reloadInsights = false)
+                {
+                    var toggle = new ToggleSwitch
+                    {
+                        IsOn = isOn,
+                        IsEnabled = isEnabled,
+                        OnContent = "", OffContent = "", MinWidth = 0
+                    };
+                    toggle.Toggled += (_, _) =>
+                    {
+                        State.MergeDisplay = update(State.MergeDisplay, toggle.IsOn);
+                        Save();
+                        OnMergeDisplayOptionsChanged(reloadInsights);
+                        Render();
+                    };
+                    return toggle;
+                }
+
+                bodyHost.Children.Add(MakeCard(
+                    T("提交图与分支", "Commit Graph & Branches"), "\uE8B7",
+                    Color.FromArgb(255, 0x08, 0x7F, 0x86),
+                    [
+                        SettingRow(T("智能识别已合并分支", "Detect merged branches"), null,
+                            MakeMergeToggle(mergeOpts.Enabled, true, (o, v) => o with { Enabled = v }, reloadInsights: true)),
+                        SettingRow(
+                            T("查询 GitHub 公开 PR", "Check public GitHub PRs"),
+                            T("仅对 github.com 的 origin 查询最近关闭的 100 个 PR。使用仓库名称匿名请求，合并记录缓存在本机。",
+                              "For github.com origins, GitX requests the last 100 updated closed PRs by repository name without credentials. Merge records are cached locally."),
+                            MakeMergeToggle(mergeOpts.Github, mergeOpts.Enabled, (o, v) => o with { Github = v }, reloadInsights: true)),
+                        SettingRow(T("显示虚拟合并虚线", "Show dashed virtual merge links"), null,
+                            MakeMergeToggle(mergeOpts.Lines, mergeOpts.Enabled && mergeOpts.Github, (o, v) => o with { Lines = v })),
+                        SettingRow(T("显示 PR 编号", "Show PR numbers"), null,
+                            MakeMergeToggle(mergeOpts.Numbers, mergeOpts.Enabled && mergeOpts.Github, (o, v) => o with { Numbers = v })),
+                        SettingRow(T("显示合并方式", "Show merge method"), null,
+                            MakeMergeToggle(mergeOpts.Methods, mergeOpts.Enabled, (o, v) => o with { Methods = v })),
+                        SettingRow(T("隐藏已合并的空闲本地分支", "Hide merged local branches not in use"), null,
+                            MakeMergeToggle(mergeOpts.HideMerged, mergeOpts.Enabled, (o, v) => o with { HideMerged = v }))
                     ]));
 
                 // Card 2: Git Environment

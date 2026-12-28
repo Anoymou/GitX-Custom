@@ -308,6 +308,18 @@
                                                     <Button x:Name="ClearMessageBtn" Grid.Column="1" Click="ClearMessageClicked" CornerRadius="7" Padding="8,3" FontSize="11" Background="Transparent" Foreground="{ThemeResource GitXTextSecondaryBrush}" BorderThickness="0"/>
                                                     <Button x:Name="AiButton" Grid.Column="2" Click="AiClicked" CornerRadius="7" Padding="8,3" FontSize="11" Background="{ThemeResource GitXAccentSoftBrush}" Foreground="{ThemeResource GitXAccentBrush}" BorderThickness="0"/>
                                                 </Grid>
+                                                <Border x:Name="FilteredCommitNoticeBanner" Visibility="Collapsed" CornerRadius="8" Padding="8,6" BorderThickness="1">
+                                                    <Grid ColumnSpacing="6">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <FontIcon x:Name="FilteredCommitNoticeIcon" Glyph="&#xE7BA;" FontSize="12" VerticalAlignment="Center"/>
+                                                        <TextBlock x:Name="FilteredCommitNoticeText" Grid.Column="1" FontSize="11" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                                        <Button x:Name="FilteredCommitShowAllBtn" Grid.Column="2" Click="FilteredCommitShowAllClicked" Padding="6,2" FontSize="11" CornerRadius="6" Background="Transparent" BorderThickness="0" VerticalAlignment="Center"/>
+                                                    </Grid>
+                                                </Border>
                                                 <TextBox x:Name="Message" AcceptsReturn="True" MinHeight="64" MaxHeight="110" TextWrapping="Wrap" TextChanged="MessageChanged" CornerRadius="8" FontSize="12" BorderThickness="1"/>
                                                 <StackPanel Orientation="Horizontal" Spacing="14">
                                                     <CheckBox x:Name="AmendCheck" Checked="AmendCheckChanged" Unchecked="AmendCheckChanged" MinWidth="0" Padding="4,0,0,0" FontSize="11.5"/>

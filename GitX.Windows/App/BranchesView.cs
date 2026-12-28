@@ -50,19 +50,26 @@ public sealed partial class MainWindow
         var currentRepo = repo;
         if (currentRepo == null || !branchDrawerVisible) return;
         var dark = IsDark;
-        string[] locals = [], remotes = [], tags = [], stashes = [];
+        BranchRef[] locals = [], remotes = [];
+        string[] tags = [], stashes = [];
         Worktree[] trees = [];
         try
         {
             var catalog = await currentRepo.Branches(lifetime.Token);
-            locals = catalog.Local.Select(b => b.Name).ToArray();
-            remotes = catalog.Tracking.Select(b => b.Label).ToArray();
+            locals = catalog.Local;
+            remotes = catalog.Tracking;
             tags = await currentRepo.Names("tag", lifetime.Token);
             stashes = await currentRepo.Names("stash", lifetime.Token);
             trees = await currentRepo.Worktrees(lifetime.Token);
+            if (repo == currentRepo)
+            {
+                cachedBranchCatalog = catalog;
+                cachedWorktrees = trees;
+            }
         }
         catch { return; }
         if (repo != currentRepo || !branchDrawerVisible) return;
+        var visibleLocals = BranchMergeFilter.VisibleLocalBranches(locals, trees, mergeByBranch, State.MergeDisplay, revealHiddenMergedBranches);
 
         void Section(string key, string title, string glyph, Color tint, int count, Action<StackPanel> populate, Func<Task>? plusAction = null)
         {
@@ -146,15 +153,16 @@ public sealed partial class MainWindow
             BranchDrawerHost.Children.Add(itemsPanel);
         }
 
-        Button DrawerItem(string text, bool active, Func<Task> action, Color? dot = null, Action<MenuFlyout>? buildMenu = null, bool doubleTap = false)
+        Button DrawerItem(string text, bool active, Func<Task> action, Color? dot = null, Action<MenuFlyout>? buildMenu = null, bool doubleTap = false, UIElement? trailing = null)
         {
-            var row = new Grid();
+            var row = new Grid { ColumnSpacing = 4 };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             if (dot != null)
                 row.Children.Add(new Border
                 {
-                    Width = 7, Height = 7, CornerRadius = new CornerRadius(4), Margin = new Thickness(0, 0, 7, 0),
+                    Width = 7, Height = 7, CornerRadius = new CornerRadius(4), Margin = new Thickness(0, 0, 3, 0),
                     Background = GitXPalette.GetBrush(dot.Value), VerticalAlignment = VerticalAlignment.Center
                 });
             var label = new TextBlock
@@ -166,6 +174,11 @@ public sealed partial class MainWindow
             };
             Grid.SetColumn(label, 1);
             row.Children.Add(label);
+            if (trailing != null)
+            {
+                Grid.SetColumn(trailing, 2);
+                row.Children.Add(trailing);
+            }
             var btn = new Button
             {
                 Content = row, HorizontalAlignment = HorizontalAlignment.Stretch,
@@ -199,12 +212,15 @@ public sealed partial class MainWindow
             return btn;
         }
 
-        Section("local", T("本地分支", "Local"), "\uE8B7", GitXPalette.ChangeColor('A', dark), locals.Length, panel =>
+        Section("local", T("本地分支", "Local"), "\uE8B7", GitXPalette.ChangeColor('A', dark), visibleLocals.Length, panel =>
         {
-            foreach (var b in locals.Take(200))
+            foreach (var b in visibleLocals.Take(200))
             {
-                bool current = snapshot?.Branch == b;
-                var name = b;
+                bool current = snapshot?.Branch == b.Name;
+                var name = b.Name;
+                UIElement? mergeBadge = State.MergeDisplay.Enabled && BranchMergeFilter.InfoForBranch(b, mergeByBranch) is { } info
+                    ? BuildMergeBadge(info, MergeBadgeStyle.Compact, name)
+                    : null;
                 panel.Children.Add(DrawerItem(name, current, () =>
                     current ? Task.CompletedTask : ActivateLocal(name),
                     current ? GitXPalette.ChangeColor('A', dark) : null, m =>
@@ -224,7 +240,7 @@ public sealed partial class MainWindow
                             m.Items.Add(new MenuFlyoutSeparator());
                             Entry(m, T("删除已合并分支", "Delete merged branch"), () => RunGit(() => currentRepo.Action("delete", name)));
                         }
-                    }));
+                    }, trailing: mergeBadge));
             }
         }, () => CreateRef(T("新建分支", "New branch"), "create"));
 
@@ -284,9 +300,12 @@ public sealed partial class MainWindow
         {
             foreach (var r in remotes.Take(200))
             {
-                var remoteRef = r;
+                var remoteRef = r.Label;
+                UIElement? mergeBadge = State.MergeDisplay.Enabled && BranchMergeFilter.InfoForBranch(r, mergeByBranch) is { } info
+                    ? BuildMergeBadge(info, MergeBadgeStyle.Compact)
+                    : null;
                 panel.Children.Add(DrawerItem(remoteRef, false, () => ActivateRemote(remoteRef), null,
-                    m => PopulateRemoteMenu(m, remoteRef), doubleTap: true));
+                    m => PopulateRemoteMenu(m, remoteRef), doubleTap: true, trailing: mergeBadge));
             }
         });
 
@@ -328,6 +347,9 @@ public sealed partial class MainWindow
         var tags = await repo.Names("tag", lifetime.Token);
         var stashes = await repo.Names("stash", lifetime.Token);
         var trees = await repo.Worktrees(lifetime.Token);
+        cachedBranchCatalog = catalog;
+        cachedWorktrees = trees;
+        var visibleLocals = BranchMergeFilter.VisibleLocalBranches(locals, trees, mergeByBranch, State.MergeDisplay, revealHiddenMergedBranches);
 
         var topBar = new Grid { ColumnSpacing = 8 };
         topBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -349,7 +371,7 @@ public sealed partial class MainWindow
             b.Click += async (_, _) => { branchSubTab = key; await Execute(RenderBranchesView); };
             seg.Children.Add(b);
         }
-        AddSeg("local", T($"分支 ({locals.Length})", $"Branches ({locals.Length})"));
+        AddSeg("local", T($"分支 ({visibleLocals.Length})", $"Branches ({visibleLocals.Length})"));
         AddSeg("stash", T($"贮藏 ({stashes.Length})", $"Stashes ({stashes.Length})"));
         AddSeg("tag", T($"标签 ({tags.Length})", $"Tags ({tags.Length})"));
         AddSeg("worktree", T($"工作树 ({trees.Length})", $"Worktrees ({trees.Length})"));
@@ -390,7 +412,7 @@ public sealed partial class MainWindow
         AttachCardShadow(card, 14f);
         var listPanel = new StackPanel { Spacing = 8 };
 
-        StackPanel AddRow(string title, string subtitle, string? badge, params (string Label, Func<Task> Action, bool Danger)[] actions)
+        StackPanel AddRow(string title, string subtitle, string? badge, UIElement? extraBadge, params (string Label, Func<Task> Action, bool Danger)[] actions)
         {
             var row = new Grid { ColumnSpacing = 10, Padding = new Thickness(12, 10, 12, 10) };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -400,6 +422,8 @@ public sealed partial class MainWindow
             titleRow.Children.Add(new TextBlock { Text = title, FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = GitXPalette.TextPrimary(dark) });
             if (badge != null)
                 titleRow.Children.Add(GitXPalette.CreatePillBadge(badge, GitXPalette.ChangeColor('A', dark), GitXPalette.ChangeSoftBrush('A', dark).Color, 10.5));
+            if (extraBadge != null)
+                titleRow.Children.Add(extraBadge);
             info.Children.Add(titleRow);
             if (subtitle.Length > 0)
                 info.Children.Add(new TextBlock { Text = subtitle, FontSize = 11.5, Foreground = GitXPalette.TextSecondary(dark), TextTrimming = TextTrimming.CharacterEllipsis });
@@ -432,15 +456,98 @@ public sealed partial class MainWindow
         switch (branchSubTab)
         {
             case "local":
-                foreach (var local in locals)
+                if (State.MergeDisplay.Enabled)
+                {
+                    var mergeHeader = new Grid { ColumnSpacing = 10, Margin = new Thickness(2, 0, 2, 4) };
+                    mergeHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                    mergeHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                    mergeHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    mergeHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                    mergeHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+                    mergeHeader.Children.Add(new TextBlock
+                    {
+                        Text = T($"本地分支 ({visibleLocals.Length})", $"Local Branches ({visibleLocals.Length})"),
+                        FontSize = 12.5,
+                        FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                        Foreground = GitXPalette.TextPrimary(dark),
+                        VerticalAlignment = VerticalAlignment.Center
+                    });
+
+                    if (State.MergeDisplay.HideMerged)
+                    {
+                        var revealBtn = new Button
+                        {
+                            Content = revealHiddenMergedBranches ? T("隐藏已合并", "Hide Merged") : T("显示全部", "Show All"),
+                            FontSize = 11.5,
+                            Padding = new Thickness(8, 2, 8, 2),
+                            CornerRadius = new CornerRadius(6),
+                            Background = GitXPalette.TransparentBrush,
+                            Foreground = GitXPalette.AccentBrush(dark),
+                            BorderThickness = new Thickness(0),
+                            VerticalAlignment = VerticalAlignment.Center
+                        };
+                        revealBtn.Click += (_, _) =>
+                        {
+                            revealHiddenMergedBranches = !revealHiddenMergedBranches;
+                            RefreshMergeInsightViews();
+                        };
+                        Grid.SetColumn(revealBtn, 1);
+                        mergeHeader.Children.Add(revealBtn);
+                    }
+
+                    if (mergeInsightsLoading)
+                    {
+                        var ring = new ProgressRing { IsActive = true, Width = 14, Height = 14, VerticalAlignment = VerticalAlignment.Center };
+                        Grid.SetColumn(ring, 3);
+                        mergeHeader.Children.Add(ring);
+                    }
+                    else if (mergeInsightsOffline)
+                    {
+                        var offlineNote = new TextBlock
+                        {
+                            Text = T("PR 查询失败，仅使用本地记录", "PR lookup failed · local records only"),
+                            FontSize = 11,
+                            Foreground = GitXPalette.TextSecondary(dark),
+                            VerticalAlignment = VerticalAlignment.Center
+                        };
+                        Grid.SetColumn(offlineNote, 3);
+                        mergeHeader.Children.Add(offlineNote);
+                    }
+
+                    var refreshMergeBtn = new Button
+                    {
+                        Content = T("刷新合并状态", "Refresh Merge Status"),
+                        IsEnabled = !mergeInsightsLoading,
+                        FontSize = 11.5,
+                        Padding = new Thickness(10, 4, 10, 4),
+                        CornerRadius = new CornerRadius(7),
+                        Background = GitXPalette.PillBrush(dark),
+                        BorderThickness = new Thickness(0),
+                        VerticalAlignment = VerticalAlignment.Center
+                    };
+                    refreshMergeBtn.Click += async (_, _) =>
+                    {
+                        if (repo != null) await LoadMergeInsightsAsync(repo, forceRefresh: true);
+                    };
+                    Grid.SetColumn(refreshMergeBtn, 4);
+                    mergeHeader.Children.Add(refreshMergeBtn);
+
+                    listPanel.Children.Add(mergeHeader);
+                }
+
+                foreach (var local in visibleLocals)
                 {
                     var b = local.Name;
                     var upstream = local.UpstreamLabel;
                     var subtitle = upstream == null ? T("未设置上游", "No upstream") : $"↑ {upstream}";
+                    UIElement? extraBadge = State.MergeDisplay.Enabled && BranchMergeFilter.InfoForBranch(local, mergeByBranch) is { } info
+                        ? BuildMergeBadge(info, MergeBadgeStyle.Branch, b)
+                        : null;
                     if (local.Current)
-                        AddRow(b, subtitle, T("当前", "Current"));
+                        AddRow(b, subtitle, T("当前", "Current"), extraBadge);
                     else
-                        AddRow(b, subtitle, null,
+                        AddRow(b, subtitle, null, extraBadge,
                             (trees.Any(t => t.Occupies(b)) ? T("前往工作树", "Open worktree") : T("切换", "Switch"), () => ActivateLocal(b), false),
                             (T("合并到当前", "Merge"), () => RunGit(() => repo.Action("merge", b)), false),
                             (T("变基到此", "Rebase"), () => RebaseOntoBranchAsync(b), false),
@@ -452,7 +559,7 @@ public sealed partial class MainWindow
                 if (stashes.Length == 0)
                     listPanel.Children.Add(new TextBlock { Text = T("暂无贮藏记录", "No stashes"), Foreground = GitXPalette.TextSecondary(dark), Margin = new Thickness(8) });
                 foreach (var s in stashes)
-                    AddRow(s.Split(' ')[0], s, null,
+                    AddRow(s.Split(' ')[0], s, null, null,
                         (T("应用", "Apply"), () => RunGit(() => repo.Action("apply", s)), false),
                         (T("弹出", "Pop"), () => RunGit(() => repo.Action("pop", s)), false),
                         (T("丢弃", "Drop"), () => RunGit(() => repo.Action("drop", s)), true));
@@ -461,7 +568,7 @@ public sealed partial class MainWindow
                 if (tags.Length == 0)
                     listPanel.Children.Add(new TextBlock { Text = T("暂无标签", "No tags"), Foreground = GitXPalette.TextSecondary(dark), Margin = new Thickness(8) });
                 foreach (var t in tags)
-                    AddRow(t, T("Git 标签", "Tag"), null,
+                    AddRow(t, T("Git 标签", "Tag"), null, null,
                         (T("推送至 origin", "Push"), () => RunGit(() => repo.Action("publish", t)), false),
                         (T("删除", "Delete"), () => RunGit(() => repo.Action("untag", t)), true));
                 break;
@@ -481,7 +588,7 @@ public sealed partial class MainWindow
                                 await RunGit(() => repo.ManageTree(w, "remove"));
                         }, true));
                     }
-                    AddRow(w.Branch, w.Path, w.Main ? T("主工作树", "Main") : w.Locked ? T("已锁定", "Locked") : null, acts.ToArray());
+                    AddRow(w.Branch, w.Path, w.Main ? T("主工作树", "Main") : w.Locked ? T("已锁定", "Locked") : null, null, acts.ToArray());
                 }
                 break;
             case "remote":
@@ -489,11 +596,14 @@ public sealed partial class MainWindow
                     listPanel.Children.Add(new TextBlock { Text = T("暂无远程分支", "No remote branches"), Foreground = GitXPalette.TextSecondary(dark), Margin = new Thickness(8) });
                 foreach (var r in remotes)
                 {
-                    var info = AddRow(r.Label, $"{r.Hash[..8]}  {r.Subject}", null,
+                    UIElement? extraBadge = State.MergeDisplay.Enabled && BranchMergeFilter.InfoForBranch(r, mergeByBranch) is { } info
+                        ? BuildMergeBadge(info, MergeBadgeStyle.Branch)
+                        : null;
+                    var infoPanel = AddRow(r.Label, $"{r.Hash[..8]}  {r.Subject}", null, extraBadge,
                         (T("切换或跟踪", "Switch or track"), () => ActivateRemote(r.Label), false));
-                    info.Background = GitXPalette.TransparentBrush;
-                    info.ContextFlyout = LazyMenu(m => PopulateRemoteMenu(m, r.Label));
-                    info.DoubleTapped += async (_, _) => await Execute(() => ActivateRemote(r.Label));
+                    infoPanel.Background = GitXPalette.TransparentBrush;
+                    infoPanel.ContextFlyout = LazyMenu(m => PopulateRemoteMenu(m, r.Label));
+                    infoPanel.DoubleTapped += async (_, _) => await Execute(() => ActivateRemote(r.Label));
                 }
                 break;
         }

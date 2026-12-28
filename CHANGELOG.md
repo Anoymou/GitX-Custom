@@ -9,9 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Merged branch detection (macOS)** — Show Git reachability and verified GitHub PRs, distinguish later changes, and connect rewritten commits with optional dashed lines. Public lookups can be disabled independently of local checks.
+- **Merged branch detection (macOS & Windows)** — Show Git reachability and verified GitHub PRs, distinguish later changes, and connect rewritten commits with optional dashed lines. Public lookups can be disabled independently of local checks.
 
-- **Filtered commit warning (macOS)** — The Changes and History composers show how many files in the commit are filtered out. Review their paths before committing, or disable the confirmation in General settings while keeping the warning.
+- **Filtered commit warning (macOS & Windows)** — The Changes and History composers show how many files in the commit are filtered out. Review their paths before committing, or disable the confirmation in General settings while keeping the warning.
 
 ## [0.2.2] - 2026-12-27
 

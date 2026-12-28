@@ -108,6 +108,7 @@ public sealed partial class MainWindow : Window
         Closed += (_, _) =>
         {
             lifetime.Cancel();
+            mergeInsightsCts?.Cancel();
             memoryTrimTimer.Stop();
             preview?.Cancel();
             commitPreview?.Cancel();
@@ -341,6 +342,7 @@ public sealed partial class MainWindow : Window
         BuildToolbar();
         RenderSidebar();
         UpdateNavButtonStyles();
+        UpdateFilteredCommitNotice();
         if (topMode == "dashboard") RenderDashboard();
         else if (topMode == "stats") _ = LoadStatsInto(StatsHost, true);
     }
@@ -500,6 +502,7 @@ public sealed partial class MainWindow : Window
         ApplyTitleBarColors();
         UpdateAmbientCanvas();
         UpdateNavButtonStyles();
+        UpdateFilteredCommitNotice();
         RenderSidebar();
         if (topMode == "workspace" && repo != null)
         {
@@ -669,6 +672,7 @@ public sealed partial class MainWindow : Window
         token.ThrowIfCancellationRequested();
         if (switching)
         {
+            ResetMergeInsights();
             SaveDraft();
             pinnedCompareBase = null;
             selectedCommitHash = null;
@@ -751,6 +755,7 @@ public sealed partial class MainWindow : Window
         if (workspaceTab == "branches") await RenderBranchesView();
         else if (workspaceTab == "stats") await LoadStatsInto(RepoStatsHost, false);
         else Populate();
+        _ = LoadMergeInsightsAsync(candidate);
     }
 
     private void FilterChanged(object sender, TextChangedEventArgs args)
@@ -780,6 +785,28 @@ public sealed partial class MainWindow : Window
             string histQuery = HistoryFilter.Text.Trim();
             bool HistMatches(string s) => s.Contains(histQuery, StringComparison.OrdinalIgnoreCase);
             string? lastCommit = (History.SelectedItem as LogItem)?.Value.Hash ?? selectedCommitHash;
+            var visibleCommits = commits
+                .Where(c => HistMatches(c.Subject) || HistMatches(c.Author) || HistMatches(c.Hash))
+                .ToList();
+            if (jumpedCommit != null)
+            {
+                if (histQuery.Length == 0 && commits.Any(c => c.Hash == jumpedCommit.Hash))
+                {
+                    jumpedCommit = null;
+                }
+                else if (!visibleCommits.Any(c => c.Hash == jumpedCommit.Hash))
+                {
+                    var pinnedCommit = new Commit(jumpedCommit.Hash, jumpedCommit.ShortHash, jumpedCommit.Subject,
+                        jumpedCommit.Author, jumpedCommit.Timestamp, 0, jumpedCommit.Color, [], [], [], jumpedCommit.Refs);
+                    visibleCommits.Insert(0, pinnedCommit);
+                }
+            }
+
+            mergeLayout = State.MergeDisplay.Enabled
+                ? VirtualMergeLayout.Build(visibleCommits, mergeByBranch.Values,
+                    showLines: State.MergeDisplay.Lines && histQuery.Length == 0)
+                : VirtualMergeLayout.Empty;
+
             int maxLane = 0;
             foreach (var c in commits)
             {
@@ -788,28 +815,21 @@ public sealed partial class MainWindow : Window
                 foreach (var e in c.Incoming) { if (e.From > maxLane) maxLane = e.From; if (e.To > maxLane) maxLane = e.To; }
                 foreach (var e in c.Outgoing) { if (e.From > maxLane) maxLane = e.From; if (e.To > maxLane) maxLane = e.To; }
             }
-            double graphWidth = histQuery.Length == 0 ? Math.Clamp(24 + (maxLane + 1) * 14, 68, 168) : 32;
+            if (histQuery.Length == 0 && mergeLayout.LaneCount - 1 > maxLane)
+                maxLane = mergeLayout.LaneCount - 1;
+
+            double graphWidth = histQuery.Length == 0 ? Math.Clamp(24 + (maxLane + 1) * 14, 68, 220) : 32;
             double spacing = histQuery.Length == 0
                 ? (maxLane <= 0 ? 14 : Math.Clamp((graphWidth - 24.0) / maxLane, 11.0, 15.0))
                 : 0;
             ColGraphCol.Width = new GridLength(graphWidth);
-            var matched = commits
-                .Where(c => HistMatches(c.Subject) || HistMatches(c.Author) || HistMatches(c.Hash))
-                .Select(c => new LogItem(c, spacing, graphWidth, dark)).ToList();
-            if (jumpedCommit != null)
+            var histRows = visibleCommits.Select(c =>
             {
-                if (histQuery.Length == 0 && commits.Any(c => c.Hash == jumpedCommit.Hash))
-                {
-                    jumpedCommit = null;
-                }
-                else if (!matched.Any(r => r.Value.Hash == jumpedCommit.Hash))
-                {
-                    var pinnedCommit = new Commit(jumpedCommit.Hash, jumpedCommit.ShortHash, jumpedCommit.Subject,
-                        jumpedCommit.Author, jumpedCommit.Timestamp, 0, jumpedCommit.Color, [], [], [], jumpedCommit.Refs);
-                    matched.Insert(0, new LogItem(pinnedCommit, 0, graphWidth, dark));
-                }
-            }
-            var histRows = matched.ToArray();
+                bool isPinnedJump = jumpedCommit != null && c.Hash == jumpedCommit.Hash && !commits.Any(orig => orig.Hash == c.Hash);
+                var segs = histQuery.Length == 0 ? mergeLayout.Segments.GetValueOrDefault(c.Hash) : null;
+                var badge = mergeLayout.Badges.GetValueOrDefault(c.Hash);
+                return new LogItem(c, isPinnedJump ? 0 : spacing, graphWidth, dark, segs, badge);
+            }).ToArray();
             History.ItemsSource = histRows;
             var selected = histRows.FirstOrDefault(r => r.Value.Hash == lastCommit) ?? histRows.FirstOrDefault();
             History.SelectedItem = selected;
@@ -1228,6 +1248,7 @@ public sealed partial class MainWindow : Window
                 : T($"提交 ({count})", $"Commit ({count})");
         CommitButton.IsEnabled = !blocked && !busy && (count > 0 || amend) && !string.IsNullOrWhiteSpace(Message.Text)
             && !snapshot.Changes.Any(c => c.Conflict);
+        UpdateFilteredCommitNotice();
     }
 
     private async void StageClicked(object sender, RoutedEventArgs args)
@@ -1248,41 +1269,68 @@ public sealed partial class MainWindow : Window
         {
             bool amend = AmendCheck.IsChecked == true && !snapshot.Unborn;
             bool pushAfter = CommitPushCheck.IsChecked == true;
-            var stagedLabels = snapshot.Changes.Where(c => c.Staged).Select(c => c.Label).ToArray();
-            var notes = new List<string> { Message.Text };
-            if (amend && pushAfter)
-                notes.Add(T("ℹ 将修订最近一次提交，并使用 --force-with-lease 安全推送到远端。",
-                    "ℹ Will amend the latest commit and push with --force-with-lease."));
-            else if (amend)
-                notes.Add(T("ℹ 将修订当前分支最近一次提交（Amend）。", "ℹ Will amend the latest commit on the current branch."));
-            else if (pushAfter)
-                notes.Add(T("ℹ 提交成功后将自动推送到远端分支。", "ℹ Will automatically push to remote after committing."));
-            if (stagedLabels.Length > 0)
-                notes.Add(string.Join("\n", stagedLabels));
-
-            var title = amend
-                ? (pushAfter ? T("修订提交并推送？", "Amend & Push?") : T("修订最近一次提交？", "Amend last commit?"))
-                : (pushAfter ? T("提交并推送？", "Commit & Push?") : T("提交全部暂存文件？", "Commit all staged files?"));
-            var dialog = new ContentDialog
+            var filteredReview = CurrentStagedFilteredCommitReview(amend, pushAfter);
+            var filterSnapshot = Filter.Text;
+            var commitSnapshot = snapshot;
+            if (filteredReview != null && State.ConfirmFilteredCommit)
             {
-                XamlRoot = Shell.XamlRoot,
-                RequestedTheme = Shell.RequestedTheme,
-                Title = title,
-                Content = new ScrollViewer
+                var decision = await ConfirmFilteredCommitDialogAsync(filteredReview);
+                if (decision == FilteredCommitDecision.ShowAll)
                 {
-                    MaxHeight = 260,
-                    Content = new TextBlock
+                    ShowAllCommitFiles();
+                    return;
+                }
+                if (decision != FilteredCommitDecision.Commit) return;
+
+                var liveStatus = await repo.Status(lifetime.Token);
+                var liveReview = EvaluateStagedFilteredCommitReview(liveStatus, filterSnapshot, amend, pushAfter);
+                if (liveReview == null || !filteredReview.ScopeMatches(liveReview))
+                {
+                    await Load(repo);
+                    Notice.Text = T("待提交的文件范围已变化，请重新检查后再提交。",
+                        "Commit scope changed. Review the files again before committing.");
+                    return;
+                }
+                commitSnapshot = liveStatus;
+            }
+            else
+            {
+                var stagedLabels = snapshot.Changes.Where(c => c.Staged).Select(c => c.Label).ToArray();
+                var notes = new List<string> { Message.Text };
+                if (amend && pushAfter)
+                    notes.Add(T("ℹ 将修订最近一次提交，并使用 --force-with-lease 安全推送到远端。",
+                        "ℹ Will amend the latest commit and push with --force-with-lease."));
+                else if (amend)
+                    notes.Add(T("ℹ 将修订当前分支最近一次提交（Amend）。", "ℹ Will amend the latest commit on the current branch."));
+                else if (pushAfter)
+                    notes.Add(T("ℹ 提交成功后将自动推送到远端分支。", "ℹ Will automatically push to remote after committing."));
+                if (stagedLabels.Length > 0)
+                    notes.Add(string.Join("\n", stagedLabels));
+
+                var title = amend
+                    ? (pushAfter ? T("修订提交并推送？", "Amend & Push?") : T("修订最近一次提交？", "Amend last commit?"))
+                    : (pushAfter ? T("提交并推送？", "Commit & Push?") : T("提交全部暂存文件？", "Commit all staged files?"));
+                var dialog = new ContentDialog
+                {
+                    XamlRoot = Shell.XamlRoot,
+                    RequestedTheme = Shell.RequestedTheme,
+                    Title = title,
+                    Content = new ScrollViewer
                     {
-                        TextWrapping = TextWrapping.Wrap,
-                        Text = string.Join("\n\n", notes)
-                    }
-                },
-                PrimaryButtonText = amend ? T("修订提交", "Amend") : T("提交", "Commit"),
-                CloseButtonText = T("取消", "Cancel")
-            };
-            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
-            if (snapshot.Changes.Any(c => c.Staged && ActiveProject.IsProtected(c))) return;
-            await repo.CommitStaged(Message.Text, snapshot, amend);
+                        MaxHeight = 260,
+                        Content = new TextBlock
+                        {
+                            TextWrapping = TextWrapping.Wrap,
+                            Text = string.Join("\n\n", notes)
+                        }
+                    },
+                    PrimaryButtonText = amend ? T("修订提交", "Amend") : T("提交", "Commit"),
+                    CloseButtonText = T("取消", "Cancel")
+                };
+                if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+            }
+            if (commitSnapshot.Changes.Any(c => c.Staged && ActiveProject.IsProtected(c))) return;
+            await repo.CommitStaged(Message.Text, commitSnapshot, amend);
             Message.Text = "";
             AmendCheck.IsChecked = false;
             string? pushNotice = null;
