@@ -1354,11 +1354,34 @@ final class AppStore {
         setRepositoryIcon(for: repoId, from: url)
     }
 
-    func renameGroup(_ groupId: UUID, to newName: String) {
+    func hasGroup(named rawName: String, excluding groupId: UUID? = nil) -> Bool {
+        let trimmed = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        return groups.contains {
+            $0.id != groupId && $0.name.caseInsensitiveCompare(trimmed) == .orderedSame
+        }
+    }
+
+    @discardableResult
+    func renameGroup(_ groupId: UUID, to newName: String) -> Bool {
         let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, let idx = groups.firstIndex(where: { $0.id == groupId }) else { return }
+        guard !trimmed.isEmpty, let idx = groups.firstIndex(where: { $0.id == groupId }) else {
+            return false
+        }
+        if groups[idx].name == trimmed {
+            return true
+        }
+        if hasGroup(named: trimmed, excluding: groupId) {
+            showToast(
+                L10n.t("已存在同名分组「\(trimmed)」", "A group named \"\(trimmed)\" already exists"),
+                isError: true
+            )
+            return false
+        }
         groups[idx].name = trimmed
         saveCatalog()
+        showToast(L10n.t("已将分组重命名为「\(trimmed)」", "Renamed group to \"\(trimmed)\""))
+        return true
     }
 
     func moveRepository(_ repoId: UUID, toGroup groupId: UUID?) {
