@@ -108,6 +108,7 @@ public sealed partial class MainWindow : Window
         Closed += (_, _) =>
         {
             lifetime.Cancel();
+            mergeInsightsCts?.Cancel();
             memoryTrimTimer.Stop();
             preview?.Cancel();
             commitPreview?.Cancel();
@@ -671,6 +672,7 @@ public sealed partial class MainWindow : Window
         token.ThrowIfCancellationRequested();
         if (switching)
         {
+            ResetMergeInsights();
             SaveDraft();
             pinnedCompareBase = null;
             selectedCommitHash = null;
@@ -753,6 +755,7 @@ public sealed partial class MainWindow : Window
         if (workspaceTab == "branches") await RenderBranchesView();
         else if (workspaceTab == "stats") await LoadStatsInto(RepoStatsHost, false);
         else Populate();
+        _ = LoadMergeInsightsAsync(candidate);
     }
 
     private void FilterChanged(object sender, TextChangedEventArgs args)
@@ -782,6 +785,28 @@ public sealed partial class MainWindow : Window
             string histQuery = HistoryFilter.Text.Trim();
             bool HistMatches(string s) => s.Contains(histQuery, StringComparison.OrdinalIgnoreCase);
             string? lastCommit = (History.SelectedItem as LogItem)?.Value.Hash ?? selectedCommitHash;
+            var visibleCommits = commits
+                .Where(c => HistMatches(c.Subject) || HistMatches(c.Author) || HistMatches(c.Hash))
+                .ToList();
+            if (jumpedCommit != null)
+            {
+                if (histQuery.Length == 0 && commits.Any(c => c.Hash == jumpedCommit.Hash))
+                {
+                    jumpedCommit = null;
+                }
+                else if (!visibleCommits.Any(c => c.Hash == jumpedCommit.Hash))
+                {
+                    var pinnedCommit = new Commit(jumpedCommit.Hash, jumpedCommit.ShortHash, jumpedCommit.Subject,
+                        jumpedCommit.Author, jumpedCommit.Timestamp, 0, jumpedCommit.Color, [], [], [], jumpedCommit.Refs);
+                    visibleCommits.Insert(0, pinnedCommit);
+                }
+            }
+
+            mergeLayout = State.MergeDisplay.Enabled
+                ? VirtualMergeLayout.Build(visibleCommits, mergeByBranch.Values,
+                    showLines: State.MergeDisplay.Lines && histQuery.Length == 0)
+                : VirtualMergeLayout.Empty;
+
             int maxLane = 0;
             foreach (var c in commits)
             {
@@ -790,28 +815,21 @@ public sealed partial class MainWindow : Window
                 foreach (var e in c.Incoming) { if (e.From > maxLane) maxLane = e.From; if (e.To > maxLane) maxLane = e.To; }
                 foreach (var e in c.Outgoing) { if (e.From > maxLane) maxLane = e.From; if (e.To > maxLane) maxLane = e.To; }
             }
-            double graphWidth = histQuery.Length == 0 ? Math.Clamp(24 + (maxLane + 1) * 14, 68, 168) : 32;
+            if (histQuery.Length == 0 && mergeLayout.LaneCount - 1 > maxLane)
+                maxLane = mergeLayout.LaneCount - 1;
+
+            double graphWidth = histQuery.Length == 0 ? Math.Clamp(24 + (maxLane + 1) * 14, 68, 220) : 32;
             double spacing = histQuery.Length == 0
                 ? (maxLane <= 0 ? 14 : Math.Clamp((graphWidth - 24.0) / maxLane, 11.0, 15.0))
                 : 0;
             ColGraphCol.Width = new GridLength(graphWidth);
-            var matched = commits
-                .Where(c => HistMatches(c.Subject) || HistMatches(c.Author) || HistMatches(c.Hash))
-                .Select(c => new LogItem(c, spacing, graphWidth, dark)).ToList();
-            if (jumpedCommit != null)
+            var histRows = visibleCommits.Select(c =>
             {
-                if (histQuery.Length == 0 && commits.Any(c => c.Hash == jumpedCommit.Hash))
-                {
-                    jumpedCommit = null;
-                }
-                else if (!matched.Any(r => r.Value.Hash == jumpedCommit.Hash))
-                {
-                    var pinnedCommit = new Commit(jumpedCommit.Hash, jumpedCommit.ShortHash, jumpedCommit.Subject,
-                        jumpedCommit.Author, jumpedCommit.Timestamp, 0, jumpedCommit.Color, [], [], [], jumpedCommit.Refs);
-                    matched.Insert(0, new LogItem(pinnedCommit, 0, graphWidth, dark));
-                }
-            }
-            var histRows = matched.ToArray();
+                bool isPinnedJump = jumpedCommit != null && c.Hash == jumpedCommit.Hash && !commits.Any(orig => orig.Hash == c.Hash);
+                var segs = histQuery.Length == 0 ? mergeLayout.Segments.GetValueOrDefault(c.Hash) : null;
+                var badge = mergeLayout.Badges.GetValueOrDefault(c.Hash);
+                return new LogItem(c, isPinnedJump ? 0 : spacing, graphWidth, dark, segs, badge);
+            }).ToArray();
             History.ItemsSource = histRows;
             var selected = histRows.FirstOrDefault(r => r.Value.Hash == lastCommit) ?? histRows.FirstOrDefault();
             History.SelectedItem = selected;

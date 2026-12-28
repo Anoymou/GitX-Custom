@@ -279,6 +279,47 @@ public sealed partial class MainWindow
                             confirmFilteredToggle)
                     ]));
 
+                // Card 1b: Commit Graph & Branches (Merged Branch Detection)
+                var mergeOpts = State.MergeDisplay;
+                ToggleSwitch MakeMergeToggle(bool isOn, bool isEnabled, Func<MergeDisplayOptions, bool, MergeDisplayOptions> update, bool reloadInsights = false)
+                {
+                    var toggle = new ToggleSwitch
+                    {
+                        IsOn = isOn,
+                        IsEnabled = isEnabled,
+                        OnContent = "", OffContent = "", MinWidth = 0
+                    };
+                    toggle.Toggled += (_, _) =>
+                    {
+                        State.MergeDisplay = update(State.MergeDisplay, toggle.IsOn);
+                        Save();
+                        OnMergeDisplayOptionsChanged(reloadInsights);
+                        Render();
+                    };
+                    return toggle;
+                }
+
+                bodyHost.Children.Add(MakeCard(
+                    T("提交图与分支", "Commit Graph & Branches"), "\uE8B7",
+                    Color.FromArgb(255, 0x08, 0x7F, 0x86),
+                    [
+                        SettingRow(T("智能识别已合并分支", "Detect merged branches"), null,
+                            MakeMergeToggle(mergeOpts.Enabled, true, (o, v) => o with { Enabled = v }, reloadInsights: true)),
+                        SettingRow(
+                            T("查询 GitHub 公开 PR", "Check public GitHub PRs"),
+                            T("仅对 github.com 的 origin 查询最近关闭的 100 个 PR。使用仓库名称匿名请求，合并记录缓存在本机。",
+                              "For github.com origins, GitX requests the last 100 updated closed PRs by repository name without credentials. Merge records are cached locally."),
+                            MakeMergeToggle(mergeOpts.Github, mergeOpts.Enabled, (o, v) => o with { Github = v }, reloadInsights: true)),
+                        SettingRow(T("显示虚拟合并虚线", "Show dashed virtual merge links"), null,
+                            MakeMergeToggle(mergeOpts.Lines, mergeOpts.Enabled && mergeOpts.Github, (o, v) => o with { Lines = v })),
+                        SettingRow(T("显示 PR 编号", "Show PR numbers"), null,
+                            MakeMergeToggle(mergeOpts.Numbers, mergeOpts.Enabled && mergeOpts.Github, (o, v) => o with { Numbers = v })),
+                        SettingRow(T("显示合并方式", "Show merge method"), null,
+                            MakeMergeToggle(mergeOpts.Methods, mergeOpts.Enabled, (o, v) => o with { Methods = v })),
+                        SettingRow(T("隐藏已合并的空闲本地分支", "Hide merged local branches not in use"), null,
+                            MakeMergeToggle(mergeOpts.HideMerged, mergeOpts.Enabled, (o, v) => o with { HideMerged = v }))
+                    ]));
+
                 // Card 2: Git Environment
                 UIElement pathValue = !gitLoaded
                     ? new TextBlock { Text = T("检测中…", "Detecting…"), FontSize = 11.5, Foreground = GitXPalette.TextSecondary(dark) }

@@ -20,7 +20,8 @@ public sealed partial class MainWindow
             : Value.Code == '?' ? T("未跟踪", "Untracked") : T("未暂存", "Unstaged");
     }
 
-    public sealed record LogItem(Commit Value, double LaneSpacing, double GraphWidth, bool Dark)
+    public sealed record LogItem(Commit Value, double LaneSpacing, double GraphWidth, bool Dark,
+        VirtualSegment[]? VirtualSegments = null, BranchMerge? ResultMergeBadge = null)
     {
         public string Subject => Value.Subject;
         public string ShortHash => Value.ShortHash;
@@ -117,6 +118,68 @@ public sealed partial class MainWindow
             foreach (var e in row.Through) Draw(e, 0, fullH);
             foreach (var e in row.Incoming) Draw(e, 0, midY);
             foreach (var e in row.Outgoing) Draw(e, midY, fullH);
+
+            // The dashed rail is independent of incoming and outgoing Git edges.
+            if (item.VirtualSegments is { Length: > 0 } segments)
+            {
+                var railBrush = GitXPalette.GetBrush(VirtualMergeTint(item.Dark));
+                double nodeX = X(row.Lane);
+                foreach (var seg in segments)
+                {
+                    double railX = X(seg.Lane);
+                    var dashes = new DoubleCollection { 2, 2.5 };
+                    if (seg.Part == VirtualSegmentPart.Middle)
+                    {
+                        canvas.Children.Add(new Line
+                        {
+                            X1 = railX, Y1 = 0, X2 = railX, Y2 = fullH,
+                            Stroke = railBrush, StrokeThickness = 1.8,
+                            StrokeDashArray = dashes,
+                            StrokeStartLineCap = PenLineCap.Round,
+                            StrokeEndLineCap = PenLineCap.Round
+                        });
+                    }
+                    else
+                    {
+                        var figure = new PathFigure
+                        {
+                            StartPoint = seg.Part == VirtualSegmentPart.Top
+                                ? new Windows.Foundation.Point(nodeX, midY)
+                                : new Windows.Foundation.Point(railX, 0),
+                            IsClosed = false
+                        };
+                        figure.Segments.Add(seg.Part == VirtualSegmentPart.Top
+                            ? new BezierSegment
+                            {
+                                Point1 = new Windows.Foundation.Point(railX, midY),
+                                Point2 = new Windows.Foundation.Point(railX, midY + 3),
+                                Point3 = new Windows.Foundation.Point(railX, fullH)
+                            }
+                            : new BezierSegment
+                            {
+                                Point1 = new Windows.Foundation.Point(railX, midY - 3),
+                                Point2 = new Windows.Foundation.Point(railX, midY),
+                                Point3 = new Windows.Foundation.Point(nodeX, midY)
+                            });
+                        var geom = new PathGeometry();
+                        geom.Figures.Add(figure);
+                        canvas.Children.Add(new Microsoft.UI.Xaml.Shapes.Path
+                        {
+                            Data = geom,
+                            Stroke = railBrush,
+                            StrokeThickness = 1.8,
+                            StrokeDashArray = dashes,
+                            StrokeStartLineCap = PenLineCap.Round,
+                            StrokeEndLineCap = PenLineCap.Round
+                        });
+                    }
+
+                    var railHit = BuildMergeBadge(seg.Merge, MergeBadgeStyle.Rail);
+                    Canvas.SetLeft(railHit, railX - 6);
+                    Canvas.SetTop(railHit, 0);
+                    canvas.Children.Add(railHit);
+                }
+            }
         }
 
         double cx = X(row.Lane);
@@ -157,7 +220,12 @@ public sealed partial class MainWindow
     {
         var panel = (StackPanel)sender;
         panel.Children.Clear();
-        if (args.NewValue is not LogItem item || item.Value.Refs is not { Length: > 0 } rawRefs) return;
+        if (args.NewValue is not LogItem item) return;
+
+        if (State.MergeDisplay.Enabled && item.ResultMergeBadge is { } resultBadge)
+            panel.Children.Add(BuildMergeBadge(resultBadge, MergeBadgeStyle.Graph));
+
+        if (item.Value.Refs is not { Length: > 0 } rawRefs) return;
 
         var dark = item.Dark;
         static int Priority(string r) =>
@@ -179,9 +247,11 @@ public sealed partial class MainWindow
         {
             Color fg, bg;
             string label = r;
+            bool isLocalRef = false;
             if (r.StartsWith("HEAD -> ", StringComparison.Ordinal))
             {
                 label = r["HEAD -> ".Length..];
+                isLocalRef = true;
                 fg = GitXPalette.ChangeColor('A', dark);
                 bg = GitXPalette.ChangeSoftBrush('A', dark).Color;
             }
@@ -196,8 +266,9 @@ public sealed partial class MainWindow
                 fg = dark ? Color.FromArgb(255, 0xFB, 0xBF, 0x24) : Color.FromArgb(255, 0xB4, 0x53, 0x09);
                 bg = Color.FromArgb(dark ? (byte)46 : (byte)28, 0xF5, 0x9E, 0x0B);
             }
-            else if (!r.Contains('/'))
+            else if (cachedBranchCatalog?.Local.Any(b => b.Name == r) == true || !r.Contains('/'))
             {
+                isLocalRef = true;
                 fg = GitXPalette.AccentBrush(dark).Color;
                 bg = GitXPalette.AccentSoftBrush(dark).Color;
             }
@@ -210,6 +281,13 @@ public sealed partial class MainWindow
             badge.Padding = new Thickness(6, 1, 6, 1);
             badge.CornerRadius = new CornerRadius(6);
             panel.Children.Add(badge);
+
+            if (isLocalRef && State.MergeDisplay.Enabled
+                && mergeByBranch.TryGetValue(label, out var branchMerge)
+                && branchMerge.Record != null)
+            {
+                panel.Children.Add(BuildMergeBadge(branchMerge, MergeBadgeStyle.Compact, label));
+            }
         }
         if (ordered.Length > maxBadges)
         {
