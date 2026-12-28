@@ -14,6 +14,8 @@ internal static class MergeAndFilterTests
     public static async Task Run(string root, string bridge, Func<string[], Task> git, Action<bool, string> check)
     {
         TestFilteredCommitAndSettings(root, check);
+        TestStageTrackedUnit(check);
+        await TestStageTrackedEndToEnd(root, bridge, check);
         TestGitHubProjectAndRecords(check);
         await TestOfflineCacheScope(root, check);
         TestOverlappingVirtualMergeLayout(check);
@@ -73,6 +75,139 @@ internal static class MergeAndFilterTests
         var reloaded = WorkspaceState.Load(savedFile);
         check(!reloaded.ConfirmFilteredCommit && reloaded.MergeDisplay == legacy.MergeDisplay,
             "workspace.json round-trips confirmFilteredCommit and mergeDisplay");
+    }
+
+    private static void TestStageTrackedUnit(Action<bool, string> check)
+    {
+        var project = new Project { Root = "/repo" };
+        project.Assignments["secret.env"] = Project.Protected;
+        project.Assignments["private-dir\\"] = Project.Protected;
+        project.Assignments["old-name.txt"] = Project.Protected;
+
+        check(project.IsPathProtected("secret.env"), "IsPathProtected matches exact file");
+        check(project.IsPathProtected("private-dir/nested/config.json"), "IsPathProtected normalizes directory prefix");
+        check(project.IsPathProtected("old-name.txt"), "IsPathProtected matches original rename path");
+        check(!project.IsPathProtected("public/file.txt"), "IsPathProtected allows unrelated path");
+
+        var head = new string('a', 40);
+        var stagedRename = new Change("new-name.txt", "old-name.txt", 'R', true);
+        var unstagedAfterRename = new Change("new-name.txt", null, 'M', false);
+        var mod = new Change("src/app.cs", null, 'M', false);
+        var del = new Change("src/old.cs", null, 'D', false);
+        var guarded = new Change("private-dir/a.txt", null, 'M', false);
+        var untracked = new Change("debug.log", null, '?', false);
+        var conflict = new Change("merge.txt", null, 'U', false);
+
+        var snap = new Snapshot("main", head, [stagedRename, unstagedAfterRename, mod, del, guarded, untracked, conflict]);
+        var review = StageTracked.Evaluate(snap, project, "app", _ => "Default");
+        check(review.ModifiedFiles.Select(c => c.Path).SequenceEqual(["src/app.cs"]),
+            "StageTracked classifies modified tracked files");
+        check(review.DeletedFiles.Select(c => c.Path).SequenceEqual(["src/old.cs"]),
+            "StageTracked classifies deleted tracked files");
+        check(review.ProtectedFiles.Select(c => c.Path).SequenceEqual(["new-name.txt", "private-dir/a.txt"]),
+            "StageTracked protects renamed origin and directory prefix");
+        check(review.UntrackedFiles.Select(c => c.Path).SequenceEqual(["debug.log"]),
+            "StageTracked excludes untracked files");
+        check(review.ConflictedFiles.Select(c => c.Path).SequenceEqual(["merge.txt"]),
+            "StageTracked excludes conflicted files");
+        check(review.HiddenToStagePaths.SequenceEqual(["src/old.cs"]),
+            "StageTracked reports hidden files to stage under filter");
+        check(review.CanStage && review.TotalToStageCount == 2 && review.ExcludedCount == 4,
+            "StageTracked counts staged and excluded groups");
+
+        var same = StageTracked.Evaluate(snap, project, "missing", _ => "Default");
+        check(review.ScopeMatches(same), "StageTracked ScopeMatches ignores filter text only");
+        check(!review.ScopeMatches(review with { Branch = "other" }), "StageTracked ScopeMatches rejects branch change");
+        check(!review.ScopeMatches(review with { Head = new string('b', 40) }), "StageTracked ScopeMatches rejects head change");
+
+        var onlyUntracked = new Snapshot("main", head, [untracked, guarded]);
+        var emptyReview = StageTracked.Evaluate(onlyUntracked, project, "", _ => "Default");
+        check(!emptyReview.CanStage && emptyReview.HasAnythingToReview && emptyReview.ExcludedCount == 2,
+            "StageTracked marks untracked/protected-only review as non-stageable");
+    }
+
+    private static async Task TestStageTrackedEndToEnd(string root, string bridge, Action<bool, string> check)
+    {
+        async Task<string> RunGitOut(string dir, params string[] args)
+        {
+            var start = new System.Diagnostics.ProcessStartInfo("git")
+            {
+                WorkingDirectory = dir,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+            foreach (var a in args) start.ArgumentList.Add(a);
+            using var p = System.Diagnostics.Process.Start(start)!;
+            var stdoutTask = p.StandardOutput.ReadToEndAsync();
+            var stderrTask = p.StandardError.ReadToEndAsync();
+            await Task.WhenAll(stdoutTask, stderrTask, p.WaitForExitAsync());
+            if (p.ExitCode != 0)
+                throw new IOException($"git {string.Join(' ', args)} failed ({p.ExitCode}): {stderrTask.Result.Trim()}");
+            return stdoutTask.Result.TrimEnd('\r', '\n');
+        }
+
+        var dir = Directory.CreateDirectory(Path.Combine(root, ".git", "stage-tracked-e2e")).FullName;
+        await RunGitOut(dir, "init", "-b", "main");
+        await RunGitOut(dir, "config", "user.name", "Test");
+        await RunGitOut(dir, "config", "user.email", "test@example.invalid");
+        await RunGitOut(dir, "config", "commit.gpgsign", "false");
+        await RunGitOut(dir, "config", "core.hooksPath", ".git/no-hooks");
+
+        await File.WriteAllTextAsync(Path.Combine(dir, "tracked.txt"), "base\n");
+        await File.WriteAllTextAsync(Path.Combine(dir, "remove-me.txt"), "bye\n");
+        await File.WriteAllTextAsync(Path.Combine(dir, "-file [1].txt"), "spec\n");
+        await File.WriteAllTextAsync(Path.Combine(dir, "secret.env"), "base\n");
+        Directory.CreateDirectory(Path.Combine(dir, "private-dir"));
+        await File.WriteAllTextAsync(Path.Combine(dir, "private-dir", "cfg.txt"), "base\n");
+        await RunGitOut(dir, "add", "-A");
+        await RunGitOut(dir, "commit", "-m", "base");
+
+        await File.WriteAllTextAsync(Path.Combine(dir, "tracked.txt"), "updated\n");
+        File.Delete(Path.Combine(dir, "remove-me.txt"));
+        await File.WriteAllTextAsync(Path.Combine(dir, "-file [1].txt"), "spec2\n");
+        await File.WriteAllTextAsync(Path.Combine(dir, "debug.log"), "untracked\n");
+        await File.WriteAllTextAsync(Path.Combine(dir, "secret.env"), "changed\n");
+        await File.WriteAllTextAsync(Path.Combine(dir, "private-dir", "cfg.txt"), "changed\n");
+
+        var project = new Project { Root = dir };
+        project.Assignments["secret.env"] = Project.Protected;
+        project.Assignments["private-dir/"] = Project.Protected;
+
+        var testRepo = await Repository.Open(dir, default, bridge);
+        var before = await testRepo.Status(default);
+        var review = StageTracked.Evaluate(before, project, "tracked", _ => "Default");
+        check(review.ModifiedFiles.Length == 2 && review.DeletedFiles.Length == 1
+              && review.ProtectedFiles.Length == 2 && review.UntrackedFiles.Length == 1,
+            "StageTracked e2e evaluates all file categories");
+
+        // Stale snapshot rejection
+        await File.WriteAllTextAsync(Path.Combine(dir, "extra.log"), "extra\n");
+        bool staleRejected = false;
+        try { await testRepo.StageTracked(project, review); }
+        catch (InvalidOperationException) { staleRejected = true; }
+        check(staleRejected && (await RunGitOut(dir, "diff", "--cached", "--name-only")).Length == 0,
+            "StageTracked rejects stale workspace snapshot without staging");
+        File.Delete(Path.Combine(dir, "extra.log"));
+
+        // Perform tracked staging
+        await testRepo.StageTracked(project, review);
+        var after = await testRepo.Status(default);
+        check(after.Changes.Any(c => c.Path == "tracked.txt" && c.Staged)
+              && after.Changes.Any(c => c.Path == "-file [1].txt" && c.Staged)
+              && after.Changes.Any(c => c.Path == "remove-me.txt" && c.Staged && c.Code == 'D'),
+            "StageTracked stages modified, special-char, and deleted tracked files");
+        check(after.Changes.Any(c => c.Path == "debug.log" && c.Code == '?' && !c.Staged)
+              && after.Changes.Any(c => c.Path == "secret.env" && !c.Staged)
+              && after.Changes.Any(c => c.Path == "private-dir/cfg.txt" && !c.Staged),
+            "StageTracked leaves untracked and protected files unstaged");
+
+        // P0-A-01 linkage: FilteredCommit recomputes hidden staged paths
+        var commitReview = FilteredCommit.Evaluate(
+            after, "tracked", after.Changes.Where(c => c.Staged && !c.Conflict), _ => "Default", "staging", false, false);
+        check(commitReview != null
+              && commitReview.HiddenPaths.OrderBy(p => p).SequenceEqual(["-file [1].txt", "remove-me.txt"]),
+            "FilteredCommit recomputes hidden staged files right after StageTracked");
     }
 
     private static void TestGitHubProjectAndRecords(Action<bool, string> check)
