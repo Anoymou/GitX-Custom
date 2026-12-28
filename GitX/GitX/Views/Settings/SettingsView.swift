@@ -37,7 +37,12 @@ struct SettingsView: View {
     }
 
     private var accentIndex: Int {
-        selectedTab == .general ? 1 : 5
+        if selectedTab == .general {
+            return store.settings.repoAccentMode == .fixed
+                ? GitXTheme.normalizedAccentIndex(store.settings.fixedRepoAccentIndex)
+                : 1
+        }
+        return 5
     }
 
     var body: some View {
@@ -190,6 +195,100 @@ struct SettingsView: View {
                         icon: { themeIcon(for: $0) }
                     )
                     .fixedSize()
+                }
+
+                cardDivider
+
+                // Repository Accent Color Row
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(lang.t("仓库主题色", "Repository Theme Color"))
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(.primary)
+                            Text(lang.t("按仓库随机配色，或为所有仓库统一固定主题色", "Use a distinct color per repository or one fixed color for all"))
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                        }
+
+                        Spacer(minLength: 8)
+
+                        GlassPillSegmentedControl(
+                            options: RepoAccentColorMode.allCases,
+                            selection: Binding(
+                                get: { store.settings.repoAccentMode },
+                                set: { newMode in
+                                    withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
+                                        store.setRepoAccentMode(newMode)
+                                    }
+                                }
+                            ),
+                            label: { $0.label(in: lang) },
+                            icon: { $0.icon }
+                        )
+                        .fixedSize()
+                    }
+
+                    if store.settings.repoAccentMode == .fixed {
+                        let currentFixedIndex = GitXTheme.normalizedAccentIndex(store.settings.fixedRepoAccentIndex)
+                        let currentFixedColor = GitXTheme.accentColor(for: currentFixedIndex)
+
+                        HStack(spacing: 10) {
+                            HStack(spacing: 6) {
+                                Text(lang.t("固定主题色", "Fixed Accent"))
+                                    .font(.system(size: 11.5, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                                Text(GitXTheme.accentName(for: currentFixedIndex, language: lang))
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .foregroundStyle(currentFixedColor)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 2)
+                                    .background(
+                                        currentFixedColor.opacity(scheme == .dark ? 0.18 : 0.11),
+                                        in: Capsule(style: .continuous)
+                                    )
+                            }
+
+                            Spacer(minLength: 8)
+
+                            HStack(spacing: 8) {
+                                ForEach(Array(GitXTheme.accentPairs.enumerated()), id: \.offset) { idx, pair in
+                                    let selected = currentFixedIndex == idx
+                                    let colorName = GitXTheme.accentName(for: idx, language: lang)
+                                    Button {
+                                        withAnimation(.spring(response: 0.22, dampingFraction: 0.8)) {
+                                            store.setFixedRepoAccentIndex(idx)
+                                        }
+                                    } label: {
+                                        ZStack {
+                                            Circle()
+                                                .fill(GitXTheme.accentGradient(for: idx))
+                                                .frame(width: 24, height: 24)
+                                                .shadow(
+                                                    color: pair.start.opacity(selected ? 0.45 : 0.20),
+                                                    radius: selected ? 6 : 2,
+                                                    x: 0,
+                                                    y: selected ? 2 : 1
+                                                )
+                                            if selected {
+                                                Circle()
+                                                    .strokeBorder(Color.white, lineWidth: 2)
+                                                    .frame(width: 24, height: 24)
+                                                Image(systemName: "checkmark")
+                                                    .font(.system(size: 10, weight: .bold))
+                                                    .foregroundStyle(.white)
+                                            }
+                                        }
+                                    }
+                                    .buttonStyle(.plain)
+                                    .help(colorName)
+                                    .accessibilityLabel(colorName)
+                                }
+                            }
+                        }
+                        .padding(.top, 2)
+                        .transition(.opacity.combined(with: .offset(y: -4)))
+                    }
                 }
 
                 cardDivider
