@@ -160,6 +160,7 @@ final class RepositoryWorkspaceModel {
     private(set) var stagedTreeRows: [FlatFileTreeRow] = []
     private(set) var unstagedTreeRows: [FlatFileTreeRow] = []
     private(set) var hasStagedChanges: Bool = false
+    private(set) var hasUnstagedChanges: Bool = false
 
     // Changelists (file-level IDEA-style grouping)
     var changeListState: RepoChangeListState = .initialDefault()
@@ -287,6 +288,7 @@ final class RepositoryWorkspaceModel {
 
     // Sheets
     var pendingFilteredCommit: FilteredCommitReview?
+    var pendingStageTracked: StageTrackedReview?
     var pendingPush: BranchPush?
     var showCreateBranchSheet: Bool = false
     private(set) var branchCreationSource: BranchCreationSource = .current
@@ -594,12 +596,24 @@ final class RepositoryWorkspaceModel {
         )
     }
 
+    var stageTrackedReview: StageTrackedReview {
+        StageTrackedReview.evaluate(
+            changes: changes,
+            protectedPaths: protectedCommitPaths,
+            filterQuery: fileFilterQuery,
+            branch: statusSummary.currentBranch,
+            head: statusSummary.lastCommitHash,
+            isDetachedHead: statusSummary.isDetachedHead
+        )
+    }
+
     private func rebuildFilteredFileLists() {
         let query = fileFilterQuery
         let stagedRaw = changes.filter { $0.isStaged && !$0.isConflicted }
         let unstagedRaw = changes.filter { $0.isUnstaged || $0.isUntracked || $0.isConflicted }
 
         hasStagedChanges = !stagedRaw.isEmpty
+        hasUnstagedChanges = !unstagedRaw.isEmpty
         if query.isEmpty {
             stagedFiles = stagedRaw
             unstagedFiles = unstagedRaw
@@ -1441,6 +1455,70 @@ final class RepositoryWorkspaceModel {
             await refreshStatusAndChanges()
         } catch {
             appStore?.showToast(L10n.t("全部暂存失败：\(error.localizedDescription)", "Stage all failed: \(error.localizedDescription)"), isError: true)
+        }
+    }
+
+    func requestStageTracked() {
+        guard !isBusy, pendingStageTracked == nil else { return }
+        let review = stageTrackedReview
+        guard review.hasAnythingToReview else {
+            appStore?.showToast(L10n.t("没有未暂存的改动", "No unstaged changes"))
+            return
+        }
+        pendingStageTracked = review
+    }
+
+    func showAllStageTrackedFiles() {
+        pendingStageTracked = nil
+        fileFilterText = ""
+    }
+
+    func confirmStageTracked(_ review: StageTrackedReview) async {
+        guard pendingStageTracked?.id == review.id else { return }
+        pendingStageTracked = nil
+        guard review.canStage else { return }
+        guard stageTrackedReview.scopeMatches(review) else {
+            let message = L10n.t(
+                "暂存范围或文件状态已变化，请重新检查后再暂存。",
+                "The staging scope or file status changed. Review it before staging again."
+            )
+            errorMessage = message
+            appStore?.showToast(message, isError: true)
+            return
+        }
+
+        isBusy = true
+        busyMessage = L10n.t("正在暂存已跟踪文件...", "Staging tracked files...")
+        errorMessage = nil
+        defer {
+            isBusy = false
+            busyMessage = ""
+            if !pendingWatcherKinds.isEmpty {
+                Task { [weak self] in
+                    await self?.drainPendingWatcherEvents()
+                }
+            }
+        }
+
+        do {
+            try await GitService.stageTrackedFiles(
+                at: repository.path,
+                review: review,
+                protectedPaths: protectedCommitPaths
+            )
+            await refreshStatusAndChanges()
+            appStore?.showToast(
+                L10n.t(
+                    "已暂存 \(review.totalToStageCount) 个已跟踪文件",
+                    "Staged \(review.totalToStageCount) tracked file(s)"
+                )
+            )
+        } catch {
+            errorMessage = error.localizedDescription
+            appStore?.showToast(
+                L10n.t("仅暂存已跟踪文件失败：\(error.localizedDescription)", "Stage tracked files failed: \(error.localizedDescription)"),
+                isError: true
+            )
         }
     }
 

@@ -208,6 +208,44 @@ public sealed partial class Repository
         }
     }
 
+    public async Task StageTracked(Project project, StageTrackedReview review, CancellationToken token = default)
+    {
+        if (!review.CanStage)
+            throw new InvalidOperationException("没有可暂存的已跟踪修改或删除。 / No tracked modifications or deletions to stage.");
+
+        var current = await Status(token).ConfigureAwait(false);
+        var live = GitX.Client.StageTracked.Evaluate(current, project, "", _ => "");
+        if (!live.ScopeMatches(review))
+            throw new InvalidOperationException("暂存范围或文件状态已变化，请重新检查后再暂存。 / The staging scope or file status changed. Review it before staging again.");
+
+        var renamedFrom = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var c in current.Changes)
+        {
+            if (!string.IsNullOrEmpty(c.Original))
+                renamedFrom[c.Path] = c.Original;
+        }
+
+        var paths = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var change in review.FilesToStage)
+        {
+            var item = change.Path;
+            var orig = change.Original ?? renamedFrom.GetValueOrDefault(item);
+            if (item.EndsWith('/') || project.IsPathProtected(item) || (orig != null && project.IsPathProtected(orig)))
+                throw new InvalidOperationException($"路径受保护或需要展开目录，请检查：{item} / Protected path or unexpanded directory. Review {item}.");
+            if (seen.Add(item))
+                paths.Add(item);
+        }
+        if (paths.Count == 0) return;
+
+        const int batchSize = 100;
+        for (int i = 0; i < paths.Count; i += batchSize)
+        {
+            var chunk = paths.Skip(i).Take(batchSize);
+            await Git(["add", "-u", "--", .. chunk], token).ConfigureAwait(false);
+        }
+    }
+
     public async Task<string> LastCommitMessage(CancellationToken token = default)
     {
         try { return (await Git(["log", "-1", "--format=%B"], token).ConfigureAwait(false)).TrimEnd('\r', '\n'); }

@@ -46,6 +46,7 @@ public sealed partial class MainWindow
             return Task.CompletedTask;
         });
         Entry(menu, T("只提交当前组…", "Commit this list only…"), CommitList);
+        Entry(menu, T("仅暂存已跟踪文件…", "Stage tracked only…"), StageTrackedAsync);
         Entry(menu, T("暂存或取消暂存代码块", "Stage or unstage hunk"), () => HunkAction(false));
         Entry(menu, T("丢弃未暂存代码块", "Discard unstaged hunk"), () => HunkAction(true));
         Entry(menu, T("回滚文件到暂存区版本", "Restore file from index"), async () =>
@@ -90,7 +91,8 @@ public sealed partial class MainWindow
 
         if (changesViewMode == "staging")
         {
-            if (filtered.Length == 0)
+            var allUnstaged = snapshot.Changes.Where(c => !c.Staged).ToArray();
+            if (filtered.Length == 0 && allUnstaged.Length == 0)
             {
                 EmptyList.Visibility = Visibility.Visible;
                 EmptyList.Text = q.Length > 0 ? T("没有匹配项", "No matches") : T("工作区干净", "Working tree clean");
@@ -114,11 +116,27 @@ public sealed partial class MainWindow
                 staged.Length > 0 ? T("全部取消", "Unstage all") : null,
                 staged.Length > 0 ? () => StageChangesBatchAsync(staged, false) : null));
 
+            MenuFlyout? stageMenu = null;
+            if (allUnstaged.Length > 0)
+            {
+                stageMenu = LazyMenu(m =>
+                {
+                    if (snapshot == null) return;
+                    var review = StageTracked.Evaluate(snapshot, ActiveProject, Filter.Text, c => ListName(ActiveProject.GroupOf(c)));
+                    var trackedLabel = review.TotalToStageCount > 0
+                        ? T($"仅暂存已跟踪文件 ({review.TotalToStageCount})…", $"Stage tracked only ({review.TotalToStageCount})…")
+                        : T("仅暂存已跟踪文件…", "Stage tracked only…");
+                    Entry(m, trackedLabel, StageTrackedAsync);
+                    Entry(m, T("全部暂存", "Stage all"), () => StageChangesBatchAsync(allUnstaged, true));
+                });
+            }
+
             ChangesListHost.Children.Add(BuildChangeGroupCard("__staging_unstaged__",
                 T("未暂存的更改", "Unstaged Changes"), GitXPalette.ChangeColor('M', dark), unstaged,
                 isCustomList: false, isProtected: false, isStagingMode: true,
-                unstaged.Length > 0 ? T("全部暂存", "Stage all") : null,
-                unstaged.Length > 0 ? () => StageChangesBatchAsync(unstaged, true) : null));
+                allUnstaged.Length > 0 ? T("全部暂存", "Stage all") : null,
+                allUnstaged.Length > 0 ? () => StageChangesBatchAsync(allUnstaged, true) : null,
+                stageMenu));
             UpdateFilteredCommitNotice();
             return;
         }
@@ -163,7 +181,8 @@ public sealed partial class MainWindow
     }
 
     private Border BuildChangeGroupCard(string key, string title, Color tint, Change[] items,
-        bool isCustomList, bool isProtected, bool isStagingMode, string? quickLabel, Func<Task>? quickAction)
+        bool isCustomList, bool isProtected, bool isStagingMode, string? quickLabel, Func<Task>? quickAction,
+        MenuFlyout? quickMenu = null)
     {
         var dark = IsDark;
         bool collapsed = ActiveProject.CollapsedLists.Contains(key);
@@ -280,6 +299,21 @@ public sealed partial class MainWindow
             Grid.SetColumn(moreBtn, 2);
             headerGrid.Children.Add(moreBtn);
             toggleBtn.ContextFlyout = menu;
+        }
+        else if (quickMenu != null)
+        {
+            var dropBtn = new Button
+            {
+                Content = new FontIcon { Glyph = "\uE70D", FontSize = 9.5 },
+                Padding = new Thickness(6, 3, 6, 3), CornerRadius = new CornerRadius(6),
+                Background = GitXPalette.CardBrush(dark), BorderThickness = new Thickness(0),
+                Margin = new Thickness(3, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Flyout = quickMenu
+            };
+            ToolTipService.SetToolTip(dropBtn, T("更多暂存选项", "More staging options"));
+            Grid.SetColumn(dropBtn, 2);
+            headerGrid.Children.Add(dropBtn);
         }
 
         stack.Children.Add(headerGrid);
@@ -542,9 +576,276 @@ public sealed partial class MainWindow
         FilteredCommitNoticeBanner.Visibility = Visibility.Visible;
     }
 
-    private async Task<FilteredCommitDecision> ConfirmFilteredCommitDialogAsync(FilteredCommitReview review)
+    private sealed record ScopeReviewItem(string Path, string? Badge, string? Glyph, Color Tint);
+    private sealed record ScopeReviewSection(string? Title, Color Tint, ScopeReviewItem[] Items);
+
+    private StackPanel BuildFileScopeReviewBody(
+        string title,
+        string subtitle,
+        string headerGlyph,
+        Color headerColor,
+        ScopeReviewSection[] sections,
+        string? warningText = null,
+        string? emptyMessage = null)
     {
         var dark = IsDark;
+        var body = new StackPanel { Spacing = 12, MinWidth = 440 };
+        body.Children.Add(SheetHeader(title, subtitle, headerGlyph, headerColor));
+
+        if (!string.IsNullOrEmpty(warningText))
+        {
+            var warning = SheetWarningBanner(out var warningBlock);
+            SetSheetWarning(warning, warningBlock, warningText);
+            body.Children.Add(warning);
+        }
+
+        if (sections.Length == 0 && !string.IsNullOrEmpty(emptyMessage))
+        {
+            body.Children.Add(new Border
+            {
+                Background = GitXPalette.CardBrush(dark),
+                BorderBrush = GitXPalette.BorderBrush(dark),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(11),
+                Padding = new Thickness(14),
+                Child = new TextBlock
+                {
+                    Text = emptyMessage,
+                    FontSize = 12,
+                    Foreground = GitXPalette.TextSecondary(dark),
+                    TextWrapping = TextWrapping.Wrap
+                }
+            });
+            return body;
+        }
+
+        var listStack = new StackPanel { Spacing = 10 };
+        foreach (var section in sections)
+        {
+            var secStack = new StackPanel { Spacing = 5 };
+            if (!string.IsNullOrEmpty(section.Title))
+            {
+                var headRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+                headRow.Children.Add(new Border
+                {
+                    Width = 6, Height = 6, CornerRadius = new CornerRadius(3),
+                    Background = GitXPalette.GetBrush(section.Tint),
+                    VerticalAlignment = VerticalAlignment.Center
+                });
+                headRow.Children.Add(new TextBlock
+                {
+                    Text = section.Title,
+                    FontSize = 11,
+                    FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                    Foreground = GitXPalette.GetBrush(section.Tint),
+                    VerticalAlignment = VerticalAlignment.Center
+                });
+                headRow.Children.Add(GitXPalette.CreatePillBadge(
+                    section.Items.Length.ToString(),
+                    section.Tint,
+                    Color.FromArgb(30, section.Tint.R, section.Tint.G, section.Tint.B),
+                    10));
+                secStack.Children.Add(headRow);
+            }
+
+            foreach (var item in section.Items)
+            {
+                var row = new Grid { ColumnSpacing = 8 };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+                if (!string.IsNullOrEmpty(item.Glyph))
+                {
+                    var icon = new FontIcon
+                    {
+                        Glyph = item.Glyph,
+                        FontSize = 10.5,
+                        Width = 16,
+                        Foreground = GitXPalette.GetBrush(item.Tint),
+                        VerticalAlignment = VerticalAlignment.Center
+                    };
+                    row.Children.Add(icon);
+                    var pathText = new TextBlock
+                    {
+                        Text = item.Path,
+                        FontFamily = GitXPalette.MonoFont,
+                        FontSize = 12,
+                        Foreground = GitXPalette.TextPrimary(dark),
+                        TextWrapping = TextWrapping.Wrap,
+                        IsTextSelectionEnabled = true
+                    };
+                    Grid.SetColumn(pathText, 1);
+                    row.Children.Add(pathText);
+                }
+                else if (!string.IsNullOrEmpty(item.Badge))
+                {
+                    var badge = new Border
+                    {
+                        Width = 16, Height = 16, CornerRadius = new CornerRadius(4),
+                        Background = GitXPalette.GetBrush(Color.FromArgb(32, item.Tint.R, item.Tint.G, item.Tint.B)),
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Child = new TextBlock
+                        {
+                            Text = item.Badge,
+                            FontFamily = GitXPalette.MonoFont,
+                            FontSize = 10,
+                            FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+                            Foreground = GitXPalette.GetBrush(item.Tint),
+                            HorizontalAlignment = HorizontalAlignment.Center,
+                            VerticalAlignment = VerticalAlignment.Center
+                        }
+                    };
+                    row.Children.Add(badge);
+                    var pathText = new TextBlock
+                    {
+                        Text = item.Path,
+                        FontFamily = GitXPalette.MonoFont,
+                        FontSize = 12,
+                        Foreground = GitXPalette.TextPrimary(dark),
+                        TextWrapping = TextWrapping.Wrap,
+                        IsTextSelectionEnabled = true
+                    };
+                    Grid.SetColumn(pathText, 1);
+                    row.Children.Add(pathText);
+                }
+                else
+                {
+                    var pathText = new TextBlock
+                    {
+                        Text = item.Path,
+                        FontFamily = GitXPalette.MonoFont,
+                        FontSize = 12,
+                        Foreground = GitXPalette.TextPrimary(dark),
+                        TextWrapping = TextWrapping.Wrap,
+                        IsTextSelectionEnabled = true
+                    };
+                    Grid.SetColumnSpan(pathText, 2);
+                    row.Children.Add(pathText);
+                }
+                secStack.Children.Add(row);
+            }
+            listStack.Children.Add(secStack);
+        }
+
+        body.Children.Add(new Border
+        {
+            Background = GitXPalette.CardBrush(dark),
+            BorderBrush = GitXPalette.BorderBrush(dark),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(11),
+            Padding = new Thickness(12),
+            Child = new ScrollViewer
+            {
+                MaxHeight = 260,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                Content = listStack
+            }
+        });
+        return body;
+    }
+
+    private async Task StageTrackedAsync()
+    {
+        if (repo == null || snapshot == null) return;
+        var current = repo;
+        var project = ActiveProject;
+        var review = StageTracked.Evaluate(snapshot, project, Filter.Text, c => ListName(project.GroupOf(c)));
+        if (!review.HasAnythingToReview)
+        {
+            Notice.Text = T("没有未暂存的改动", "No unstaged changes");
+            return;
+        }
+        var decision = await ConfirmStageTrackedDialogAsync(review);
+        if (decision == FilteredCommitDecision.ShowAll)
+        {
+            ShowAllCommitFiles();
+            return;
+        }
+        if (decision != FilteredCommitDecision.Commit || !review.CanStage) return;
+        await RunGit(async () =>
+        {
+            if (repo != current)
+                throw new InvalidOperationException(T("仓库已切换，请重新确认。", "Repository changed. Review the selection."));
+            await current.StageTracked(project, review, lifetime.Token);
+        });
+        Notice.Text = T(
+            $"已暂存 {review.TotalToStageCount} 个已跟踪文件",
+            $"Staged {review.TotalToStageCount} tracked file(s)");
+    }
+
+    private async Task<FilteredCommitDecision> ConfirmStageTrackedDialogAsync(StageTrackedReview review)
+    {
+        var dark = IsDark;
+        var modColor = Color.FromArgb(255, 0xF0, 0x6A, 0x4E);
+        var delColor = Color.FromArgb(255, 0xEF, 0x44, 0x44);
+        var amber = Color.FromArgb(255, 0xF5, 0x9E, 0x0B);
+        var muted = GitXPalette.TextSecondary(dark).Color;
+
+        var sections = new List<ScopeReviewSection>();
+        if (review.ModifiedFiles.Length > 0)
+            sections.Add(new ScopeReviewSection(
+                T("将暂存 · 修改", "Will Stage · Modified"), modColor,
+                review.ModifiedFiles.Select(c => new ScopeReviewItem(c.Path, "M", null, modColor)).ToArray()));
+        if (review.DeletedFiles.Length > 0)
+            sections.Add(new ScopeReviewSection(
+                T("将暂存 · 删除", "Will Stage · Deleted"), delColor,
+                review.DeletedFiles.Select(c => new ScopeReviewItem(c.Path, "D", null, delColor)).ToArray()));
+        if (review.ProtectedFiles.Length > 0)
+            sections.Add(new ScopeReviewSection(
+                T("已排除 · 不提交保护", "Excluded · Protected"), amber,
+                review.ProtectedFiles.Select(c => new ScopeReviewItem(c.Path, null, "\uE72E", amber)).ToArray()));
+        if (review.UntrackedFiles.Length > 0)
+            sections.Add(new ScopeReviewSection(
+                T("已排除 · 未跟踪文件", "Excluded · Untracked"), muted,
+                review.UntrackedFiles.Select(c => new ScopeReviewItem(c.Path, "+", null, muted)).ToArray()));
+        if (review.ConflictedFiles.Length > 0)
+            sections.Add(new ScopeReviewSection(
+                T("已排除 · 冲突文件", "Excluded · Conflicted"), delColor,
+                review.ConflictedFiles.Select(c => new ScopeReviewItem(c.Path, "!", null, delColor)).ToArray()));
+
+        var subtitle = review.CanStage
+            ? T($"将暂存 {review.TotalToStageCount} 个已跟踪文件（修改 {review.ModifiedFiles.Length}、删除 {review.DeletedFiles.Length}），排除 {review.ExcludedCount} 个文件。",
+                $"Will stage {review.TotalToStageCount} tracked file(s) ({review.ModifiedFiles.Length} modified, {review.DeletedFiles.Length} deleted) and exclude {review.ExcludedCount}.")
+            : T($"没有可暂存的已跟踪修改或删除，以下 {review.ExcludedCount} 个文件将被跳过。",
+                $"No tracked modifications or deletions to stage; {review.ExcludedCount} file(s) will be excluded.");
+
+        var warning = review.HiddenToStagePaths.Length > 0
+            ? T($"当前筛选隐藏了其中 {review.HiddenToStagePaths.Length} 个待暂存文件",
+                $"Current filter hides {review.HiddenToStagePaths.Length} file(s) to be staged")
+            : null;
+
+        var dialog = new ContentDialog
+        {
+            PrimaryButtonText = review.CanStage
+                ? T($"暂存 {review.TotalToStageCount} 个已跟踪文件", $"Stage {review.TotalToStageCount} Tracked")
+                : T("无可暂存文件", "Nothing to Stage"),
+            IsPrimaryButtonEnabled = review.CanStage,
+            CloseButtonText = T("取消", "Cancel"),
+            DefaultButton = ContentDialogButton.Primary
+        };
+        if (review.HiddenToStagePaths.Length > 0)
+            dialog.SecondaryButtonText = T("查看全部文件", "Show All Files");
+        ConfigureSheetDialog(dialog, 500);
+        dialog.Content = BuildFileScopeReviewBody(
+            T("确认仅暂存已跟踪文件", "Review Tracked Staging"),
+            subtitle,
+            "\uE73E",
+            GitXPalette.AccentBrush(dark).Color,
+            [.. sections],
+            warning,
+            T("没有可暂存的已跟踪修改或删除。", "No tracked modifications or deletions to stage."));
+
+        var result = await dialog.ShowAsync();
+        return result switch
+        {
+            ContentDialogResult.Primary => FilteredCommitDecision.Commit,
+            ContentDialogResult.Secondary => FilteredCommitDecision.ShowAll,
+            _ => FilteredCommitDecision.Cancel
+        };
+    }
+
+    private async Task<FilteredCommitDecision> ConfirmFilteredCommitDialogAsync(FilteredCommitReview review)
+    {
         var amber = Color.FromArgb(255, 0xF5, 0x9E, 0x0B);
         var count = review.HiddenPaths.Length;
         var total = review.TotalFileCount;
@@ -561,43 +862,17 @@ public sealed partial class MainWindow
         };
         ConfigureSheetDialog(dialog, 480);
 
-        var body = new StackPanel { Spacing = 12, MinWidth = 440 };
-        body.Children.Add(SheetHeader(
+        var section = new ScopeReviewSection(
+            null, amber,
+            review.HiddenPaths.Select(p => new ScopeReviewItem(p, null, null, amber)).ToArray());
+        dialog.Content = BuildFileScopeReviewBody(
             T("确认提交范围", "Review Commit Scope"),
             T($"本次将提交 {total} 个文件，其中以下 {count} 个被筛选隐藏。",
                 $"Files to commit: {total}. Hidden by the current filter: {count}."),
             "\uE7BA",
-            amber));
+            amber,
+            [section]);
 
-        var listStack = new StackPanel { Spacing = 6 };
-        foreach (var path in review.HiddenPaths)
-        {
-            listStack.Children.Add(new TextBlock
-            {
-                Text = path,
-                FontFamily = GitXPalette.MonoFont,
-                FontSize = 12,
-                Foreground = GitXPalette.TextPrimary(dark),
-                TextWrapping = TextWrapping.Wrap,
-                IsTextSelectionEnabled = true
-            });
-        }
-        body.Children.Add(new Border
-        {
-            Background = GitXPalette.CardBrush(dark),
-            BorderBrush = GitXPalette.BorderBrush(dark),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(11),
-            Padding = new Thickness(12),
-            Child = new ScrollViewer
-            {
-                MaxHeight = 240,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                Content = listStack
-            }
-        });
-
-        dialog.Content = body;
         var result = await dialog.ShowAsync();
         return result switch
         {
