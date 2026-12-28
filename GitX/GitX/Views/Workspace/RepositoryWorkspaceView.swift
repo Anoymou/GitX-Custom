@@ -94,6 +94,7 @@ struct RepositoryWorkspaceView: View {
             }
             .frame(width: workspaceWidth, height: max(1, workspaceGeo.size.height), alignment: .topLeading)
         }
+        .modifier(MergeInsightLoader(model: model))
         .sheet(item: $model.pendingFilteredCommit) { review in
             FilteredCommitSheet(model: model, review: review)
         }

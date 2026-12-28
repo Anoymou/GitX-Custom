@@ -110,12 +110,22 @@ struct AIConfig: Codable, Equatable, Sendable {
     }
 }
 
+struct MergeDisplayOptions: Codable, Equatable, Sendable {
+    var enabled = true
+    var github = true
+    var lines = true
+    var numbers = true
+    var methods = true
+    var hideMerged = false
+}
+
 struct AppSettings: Codable, Equatable, Sendable {
     var themeMode: AppThemeMode = .system
     var aiConfig: AIConfig = AIConfig()
     var aiProfiles: [AIProfile] = []
     var showCompactDashboard: Bool = false
     var autoRefreshEnabled: Bool = true
+    var mergeDisplay = MergeDisplayOptions()
     var confirmFilteredCommit: Bool = true
     var autoCheckUpdates: Bool = true
     var skippedUpdateVersion: String? = nil
@@ -167,6 +177,7 @@ struct AppSettings: Codable, Equatable, Sendable {
         case aiProfiles
         case showCompactDashboard
         case autoRefreshEnabled
+        case mergeDisplay
         case confirmFilteredCommit
         case autoCheckUpdates
         case skippedUpdateVersion
@@ -188,6 +199,7 @@ struct AppSettings: Codable, Equatable, Sendable {
         self.aiProfiles = try container.decodeIfPresent([AIProfile].self, forKey: .aiProfiles) ?? []
         self.showCompactDashboard = try container.decodeIfPresent(Bool.self, forKey: .showCompactDashboard) ?? false
         self.autoRefreshEnabled = try container.decodeIfPresent(Bool.self, forKey: .autoRefreshEnabled) ?? true
+        mergeDisplay = try container.decodeIfPresent(MergeDisplayOptions.self, forKey: .mergeDisplay) ?? MergeDisplayOptions()
         self.confirmFilteredCommit = try container.decodeIfPresent(Bool.self, forKey: .confirmFilteredCommit) ?? true
         self.autoCheckUpdates = try container.decodeIfPresent(Bool.self, forKey: .autoCheckUpdates) ?? true
         self.skippedUpdateVersion = try container.decodeIfPresent(String.self, forKey: .skippedUpdateVersion)
