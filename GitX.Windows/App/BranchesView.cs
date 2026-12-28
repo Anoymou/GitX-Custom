@@ -153,7 +153,7 @@ public sealed partial class MainWindow
             BranchDrawerHost.Children.Add(itemsPanel);
         }
 
-        Button DrawerItem(string text, bool active, Func<Task> action, Color? dot = null, Action<MenuFlyout>? buildMenu = null, bool doubleTap = false, UIElement? trailing = null)
+        Button DrawerItem(string text, bool active, Func<Task> action, Color? dot = null, Action<MenuFlyout>? buildMenu = null, bool doubleTap = false, FrameworkElement? trailing = null)
         {
             var row = new Grid { ColumnSpacing = 4 };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -218,7 +218,7 @@ public sealed partial class MainWindow
             {
                 bool current = snapshot?.Branch == b.Name;
                 var name = b.Name;
-                UIElement? mergeBadge = State.MergeDisplay.Enabled && BranchMergeFilter.InfoForBranch(b, mergeByBranch) is { } info
+                FrameworkElement? mergeBadge = State.MergeDisplay.Enabled && BranchMergeFilter.InfoForBranch(b, mergeByBranch) is { } info
                     ? BuildMergeBadge(info, MergeBadgeStyle.Compact, name)
                     : null;
                 panel.Children.Add(DrawerItem(name, current, () =>
@@ -301,7 +301,7 @@ public sealed partial class MainWindow
             foreach (var r in remotes.Take(200))
             {
                 var remoteRef = r.Label;
-                UIElement? mergeBadge = State.MergeDisplay.Enabled && BranchMergeFilter.InfoForBranch(r, mergeByBranch) is { } info
+                FrameworkElement? mergeBadge = State.MergeDisplay.Enabled && BranchMergeFilter.InfoForBranch(r, mergeByBranch) is { } info
                     ? BuildMergeBadge(info, MergeBadgeStyle.Compact)
                     : null;
                 panel.Children.Add(DrawerItem(remoteRef, false, () => ActivateRemote(remoteRef), null,
@@ -412,7 +412,7 @@ public sealed partial class MainWindow
         AttachCardShadow(card, 14f);
         var listPanel = new StackPanel { Spacing = 8 };
 
-        StackPanel AddRow(string title, string subtitle, string? badge, UIElement? extraBadge, params (string Label, Func<Task> Action, bool Danger)[] actions)
+        StackPanel AddRow(string title, string subtitle, string? badge, FrameworkElement? extraBadge, params (string Label, Func<Task> Action, bool Danger)[] actions)
         {
             var row = new Grid { ColumnSpacing = 10, Padding = new Thickness(12, 10, 12, 10) };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -541,7 +541,7 @@ public sealed partial class MainWindow
                     var b = local.Name;
                     var upstream = local.UpstreamLabel;
                     var subtitle = upstream == null ? T("未设置上游", "No upstream") : $"↑ {upstream}";
-                    UIElement? extraBadge = State.MergeDisplay.Enabled && BranchMergeFilter.InfoForBranch(local, mergeByBranch) is { } info
+                    FrameworkElement? extraBadge = State.MergeDisplay.Enabled && BranchMergeFilter.InfoForBranch(local, mergeByBranch) is { } info
                         ? BuildMergeBadge(info, MergeBadgeStyle.Branch, b)
                         : null;
                     if (local.Current)
@@ -596,7 +596,7 @@ public sealed partial class MainWindow
                     listPanel.Children.Add(new TextBlock { Text = T("暂无远程分支", "No remote branches"), Foreground = GitXPalette.TextSecondary(dark), Margin = new Thickness(8) });
                 foreach (var r in remotes)
                 {
-                    UIElement? extraBadge = State.MergeDisplay.Enabled && BranchMergeFilter.InfoForBranch(r, mergeByBranch) is { } info
+                    FrameworkElement? extraBadge = State.MergeDisplay.Enabled && BranchMergeFilter.InfoForBranch(r, mergeByBranch) is { } info
                         ? BuildMergeBadge(info, MergeBadgeStyle.Branch)
                         : null;
                     var infoPanel = AddRow(r.Label, $"{r.Hash[..8]}  {r.Subject}", null, extraBadge,
