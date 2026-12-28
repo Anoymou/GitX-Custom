@@ -20,6 +20,8 @@ build/
 *.dSYM
 *.timeline.xctimeline
 *.playground
+*.profraw
+*.profdata
 
 # Swift Package Manager
 .swiftpm/
