@@ -341,6 +341,7 @@ public sealed partial class MainWindow : Window
         BuildToolbar();
         RenderSidebar();
         UpdateNavButtonStyles();
+        UpdateFilteredCommitNotice();
         if (topMode == "dashboard") RenderDashboard();
         else if (topMode == "stats") _ = LoadStatsInto(StatsHost, true);
     }
@@ -500,6 +501,7 @@ public sealed partial class MainWindow : Window
         ApplyTitleBarColors();
         UpdateAmbientCanvas();
         UpdateNavButtonStyles();
+        UpdateFilteredCommitNotice();
         RenderSidebar();
         if (topMode == "workspace" && repo != null)
         {
@@ -1228,6 +1230,7 @@ public sealed partial class MainWindow : Window
                 : T($"提交 ({count})", $"Commit ({count})");
         CommitButton.IsEnabled = !blocked && !busy && (count > 0 || amend) && !string.IsNullOrWhiteSpace(Message.Text)
             && !snapshot.Changes.Any(c => c.Conflict);
+        UpdateFilteredCommitNotice();
     }
 
     private async void StageClicked(object sender, RoutedEventArgs args)
@@ -1248,41 +1251,68 @@ public sealed partial class MainWindow : Window
         {
             bool amend = AmendCheck.IsChecked == true && !snapshot.Unborn;
             bool pushAfter = CommitPushCheck.IsChecked == true;
-            var stagedLabels = snapshot.Changes.Where(c => c.Staged).Select(c => c.Label).ToArray();
-            var notes = new List<string> { Message.Text };
-            if (amend && pushAfter)
-                notes.Add(T("ℹ 将修订最近一次提交，并使用 --force-with-lease 安全推送到远端。",
-                    "ℹ Will amend the latest commit and push with --force-with-lease."));
-            else if (amend)
-                notes.Add(T("ℹ 将修订当前分支最近一次提交（Amend）。", "ℹ Will amend the latest commit on the current branch."));
-            else if (pushAfter)
-                notes.Add(T("ℹ 提交成功后将自动推送到远端分支。", "ℹ Will automatically push to remote after committing."));
-            if (stagedLabels.Length > 0)
-                notes.Add(string.Join("\n", stagedLabels));
-
-            var title = amend
-                ? (pushAfter ? T("修订提交并推送？", "Amend & Push?") : T("修订最近一次提交？", "Amend last commit?"))
-                : (pushAfter ? T("提交并推送？", "Commit & Push?") : T("提交全部暂存文件？", "Commit all staged files?"));
-            var dialog = new ContentDialog
+            var filteredReview = CurrentStagedFilteredCommitReview(amend, pushAfter);
+            var filterSnapshot = Filter.Text;
+            var commitSnapshot = snapshot;
+            if (filteredReview != null && State.ConfirmFilteredCommit)
             {
-                XamlRoot = Shell.XamlRoot,
-                RequestedTheme = Shell.RequestedTheme,
-                Title = title,
-                Content = new ScrollViewer
+                var decision = await ConfirmFilteredCommitDialogAsync(filteredReview);
+                if (decision == FilteredCommitDecision.ShowAll)
                 {
-                    MaxHeight = 260,
-                    Content = new TextBlock
+                    ShowAllCommitFiles();
+                    return;
+                }
+                if (decision != FilteredCommitDecision.Commit) return;
+
+                var liveStatus = await repo.Status(lifetime.Token);
+                var liveReview = EvaluateStagedFilteredCommitReview(liveStatus, filterSnapshot, amend, pushAfter);
+                if (liveReview == null || !filteredReview.ScopeMatches(liveReview))
+                {
+                    await Load(repo);
+                    Notice.Text = T("待提交的文件范围已变化，请重新检查后再提交。",
+                        "Commit scope changed. Review the files again before committing.");
+                    return;
+                }
+                commitSnapshot = liveStatus;
+            }
+            else
+            {
+                var stagedLabels = snapshot.Changes.Where(c => c.Staged).Select(c => c.Label).ToArray();
+                var notes = new List<string> { Message.Text };
+                if (amend && pushAfter)
+                    notes.Add(T("ℹ 将修订最近一次提交，并使用 --force-with-lease 安全推送到远端。",
+                        "ℹ Will amend the latest commit and push with --force-with-lease."));
+                else if (amend)
+                    notes.Add(T("ℹ 将修订当前分支最近一次提交（Amend）。", "ℹ Will amend the latest commit on the current branch."));
+                else if (pushAfter)
+                    notes.Add(T("ℹ 提交成功后将自动推送到远端分支。", "ℹ Will automatically push to remote after committing."));
+                if (stagedLabels.Length > 0)
+                    notes.Add(string.Join("\n", stagedLabels));
+
+                var title = amend
+                    ? (pushAfter ? T("修订提交并推送？", "Amend & Push?") : T("修订最近一次提交？", "Amend last commit?"))
+                    : (pushAfter ? T("提交并推送？", "Commit & Push?") : T("提交全部暂存文件？", "Commit all staged files?"));
+                var dialog = new ContentDialog
+                {
+                    XamlRoot = Shell.XamlRoot,
+                    RequestedTheme = Shell.RequestedTheme,
+                    Title = title,
+                    Content = new ScrollViewer
                     {
-                        TextWrapping = TextWrapping.Wrap,
-                        Text = string.Join("\n\n", notes)
-                    }
-                },
-                PrimaryButtonText = amend ? T("修订提交", "Amend") : T("提交", "Commit"),
-                CloseButtonText = T("取消", "Cancel")
-            };
-            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
-            if (snapshot.Changes.Any(c => c.Staged && ActiveProject.IsProtected(c))) return;
-            await repo.CommitStaged(Message.Text, snapshot, amend);
+                        MaxHeight = 260,
+                        Content = new TextBlock
+                        {
+                            TextWrapping = TextWrapping.Wrap,
+                            Text = string.Join("\n\n", notes)
+                        }
+                    },
+                    PrimaryButtonText = amend ? T("修订提交", "Amend") : T("提交", "Commit"),
+                    CloseButtonText = T("取消", "Cancel")
+                };
+                if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+            }
+            if (commitSnapshot.Changes.Any(c => c.Staged && ActiveProject.IsProtected(c))) return;
+            await repo.CommitStaged(Message.Text, commitSnapshot, amend);
             Message.Text = "";
             AmendCheck.IsChecked = false;
             string? pushNotice = null;

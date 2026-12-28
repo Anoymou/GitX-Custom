@@ -255,13 +255,28 @@ public sealed partial class MainWindow
                     else if (repo != null) _ = Watch(repo);
                 };
 
+                var confirmFilteredToggle = new ToggleSwitch
+                {
+                    IsOn = State.ConfirmFilteredCommit,
+                    OnContent = "", OffContent = "", MinWidth = 0
+                };
+                confirmFilteredToggle.Toggled += (_, _) =>
+                {
+                    State.ConfirmFilteredCommit = confirmFilteredToggle.IsOn;
+                    Save();
+                };
+
                 bodyHost.Children.Add(MakeCard(
                     T("外观与体验", "Appearance & Experience"), "\uE790",
                     Color.FromArgb(255, 0x4A, 0x8E, 0xF7),
                     [
                         SettingRow(T("界面语言", "Language"), T("实时切换全应用显示语言", "Switch app display language immediately"), langSeg),
                         SettingRow(T("主题模式", "Theme Mode"), T("支持浅色、深色或跟随系统", "Light, dark, or match system appearance"), themeSeg),
-                        SettingRow(T("自动监听本地文件改动", "Auto-watch Local Changes"), T("通过文件系统监听自动刷新工作区状态", "Automatically refresh workspace status on file changes"), autoRefreshToggle)
+                        SettingRow(T("自动监听本地文件改动", "Auto-watch Local Changes"), T("通过文件系统监听自动刷新工作区状态", "Automatically refresh workspace status on file changes"), autoRefreshToggle),
+                        SettingRow(
+                            T("筛选后提交前二次确认", "Confirm commits with filtered files"),
+                            T("文件筛选隐藏了部分待提交文件时弹出确认；关闭后仍保留提示条", "Ask before committing when a filter hides files in the commit; the warning banner remains visible"),
+                            confirmFilteredToggle)
                     ]));
 
                 // Card 2: Git Environment

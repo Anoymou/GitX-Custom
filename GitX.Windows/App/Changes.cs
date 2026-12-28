@@ -74,12 +74,9 @@ public sealed partial class MainWindow
         }
         var dark = IsDark;
         var q = Filter.Text.Trim();
-        bool Matches(Change c) => q.Length == 0
-            || c.Label.Contains(q, StringComparison.OrdinalIgnoreCase)
-            || c.Path.Contains(q, StringComparison.OrdinalIgnoreCase)
-            || ListName(ActiveProject.GroupOf(c)).Contains(q, StringComparison.OrdinalIgnoreCase);
-
-        var filtered = snapshot.Changes.Where(Matches).ToArray();
+        var filtered = snapshot.Changes
+            .Where(c => FilteredCommit.MatchesFilter(c, q, ListName(ActiveProject.GroupOf(c))))
+            .ToArray();
         if (selectedChange != null)
         {
             selectedChange = filtered.FirstOrDefault(c => c == selectedChange)
@@ -97,6 +94,7 @@ public sealed partial class MainWindow
             {
                 EmptyList.Visibility = Visibility.Visible;
                 EmptyList.Text = q.Length > 0 ? T("没有匹配项", "No matches") : T("工作区干净", "Working tree clean");
+                UpdateFilteredCommitNotice();
                 return;
             }
             EmptyList.Visibility = Visibility.Collapsed;
@@ -121,6 +119,7 @@ public sealed partial class MainWindow
                 isCustomList: false, isProtected: false, isStagingMode: true,
                 unstaged.Length > 0 ? T("全部暂存", "Stage all") : null,
                 unstaged.Length > 0 ? () => StageChangesBatchAsync(unstaged, true) : null));
+            UpdateFilteredCommitNotice();
             return;
         }
 
@@ -129,6 +128,7 @@ public sealed partial class MainWindow
         {
             EmptyList.Visibility = Visibility.Visible;
             EmptyList.Text = T("没有匹配项", "No matches");
+            UpdateFilteredCommitNotice();
             return;
         }
         EmptyList.Visibility = Visibility.Collapsed;
@@ -159,6 +159,7 @@ public sealed partial class MainWindow
             ChangesListHost.Children.Add(BuildChangeGroupCard(
                 key, ListName(key), tint, members, isCustom, isProtected, isStagingMode: false, null, null));
         }
+        UpdateFilteredCommitNotice();
     }
 
     private Border BuildChangeGroupCard(string key, string title, Color tint, Change[] items,
@@ -479,6 +480,133 @@ public sealed partial class MainWindow
         Populate();
     }
 
+    private enum FilteredCommitDecision
+    {
+        Cancel,
+        ShowAll,
+        Commit
+    }
+
+    private FilteredCommitReview? EvaluateStagedFilteredCommitReview(
+        Snapshot targetSnapshot, string? filterText, bool amend, bool push) =>
+        repo == null
+            ? null
+            : FilteredCommit.Evaluate(
+                targetSnapshot,
+                filterText,
+                targetSnapshot.Changes.Where(c => c.Staged && !c.Conflict),
+                c => ListName(ActiveProject.GroupOf(c)),
+                changesViewMode,
+                amend,
+                push);
+
+    private FilteredCommitReview? CurrentStagedFilteredCommitReview(bool amend, bool push) =>
+        snapshot == null
+            ? null
+            : EvaluateStagedFilteredCommitReview(snapshot, Filter.Text, amend, push);
+
+    private void ShowAllCommitFiles()
+    {
+        Filter.Text = "";
+        UpdateFilteredCommitNotice();
+    }
+
+    private void FilteredCommitShowAllClicked(object sender, RoutedEventArgs args) => ShowAllCommitFiles();
+
+    private void UpdateFilteredCommitNotice()
+    {
+        if (repo == null || snapshot == null)
+        {
+            FilteredCommitNoticeBanner.Visibility = Visibility.Collapsed;
+            return;
+        }
+        bool amend = AmendCheck.IsChecked == true && !snapshot.Unborn;
+        bool pushAfter = CommitPushCheck.IsChecked == true;
+        var review = CurrentStagedFilteredCommitReview(amend, pushAfter);
+        if (review == null)
+        {
+            FilteredCommitNoticeBanner.Visibility = Visibility.Collapsed;
+            return;
+        }
+        var dark = IsDark;
+        var amber = Color.FromArgb(255, 0xF5, 0x9E, 0x0B);
+        FilteredCommitNoticeBanner.Background = GitXPalette.GetBrush(Color.FromArgb(dark ? (byte)42 : (byte)28, amber.R, amber.G, amber.B));
+        FilteredCommitNoticeBanner.BorderBrush = GitXPalette.GetBrush(Color.FromArgb(90, amber.R, amber.G, amber.B));
+        FilteredCommitNoticeIcon.Foreground = GitXPalette.GetBrush(amber);
+        FilteredCommitNoticeText.Foreground = GitXPalette.TextPrimary(dark);
+        FilteredCommitNoticeText.Text = T(
+            $"待提交的 {review.TotalFileCount} 个文件中，{review.HiddenPaths.Length} 个被筛选隐藏",
+            $"Filtered out of view: {review.HiddenPaths.Length} of {review.TotalFileCount} to commit");
+        FilteredCommitShowAllBtn.Content = T("查看全部", "Show All");
+        FilteredCommitShowAllBtn.Foreground = GitXPalette.AccentBrush(dark);
+        FilteredCommitNoticeBanner.Visibility = Visibility.Visible;
+    }
+
+    private async Task<FilteredCommitDecision> ConfirmFilteredCommitDialogAsync(FilteredCommitReview review)
+    {
+        var dark = IsDark;
+        var amber = Color.FromArgb(255, 0xF5, 0x9E, 0x0B);
+        var count = review.HiddenPaths.Length;
+        var total = review.TotalFileCount;
+        string actionTitle = review.Amend
+            ? (review.Push ? T("修补并推送", "Amend & Push") : T("继续修补", "Amend"))
+            : (review.Push ? T("提交并推送", "Commit & Push") : T("继续提交", "Commit"));
+
+        var dialog = new ContentDialog
+        {
+            PrimaryButtonText = actionTitle,
+            SecondaryButtonText = T("查看全部文件", "Show All Files"),
+            CloseButtonText = T("取消", "Cancel"),
+            DefaultButton = ContentDialogButton.Primary
+        };
+        ConfigureSheetDialog(dialog, 480);
+
+        var body = new StackPanel { Spacing = 12, MinWidth = 440 };
+        body.Children.Add(SheetHeader(
+            T("确认提交范围", "Review Commit Scope"),
+            T($"本次将提交 {total} 个文件，其中以下 {count} 个被筛选隐藏。",
+                $"Files to commit: {total}. Hidden by the current filter: {count}."),
+            "\uE7BA",
+            amber));
+
+        var listStack = new StackPanel { Spacing = 6 };
+        foreach (var path in review.HiddenPaths)
+        {
+            listStack.Children.Add(new TextBlock
+            {
+                Text = path,
+                FontFamily = GitXPalette.MonoFont,
+                FontSize = 12,
+                Foreground = GitXPalette.TextPrimary(dark),
+                TextWrapping = TextWrapping.Wrap,
+                IsTextSelectionEnabled = true
+            });
+        }
+        body.Children.Add(new Border
+        {
+            Background = GitXPalette.CardBrush(dark),
+            BorderBrush = GitXPalette.BorderBrush(dark),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(11),
+            Padding = new Thickness(12),
+            Child = new ScrollViewer
+            {
+                MaxHeight = 240,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                Content = listStack
+            }
+        });
+
+        dialog.Content = body;
+        var result = await dialog.ShowAsync();
+        return result switch
+        {
+            ContentDialogResult.Primary => FilteredCommitDecision.Commit,
+            ContentDialogResult.Secondary => FilteredCommitDecision.ShowAll,
+            _ => FilteredCommitDecision.Cancel
+        };
+    }
+
     private Task CommitList() => CommitSpecificListAsync(ActiveProject.GroupOf(SelectedFile));
 
     private async Task CommitSpecificListAsync(string list)
@@ -489,17 +617,63 @@ public sealed partial class MainWindow
         var current = repo!;
         var files = shown.Changes.Where(c => project.GroupOf(c) == list && !project.IsProtected(c)).ToArray();
         if (files.Length == 0) throw new InvalidOperationException(T("该分组没有可提交文件", "No committable files in this list"));
+        var listFilteredReview = FilteredCommit.Evaluate(
+            shown, Filter.Text, files, c => ListName(project.GroupOf(c)), "changelists", amend: false, push: false);
+
         var message = new TextBox
         {
             Header = T("提交说明", "Message"), AcceptsReturn = true,
             Text = project.Drafts.GetValueOrDefault(list, list), MaxHeight = 120
         };
         var pushAfter = PushAfterCommitOption();
-        bool accepted = await Ask(ListName(list), Form(message,
-            Note(T("提交以下文件的全部工作区内容，包含未暂存部分。", "Commit full working copies including unstaged edits.")),
-            Note(string.Join("\n", files.Select(c => c.Path).Distinct())), pushAfter), T("只提交此组", "Commit only this list"));
+        var controls = new List<UIElement> { message };
+        if (listFilteredReview != null)
+        {
+            var warning = SheetWarningBanner(out var warningText);
+            SetSheetWarning(warning, warningText, T(
+                $"当前筛选隐藏了该组中 {listFilteredReview.HiddenPaths.Length} / {listFilteredReview.TotalFileCount} 个待提交文件：\n"
+                + string.Join("\n", listFilteredReview.HiddenPaths),
+                $"Current filter hides {listFilteredReview.HiddenPaths.Length} of {listFilteredReview.TotalFileCount} files in this list:\n"
+                + string.Join("\n", listFilteredReview.HiddenPaths)));
+            controls.Add(warning);
+        }
+        controls.Add(Note(T("提交以下文件的全部工作区内容，包含未暂存部分。", "Commit full working copies including unstaged edits.")));
+        controls.Add(Note(string.Join("\n", files.Select(c => c.Path).Distinct())));
+        controls.Add(pushAfter);
+
+        bool accepted;
+        bool showAll = false;
+        if (listFilteredReview != null && State.ConfirmFilteredCommit)
+        {
+            var dialog = new ContentDialog
+            {
+                XamlRoot = Shell.XamlRoot,
+                RequestedTheme = Shell.RequestedTheme,
+                Title = ListName(list),
+                Content = new ScrollViewer
+                {
+                    Content = Form([.. controls]),
+                    MaxHeight = Math.Clamp(Shell.ActualHeight - 210, 180, 560)
+                },
+                PrimaryButtonText = T("只提交此组", "Commit only this list"),
+                SecondaryButtonText = T("查看全部文件", "Show All Files"),
+                CloseButtonText = T("取消", "Cancel")
+            };
+            var result = await dialog.ShowAsync();
+            accepted = result == ContentDialogResult.Primary;
+            showAll = result == ContentDialogResult.Secondary;
+        }
+        else
+        {
+            accepted = await Ask(ListName(list), Form([.. controls]), T("只提交此组", "Commit only this list"));
+        }
         project.Drafts[list] = message.Text;
         Save();
+        if (showAll)
+        {
+            ShowAllCommitFiles();
+            return;
+        }
         if (!accepted) return;
         await RunGit(async () =>
         {

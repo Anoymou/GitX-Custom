@@ -75,6 +75,7 @@ public sealed class WorkspaceState
     public List<AIProfile> AIProfiles { get; init; } = [];
     public bool CheckUpdates { get; set; } = true;
     public bool AutoRefresh { get; set; } = true;
+    public bool ConfirmFilteredCommit { get; set; } = true;
     public string SkippedVersion { get; set; } = "";
     public string Theme { get; set; } = "Default";
     public string Language { get; set; } = "";
@@ -221,10 +222,13 @@ public sealed class WorkspaceState
             AIProfiles = AIProfiles.Select(p => p with { ApiKey = SecretStore.Protect(p.ApiKey) }).ToList(),
             CheckUpdates = CheckUpdates,
             AutoRefresh = AutoRefresh,
+            ConfirmFilteredCommit = ConfirmFilteredCommit,
             SkippedVersion = SkippedVersion,
             Theme = Theme,
             Language = Language,
             CommitLanguage = CommitLanguage,
+            DiffStyle = DiffStyle,
+            ImageDiffMode = ImageDiffMode,
             WindowWidth = WindowWidth,
             WindowHeight = WindowHeight,
             WindowMaximized = WindowMaximized,
