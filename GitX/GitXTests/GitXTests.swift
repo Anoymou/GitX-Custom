@@ -357,6 +357,64 @@ struct AppStoreGroupingTests {
         store.moveRepository(repoA.id, toGroup: nil)
         #expect(store.repositories.first { $0.id == repoA.id }?.groupId == nil)
     }
+
+    @Test func renamesGroupsWithValidationAndPersistence() throws {
+        let tempDir = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("GitXGroupRenameTest-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let persistence = RepoStorePersistence(baseDirectory: tempDir)
+        let store = AppStore(persistence: persistence)
+        let workGroup = RepositoryGroup(name: "Work", isExpanded: false, sortOrder: 0)
+        let toolsGroup = RepositoryGroup(name: "Tools", isExpanded: true, sortOrder: 1)
+        store.groups = [workGroup, toolsGroup]
+
+        let repo = SavedRepository(name: "Demo", path: "/tmp/demo", groupId: toolsGroup.id)
+        store.repositories = [repo]
+        store.saveCatalog()
+
+        // Duplicate check helper
+        #expect(store.hasGroup(named: "work"))
+        #expect(store.hasGroup(named: "  WORK  "))
+        #expect(store.hasGroup(named: "work", excluding: toolsGroup.id))
+        #expect(!store.hasGroup(named: "tools", excluding: toolsGroup.id))
+        #expect(!store.hasGroup(named: "   "))
+
+        // Empty / whitespace-only name rejected
+        #expect(store.renameGroup(toolsGroup.id, to: "   ") == false)
+        #expect(store.groups[1].name == "Tools")
+
+        // Duplicate name (case-insensitive) colliding with another group rejected with error toast
+        #expect(store.renameGroup(toolsGroup.id, to: "  work  ") == false)
+        #expect(store.groups[0].name == "Work")
+        #expect(store.groups[1].name == "Tools")
+        #expect(store.toast?.isError == true)
+
+        // Exact same name returns true without error
+        store.toast = nil
+        #expect(store.renameGroup(toolsGroup.id, to: "Tools") == true)
+        #expect(store.groups[1].name == "Tools")
+        #expect(store.toast == nil)
+
+        // Case-only rename on the same group succeeds
+        #expect(store.renameGroup(toolsGroup.id, to: "tools") == true)
+        #expect(store.groups[1].name == "tools")
+
+        // Trim whitespace & persist name while keeping metadata and repo association
+        #expect(store.renameGroup(workGroup.id, to: "  Company Projects  ") == true)
+        let reloaded = AppStore(persistence: persistence)
+        let reloadedWork = try #require(reloaded.groups.first { $0.id == workGroup.id })
+        #expect(reloadedWork.name == "Company Projects")
+        #expect(reloadedWork.isExpanded == false)
+        #expect(reloadedWork.sortOrder == 0)
+
+        let reloadedTools = try #require(reloaded.groups.first { $0.id == toolsGroup.id })
+        #expect(reloadedTools.name == "tools")
+        #expect(reloadedTools.isExpanded == true)
+        #expect(reloadedTools.sortOrder == 1)
+
+        #expect(reloaded.repositories.first { $0.id == repo.id }?.groupId == toolsGroup.id)
+    }
 }
 
 struct LargeUntrackedDiffTests {
