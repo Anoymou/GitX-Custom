@@ -79,7 +79,24 @@ public sealed class WorkspaceState
     public MergeDisplayOptions MergeDisplay { get; set; } = new();
     public string SkippedVersion { get; set; } = "";
     public string Theme { get; set; } = "Default";
+    public string RepoAccentMode { get; set; } = RepoAccent.PerRepositoryMode;
+    public int FixedRepoAccentIndex { get; set; } = RepoAccent.DefaultFixedIndex;
     public string Language { get; set; } = "";
+
+    public void SetRepoAccentMode(string? mode) =>
+        RepoAccentMode = RepoAccent.NormalizeMode(mode);
+
+    public void SetFixedRepoAccentIndex(int index)
+    {
+        RepoAccentMode = RepoAccent.FixedMode;
+        FixedRepoAccentIndex = RepoAccent.NormalizeIndex(index);
+    }
+
+    public int ResolveRepoAccentIndex(int repositoryAccentIndex) =>
+        RepoAccent.ResolveIndex(RepoAccentMode, FixedRepoAccentIndex, repositoryAccentIndex);
+
+    public int ResolveRepoAccentIndex(string repoName) =>
+        RepoAccent.ResolveIndexForName(RepoAccentMode, FixedRepoAccentIndex, repoName);
     public string CommitLanguage { get; set; } = "";
 
     [System.Text.Json.Serialization.JsonIgnore]
@@ -202,6 +219,8 @@ public sealed class WorkspaceState
         }
         foreach (var p in state.Projects)
             p.NormalizeHistoryLayout();
+        state.RepoAccentMode = RepoAccent.NormalizeMode(state.RepoAccentMode);
+        state.FixedRepoAccentIndex = RepoAccent.NormalizeIndex(state.FixedRepoAccentIndex);
         state.MergeDisplay ??= new();
         return state;
     }
@@ -228,6 +247,8 @@ public sealed class WorkspaceState
             MergeDisplay = MergeDisplay ?? new(),
             SkippedVersion = SkippedVersion,
             Theme = Theme,
+            RepoAccentMode = RepoAccent.NormalizeMode(RepoAccentMode),
+            FixedRepoAccentIndex = RepoAccent.NormalizeIndex(FixedRepoAccentIndex),
             Language = Language,
             CommitLanguage = CommitLanguage,
             DiffStyle = DiffStyle,
