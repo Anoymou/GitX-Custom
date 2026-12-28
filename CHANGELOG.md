@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Stage tracked files only (macOS & Windows)** — Add a "Stage Tracked Only" option beside "Stage All" (`git add -u`) that reviews tracked modifications and deletions while excluding untracked, conflicted, and protected changelist paths. Reuses the shared file scope review dialog and recomputes filtered-commit hidden warnings right after staging.
+
 - **Merged branch detection (macOS & Windows)** — Show Git reachability and verified GitHub PRs, distinguish later changes, and connect rewritten commits with optional dashed lines. Public lookups can be disabled independently of local checks.
 
 - **Filtered commit warning (macOS & Windows)** — The Changes and History composers show how many files in the commit are filtered out. Review their paths before committing, or disable the confirmation in General settings while keeping the warning.
