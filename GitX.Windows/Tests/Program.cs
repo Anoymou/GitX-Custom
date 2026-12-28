@@ -1242,6 +1242,8 @@ try
     await Git("branch", "-D", "feat-rb");
     await Git("branch", "-D", "base-rb");
 
+    await MergeAndFilterTests.Run(root, bridge, Git, Check);
+
     using var cancelled = new CancellationTokenSource();
     cancelled.Cancel();
     try { await repo.History(cancelled.Token); throw new Exception("Expected cancellation"); }
