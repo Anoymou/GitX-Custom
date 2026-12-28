@@ -12,8 +12,27 @@ public sealed partial class Project
     public HashSet<string> CollapsedLists { get; init; } = [];
     public string GroupOf(Change c) => Assignments.GetValueOrDefault(c.Path)
         ?? (c.Original == null ? null : Assignments.GetValueOrDefault(c.Original)) ?? "";
-    public bool IsProtected(Change c) => GroupOf(c) == Protected ||
-        (c.Original != null && Assignments.GetValueOrDefault(c.Original) == Protected);
+
+    public bool IsPathProtected(string path)
+    {
+        if (string.IsNullOrEmpty(path)) return false;
+        var normalized = path.Replace('\\', '/');
+        if (Assignments.TryGetValue(normalized, out var group) && group == Protected) return true;
+        if (normalized != path && Assignments.TryGetValue(path, out var rawGroup) && rawGroup == Protected) return true;
+        foreach (var (key, value) in Assignments)
+        {
+            if (value != Protected || string.IsNullOrEmpty(key)) continue;
+            var normalizedKey = key.Replace('\\', '/');
+            if (normalizedKey.EndsWith('/') && normalized.StartsWith(normalizedKey, StringComparison.Ordinal))
+                return true;
+            if (string.Equals(normalizedKey, normalized, StringComparison.Ordinal))
+                return true;
+        }
+        return false;
+    }
+
+    public bool IsProtected(Change c) =>
+        IsPathProtected(c.Path) || (c.Original != null && IsPathProtected(c.Original));
 
     public void AddList(string name)
     {
