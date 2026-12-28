@@ -25,6 +25,7 @@ struct GitBranch: Identifiable, Hashable, Sendable {
     let lastCommitHash: String
     let lastCommitSubject: String
     let lastCommitDate: Date?
+    var tipOID: String = ""
 }
 
 enum BranchCreationSource {

@@ -1012,7 +1012,7 @@ enum GitService {
 
     static func branches(at path: String) async throws -> [GitBranch] {
         let sep = "\u{1f}"
-        let format = "%(refname:short)\(sep)%(refname)\(sep)%(HEAD)\(sep)%(upstream:short)\(sep)%(upstream:track)\(sep)%(objectname:short)\(sep)%(contents:subject)\(sep)%(committerdate:unix)\(sep)%(upstream)\(sep)%(symref)"
+        let format = "%(refname:short)\(sep)%(refname)\(sep)%(HEAD)\(sep)%(upstream:short)\(sep)%(upstream:track)\(sep)%(objectname:short)\(sep)%(contents:subject)\(sep)%(committerdate:unix)\(sep)%(upstream)\(sep)%(symref)\(sep)%(objectname)"
         let result = try await GitRunner.shared.run(
             args: ["for-each-ref", "--format=\(format)", "refs/heads", "refs/remotes"],
             in: path,
@@ -1048,7 +1048,8 @@ enum GitService {
                 behind: behind,
                 lastCommitHash: fields[5],
                 lastCommitSubject: fields[6],
-                lastCommitDate: ts.map { Date(timeIntervalSince1970: $0) }
+                lastCommitDate: ts.map { Date(timeIntervalSince1970: $0) },
+                tipOID: fields.count > 10 ? fields[10] : ""
             ))
         }
         return list.sorted { lhs, rhs in
