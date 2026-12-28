@@ -139,7 +139,8 @@ struct ChangesView: View {
                                             staged: false,
                                             accent: Color(hex: 0xF06A4E),
                                             bulkTitle: lang.t("全部暂存", "Stage All"),
-                                            bulkAction: { Task { await model.stageAll() } }
+                                            bulkAction: { Task { await model.stageAll() } },
+                                            showsStageMenu: model.hasUnstagedChanges
                                         )
                                     }
                                 }
@@ -346,6 +347,27 @@ struct ChangesView: View {
                 withAnimation(.easeOut(duration: 0.16)) {
                     model.setAllChangeListsCollapsed(true)
                 }
+            }))
+
+            entries.append(.divider())
+        } else if model.hasUnstagedChanges {
+            let trackedCount = model.stageTrackedReview.totalToStageCount
+            entries.append(.action(GlassMenuAction(
+                title: trackedCount > 0
+                    ? lang.t("仅暂存已跟踪文件 (\(trackedCount))...", "Stage Tracked Only (\(trackedCount))...")
+                    : lang.t("仅暂存已跟踪文件...", "Stage Tracked Only..."),
+                icon: "checkmark.circle",
+                tint: Color(hex: 0xF06A4E)
+            ) {
+                model.requestStageTracked()
+            }))
+
+            entries.append(.action(GlassMenuAction(
+                title: lang.t("全部暂存", "Stage All"),
+                icon: "plus.circle",
+                tint: Color(hex: 0x10B981)
+            ) {
+                Task { await model.stageAll() }
             }))
 
             entries.append(.divider())
@@ -1291,7 +1313,8 @@ struct ChangesView: View {
         staged: Bool,
         accent: Color,
         bulkTitle: String,
-        bulkAction: @escaping () -> Void
+        bulkAction: @escaping () -> Void,
+        showsStageMenu: Bool = false
     ) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
@@ -1307,7 +1330,14 @@ struct ChangesView: View {
                         .background(accent.opacity(0.14), in: Capsule())
                 }
                 Spacer()
-                if !files.isEmpty {
+                if showsStageMenu {
+                    StageAllMenuControl(
+                        accent: accent,
+                        trackedCount: model.stageTrackedReview.totalToStageCount,
+                        onStageAll: bulkAction,
+                        onStageTracked: { model.requestStageTracked() }
+                    )
+                } else if !files.isEmpty {
                     Button(bulkTitle, action: bulkAction)
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(accent)
@@ -1405,6 +1435,60 @@ struct ChangesView: View {
 
     private func badgeColor(for kind: GitChangeKind) -> Color {
         GitXTheme.changeKindColor(kind, scheme: scheme)
+    }
+}
+
+struct StageAllMenuControl: View {
+    let accent: Color
+    var compact: Bool = false
+    let trackedCount: Int
+    let onStageAll: () -> Void
+    let onStageTracked: () -> Void
+    @Environment(\.appLanguage) private var lang
+
+    private var trackedTitle: String {
+        trackedCount > 0
+            ? lang.t("仅暂存已跟踪文件 (\(trackedCount))...", "Stage Tracked Only (\(trackedCount))...")
+            : lang.t("仅暂存已跟踪文件...", "Stage Tracked Only...")
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Button(lang.t("全部暂存", "Stage All"), action: onStageAll)
+                .font(.system(size: compact ? 10.5 : 11, weight: .semibold))
+                .foregroundStyle(accent)
+                .padding(.leading, compact ? 8 : 9)
+                .padding(.trailing, compact ? 5 : 6)
+                .padding(.vertical, compact ? 3 : 3.5)
+                .buttonStyle(.plain)
+                .fixedSize()
+
+            Rectangle()
+                .fill(accent.opacity(0.28))
+                .frame(width: 1, height: compact ? 11 : 12)
+
+            Menu {
+                Button(action: onStageTracked) {
+                    Label(trackedTitle, systemImage: "checkmark.circle")
+                }
+                Button(action: onStageAll) {
+                    Label(lang.t("全部暂存", "Stage All"), systemImage: "plus.circle")
+                }
+            } label: {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: compact ? 8 : 8.5, weight: .bold))
+                    .foregroundStyle(accent)
+                    .padding(.leading, compact ? 4 : 5)
+                    .padding(.trailing, compact ? 6 : 7)
+                    .padding(.vertical, compact ? 3 : 3.5)
+                    .contentShape(Rectangle())
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help(lang.t("更多暂存选项", "More staging options"))
+        }
+        .background(accent.opacity(0.12), in: Capsule())
     }
 }
 

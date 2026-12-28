@@ -607,6 +607,70 @@ enum GitService {
         try await GitRunner.shared.run(args: ["add", "-A"], in: path)
     }
 
+    static func stageTrackedFiles(
+        at path: String,
+        review: StageTrackedReview,
+        protectedPaths: Set<String> = []
+    ) async throws {
+        guard review.canStage else {
+            throw GitError.commandFailed(
+                args: ["add", "-u"],
+                exitCode: 1,
+                stderr: L10n.t("没有可暂存的已跟踪修改或删除。", "No tracked modifications or deletions to stage.")
+            )
+        }
+
+        let current = try await workingChanges(at: path)
+        let live = StageTrackedReview.evaluate(
+            changes: current.changes,
+            protectedPaths: protectedPaths,
+            filterQuery: "",
+            branch: current.branch,
+            head: current.headOID,
+            isDetachedHead: current.isDetachedHead
+        )
+        guard live.scopeMatches(review) else {
+            throw GitError.commandFailed(
+                args: ["add", "-u"],
+                exitCode: 1,
+                stderr: L10n.t(
+                    "暂存范围或文件状态已变化，请重新检查后再暂存。",
+                    "The staging scope or file status changed. Review it before staging again."
+                )
+            )
+        }
+
+        var seen = Set<String>()
+        var paths: [String] = []
+        for file in review.filesToStage {
+            let item = file.path
+            guard !item.hasSuffix("/"),
+                  !PathProtection.matches(item, oldPath: file.oldPath, protectedPaths: protectedPaths) else {
+                throw GitError.commandFailed(
+                    args: ["add", "-u"],
+                    exitCode: 1,
+                    stderr: L10n.t(
+                        "路径受保护或需要展开目录，请检查：\(item)",
+                        "Protected path or unexpanded directory. Review \(item)."
+                    )
+                )
+            }
+            if seen.insert(item).inserted {
+                paths.append(item)
+            }
+        }
+        guard !paths.isEmpty else { return }
+
+        let batchSize = 100
+        var start = 0
+        while start < paths.count {
+            let end = min(start + batchSize, paths.count)
+            let chunk = Array(paths[start..<end])
+            try await GitRunner.shared.run(args: ["--literal-pathspecs", "add", "-u", "--"] + chunk, in: path)
+            start = end
+        }
+    }
+
     static func unstageAll(at path: String) async throws {
         let result = try await GitRunner.shared.run(args: ["reset", "HEAD"], in: path, allowFailure: true)
         if !result.succeeded {

@@ -98,6 +98,9 @@ struct RepositoryWorkspaceView: View {
         .sheet(item: $model.pendingFilteredCommit) { review in
             FilteredCommitSheet(model: model, review: review)
         }
+        .sheet(item: $model.pendingStageTracked) { review in
+            StageTrackedReviewSheet(model: model, review: review)
+        }
         .sheet(item: $model.pendingPush) { choice in
             BranchPushSheet(model: model, choice: choice)
         }

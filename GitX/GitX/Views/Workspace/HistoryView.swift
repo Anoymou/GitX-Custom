@@ -889,16 +889,14 @@ struct HistoryView: View {
                         }
                         .buttonStyle(.plain)
                         .help(lang.t("新建变更列表", "New Changelist"))
-                    } else if !model.unstagedFiles.isEmpty {
-                        Button(lang.t("全部暂存", "Stage All")) {
-                            Task { await model.stageAll() }
-                        }
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(Color(hex: 0xF06A4E))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(Color(hex: 0xF06A4E).opacity(0.12), in: Capsule())
-                        .buttonStyle(.plain)
+                    } else if model.hasUnstagedChanges {
+                        StageAllMenuControl(
+                            accent: Color(hex: 0xF06A4E),
+                            compact: true,
+                            trackedCount: model.stageTrackedReview.totalToStageCount,
+                            onStageAll: { Task { await model.stageAll() } },
+                            onStageTracked: { model.requestStageTracked() }
+                        )
                     }
 
                     Button(lang.t("完整视图", "Full View")) {
