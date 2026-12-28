@@ -20,6 +20,7 @@ struct SidebarView: View {
     @State private var dropTargetRepoId: UUID?
     @State private var expandedWorktreeParentIds: Set<UUID> = []
     @State private var sidebarRemoveTarget: SidebarRemoveWorktreeTarget?
+    @State private var renamingGroup: RepositoryGroup?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -218,6 +219,7 @@ struct SidebarView: View {
                                 Text(group.name)
                                     .font(.system(size: 11.5, weight: .semibold))
                                     .foregroundStyle(isGroupTargeted ? Color(hex: 0x3B82F6) : .primary.opacity(0.8))
+                                    .lineLimit(1)
 
                                 Spacer()
 
@@ -262,6 +264,10 @@ struct SidebarView: View {
                                 )
                             )
                             .glassActions {
+                                Button(lang.t("重命名分组...", "Rename Group..."), systemImage: "pencil") {
+                                    renamingGroup = group
+                                }
+                                Divider()
                                 Button(lang.t("删除分组（保留仓库）", "Delete Group (Keep Repos)"), systemImage: "trash", role: .destructive) {
                                     store.deleteGroup(group.id)
                                 }
@@ -430,6 +436,9 @@ struct SidebarView: View {
         }
         .sheet(item: $sidebarRemoveTarget) { target in
             RemoveWorktreeSheet(model: target.model, worktree: target.worktree)
+        }
+        .sheet(item: $renamingGroup) { group in
+            RenameGroupSheet(group: group)
         }
     }
 
