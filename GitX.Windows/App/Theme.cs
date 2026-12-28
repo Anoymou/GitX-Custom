@@ -1,3 +1,4 @@
+using GitX.Client;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -37,6 +38,14 @@ internal static class GitXPalette
     private static readonly Dictionary<(uint ColorKey, bool Dark), RadialGradientBrush> AmbientPrimaryCache = [];
     private static readonly LinearGradientBrush?[] RepoGradientCache = new LinearGradientBrush?[AccentPairs.Length];
     private static readonly SolidColorBrush?[] GraphBrushCache = new SolidColorBrush?[GraphColors.Length];
+    private static string repoAccentMode = RepoAccent.PerRepositoryMode;
+    private static int fixedRepoAccentIndex = RepoAccent.DefaultFixedIndex;
+
+    public static void ConfigureRepoAccent(string? mode, int fixedIndex)
+    {
+        repoAccentMode = RepoAccent.NormalizeMode(mode);
+        fixedRepoAccentIndex = RepoAccent.NormalizeIndex(fixedIndex);
+    }
     private static LinearGradientBrush? heroOverviewGradient, heroStatsGradient;
     private static LinearGradientBrush? sidebarLightGradient, sidebarDarkGradient;
     private static RadialGradientBrush? ambientSecondaryLight, ambientSecondaryDark;
@@ -72,18 +81,32 @@ internal static class GitXPalette
         }
     }
 
-    public static (Color Start, Color End) RepoGradientPair(string name) =>
-        AccentPairs[StableHash(name) % AccentPairs.Length];
+    public static (Color Start, Color End) AccentPair(int index) =>
+        AccentPairs[RepoAccent.NormalizeIndex(index)];
 
-    public static Color RepoBadgeColor(string name) => RepoGradientPair(name).Start;
+    public static Color AccentColor(int index) => AccentPair(index).Start;
 
-    public static LinearGradientBrush RepoGradientBrush(string name)
+    public static LinearGradientBrush AccentGradientBrush(int index)
     {
-        int idx = StableHash(name) % AccentPairs.Length;
+        int idx = RepoAccent.NormalizeIndex(index);
         if (RepoGradientCache[idx] is { } cached) return cached;
         var (s, e) = AccentPairs[idx];
         return RepoGradientCache[idx] = MakeGradient(s, e);
     }
+
+    public static int ResolvedRepoAccentIndex(string name) =>
+        RepoAccent.ResolveIndexForName(repoAccentMode, fixedRepoAccentIndex, name);
+
+    public static (Color Start, Color End) RepoGradientPair(string name) =>
+        AccentPair(ResolvedRepoAccentIndex(name));
+
+    public static Color RepoBadgeColor(string name) => RepoGradientPair(name).Start;
+
+    public static LinearGradientBrush RepoGradientBrush(string name) =>
+        AccentGradientBrush(ResolvedRepoAccentIndex(name));
+
+    public static Color ChangelistBadgeColor(string name) =>
+        AccentPair(RepoAccent.StableHashIndex(name)).Start;
 
     public static LinearGradientBrush HeroGradient(bool isStats) => isStats
         ? heroStatsGradient ??= MakeGradient(Color.FromArgb(255, 0x28, 0xB8, 0x7E), Color.FromArgb(255, 0x15, 0x80, 0x58))

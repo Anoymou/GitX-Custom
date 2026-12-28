@@ -1243,6 +1243,7 @@ try
     await Git("branch", "-D", "base-rb");
 
     await MergeAndFilterTests.Run(root, bridge, Git, Check);
+    RepoAccentTests.Run(root, Check);
 
     using var cancelled = new CancellationTokenSource();
     cancelled.Cancel();

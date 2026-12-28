@@ -155,7 +155,7 @@ public sealed partial class MainWindow
                 ? Color.FromArgb(255, 0xF5, 0x9E, 0x0B)
                 : key.Length == 0
                     ? GitXPalette.AccentBrush(dark).Color
-                    : GitXPalette.RepoBadgeColor(key);
+                    : GitXPalette.ChangelistBadgeColor(key);
             ChangesListHost.Children.Add(BuildChangeGroupCard(
                 key, ListName(key), tint, members, isCustom, isProtected, isStagingMode: false, null, null));
         }
