@@ -197,10 +197,17 @@ internal static class MergeAndFilterTests
             };
             foreach (var a in args) start.ArgumentList.Add(a);
             using var p = System.Diagnostics.Process.Start(start)!;
-            var stdout = await p.StandardOutput.ReadToEndAsync();
-            await p.WaitForExitAsync();
-            if (p.ExitCode != 0) throw new IOException($"git {string.Join(' ', args)} failed");
-            return stdout.TrimEnd('\r', '\n');
+            var stdoutTask = p.StandardOutput.ReadToEndAsync();
+            var stderrTask = p.StandardError.ReadToEndAsync();
+            await Task.WhenAll(stdoutTask, stderrTask, p.WaitForExitAsync());
+            if (p.ExitCode != 0)
+            {
+                var err = stderrTask.Result.Trim();
+                throw new IOException(string.IsNullOrEmpty(err)
+                    ? $"git {string.Join(' ', args)} failed ({p.ExitCode})"
+                    : $"git {string.Join(' ', args)} failed ({p.ExitCode}): {err}");
+            }
+            return stdoutTask.Result.TrimEnd('\r', '\n');
         }
 
         async Task<string> PrepareRepo(string name, int count = 3)

@@ -192,7 +192,7 @@ public sealed partial class MainWindow
             "If finished, review local commits and worktrees before manual cleanup.");
     }
 
-    private UIElement BuildMergeBadge(BranchMerge info, MergeBadgeStyle style, string? branchName = null)
+    private FrameworkElement BuildMergeBadge(BranchMerge info, MergeBadgeStyle style, string? branchName = null)
     {
         var dark = IsDark;
         var hint = MergeBadgeHint(info);

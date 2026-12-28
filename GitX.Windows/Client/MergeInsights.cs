@@ -496,7 +496,7 @@ public sealed partial class Repository
             token).ConfigureAwait(false);
         if (refsRaw == null) return result;
 
-        var reachable = new HashSet<string>(refsRaw.Split('\n', StringSplitOptions.RemoveEmptyEntries), StringComparer.Ordinal);
+        var reachable = new HashSet<string>(refsRaw.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries), StringComparer.Ordinal);
         foreach (var branch in catalog.Local)
         {
             if (string.Equals(branch.Name, baseBranch.Name, StringComparison.Ordinal)) continue;
@@ -564,7 +564,7 @@ public sealed partial class Repository
                 && await TryGitNoLazy(["rev-list", "--count", "--first-parent", $"{pr.Base}..{pr.Result}"], token).ConfigureAwait(false) == count.Value.ToString(CultureInfo.InvariantCulture)
                 && await IsAncestorOrEqual(pr.Result, pr.Base, token).ConfigureAwait(false)
                 && await TryGitNoLazy(["cherry", pr.Result, pr.Head, pr.Base], token).ConfigureAwait(false) is { } cherry
-                && cherry.Split('\n').Count(l => l.StartsWith("- ", StringComparison.Ordinal)) == count.Value)
+                && cherry.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).Count(l => l.StartsWith("- ", StringComparison.Ordinal)) == count.Value)
             {
                 method = BranchMergeMethod.Rebase;
             }
