@@ -28,12 +28,14 @@ Legacy macOS Git clients like Sourcetree often suffer from dated interfaces and 
 
 ### Four Key Advantages
 
-1. **Ultra-Low Memory Footprint (10×–18× Less RAM)** — Typically uses only **~76–100+ MB** across multiple open repositories, compared to **1.43 GB** in Sourcetree under the same workload.
+1. **Low memory footprint** — The macOS example below shows GitX in the **100 MB+** range at **115 MB**.
 2. **True Native macOS Frosted-Glass Experience** — Zero Electron overhead; features ambient canvas accents, Light / Dark / System themes (`⇧⌘D`), custom per-repo icons, native `NSVisualEffectView` frosted-glass context menus & confirmation sheets, and universal Apple Silicon + Intel builds.
 3. **Full Coverage of Everyday & Advanced Workflows** — Browser-grade multi-tab/multi-window tear-off, IDEA-style changelists, Git Worktree parallel development, visual merge conflict resolution, File History / Git Blame / full historical file trees, revision comparison, and contribution heatmaps in one cohesive app.
 4. **100% Native System `git` & Zero-Friction Onboarding** — Runs non-sandboxed directly on top of your system `git` CLI (seamlessly honoring SSH keys/agents, GPG signing, `~/.gitconfig`, Git Hooks, and LFS), with **one-click Sourcetree migration**, instant bilingual UI, and zero-dependency auto-updates.
 
-### Measured Memory Usage: GitX vs. Sourcetree
+### Memory usage snapshots on macOS
+
+Each screenshot captures one reading. Memory use varies with repository size, the number of open repositories, and the operation in progress.
 
 <table>
   <tr>
@@ -42,8 +44,8 @@ Legacy macOS Git clients like Sourcetree often suffer from dated interfaces and 
   </tr>
   <tr>
     <td align="center">
-      <img src="docs/images/memory-gitx.png" alt="GitX Memory Usage: 76 MB" width="400"><br/>
-      <strong>76 MB</strong>
+      <img src="docs/images/memory-gitx.png" alt="GitX Memory Usage: 115 MB" width="400"><br/>
+      <strong>115 MB</strong>
     </td>
     <td align="center">
       <img src="docs/images/memory-sourcetree.png" alt="Sourcetree Memory Usage: 1.43 GB" width="400"><br/>
@@ -56,7 +58,7 @@ Legacy macOS Git clients like Sourcetree often suffer from dated interfaces and 
 
 | Feature | GitX | Sourcetree |
 | :--- | :--- | :--- |
-| **Memory Usage** | **~76–100+ MB** (measured at 76 MB) | **1.43 GB** in the same workload |
+| **Memory Usage** | **100 MB+** (115 MB shown) | **1.43 GB** shown |
 | **UI & Theming** | Modern frosted-glass UI, glass context menus & dialogs, Light/Dark/System themes, custom repo icons | Legacy desktop layout |
 | **Changelists & Patches** | IDEA-style file changelists, "Do Not Commit" protection, exclusive group commit, collapsible file tree & Unified Patch export | Staging area only |
 | **Multi-Window & Tabs** | Pinned tabs, `⌃Tab` MRU switch, drag-to-tear-off windows, cross-window tab transfer & double-click titlebar zoom | Standard window tabs |

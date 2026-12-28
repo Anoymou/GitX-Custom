@@ -28,12 +28,14 @@
 
 ### 四大核心优势
 
-1. **极致低内存占用（省 10～18 倍）** — 日常多仓库常驻仅约 **76–100+ MB**，对比 Sourcetree 同等场景下的 **1.43 GB** 大幅降低资源开销，开几十个项目也不卡顿。
+1. **轻量内存占用** — macOS 上的实测示例为 **100 MB+**，下图中 GitX 占用 **115 MB**。
 2. **纯原生 macOS 现代毛玻璃体验** — 不是套壳网页，提供柔和环境光配色、浅色 / 深色 / 跟随系统主题（`⇧⌘D`）、自定义项目图标、`NSVisualEffectView` 毛玻璃悬浮菜单与确认弹窗，并原生支持 Apple Silicon 与 Intel 双架构（Universal）。
 3. **覆盖日常与专业全流程** — 浏览器级多标签与撕离多窗口、IDEA 风格变更列表、Worktree 多分支并行开发、可视化合并冲突解决、文件历史 / Git Blame / 历史完整文件树、任意版本对比与提交热力图，一个应用全搞定。
 4. **100% 兼容系统原生 `git` & 零成本上手** — 非沙盒直调本机 `git` CLI，无缝沿用 SSH 密钥/代理、GPG 签名、`~/.gitconfig`、Git Hooks 与 LFS；支持**一键导入 Sourcetree 仓库与分组**，中英文双语实时切换，自带零依赖自动更新。
 
-### 实测内存对比：GitX vs. Sourcetree
+### macOS 内存占用示例
+
+两张截图分别记录 GitX 和 Sourcetree 在某一时刻的内存占用。实际用量会随仓库规模、打开的仓库数量和当前操作变化。
 
 <table>
   <tr>
@@ -42,8 +44,8 @@
   </tr>
   <tr>
     <td align="center">
-      <img src="docs/images/memory-gitx.png" alt="GitX 内存占用：76 MB" width="400"><br/>
-      <strong>76 MB</strong>
+      <img src="docs/images/memory-gitx.png" alt="GitX 内存占用：115 MB" width="400"><br/>
+      <strong>115 MB</strong>
     </td>
     <td align="center">
       <img src="docs/images/memory-sourcetree.png" alt="Sourcetree 内存占用：1.43 GB" width="400"><br/>
@@ -56,7 +58,7 @@
 
 | 对比维度 | GitX | Sourcetree |
 | :--- | :--- | :--- |
-| **内存占用** | **约 76–100+ MB**（实测 76 MB） | 同等场景下高达 **1.43 GB** |
+| **内存占用** | **100 MB+**（截图为 115 MB） | 截图为 **1.43 GB** |
 | **界面与主题** | 现代毛玻璃视觉、悬浮菜单与确认弹窗、浅色/深色/系统主题、自定义仓库图标 | 传统桌面界面 |
 | **变更列表与补丁** | IDEA 风格变更列表、不提交保护、按组独占提交、可折叠目录树与 Unified Patch 导出 | 仅传统暂存区 |
 | **多窗口与标签** | 固定置顶标签、`⌃Tab` 秒切最近项目、拖拽撕离独立窗口、跨窗移入与双击标题栏最大化/还原 | 常规窗口标签页 |
