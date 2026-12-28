@@ -13,8 +13,28 @@ enum GitXTheme {
         (Color(hex: 0x5B6DF2), Color(hex: 0x3C49C9), "靛蓝")
     ]
 
+    static let defaultFixedAccentIndex = 1
+
+    static func normalizedAccentIndex(_ index: Int) -> Int {
+        abs(index) % accentPairs.count
+    }
+
+    static func accentName(for index: Int, language: AppLanguage = L10n.current) -> String {
+        switch normalizedAccentIndex(index) {
+        case 0: return language.t("珊瑚橙红", "Coral Red")
+        case 1: return language.t("钴蓝", "Cobalt Blue")
+        case 2: return language.t("琥珀橙", "Amber Orange")
+        case 3: return language.t("翡翠绿", "Emerald Green")
+        case 4: return language.t("青碧", "Teal")
+        case 5: return language.t("紫罗兰", "Violet")
+        case 6: return language.t("玫粉", "Rose Pink")
+        case 7: return language.t("靛蓝", "Indigo")
+        default: return language.t("钴蓝", "Cobalt Blue")
+        }
+    }
+
     static func accentGradient(for index: Int) -> LinearGradient {
-        let pair = accentPairs[abs(index) % accentPairs.count]
+        let pair = accentPairs[normalizedAccentIndex(index)]
         return LinearGradient(
             colors: [pair.start, pair.end],
             startPoint: .topLeading,
@@ -23,7 +43,7 @@ enum GitXTheme {
     }
 
     static func accentColor(for index: Int) -> Color {
-        accentPairs[abs(index) % accentPairs.count].start
+        accentPairs[normalizedAccentIndex(index)].start
     }
 
     static func graphLaneColor(_ index: Int) -> Color {
