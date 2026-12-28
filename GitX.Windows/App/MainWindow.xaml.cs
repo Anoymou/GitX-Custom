@@ -350,6 +350,7 @@ public sealed partial class MainWindow : Window
     private void SetTopMode(string mode, bool refresh = true)
     {
         bool changed = topMode != mode;
+        if (mode != "workspace") workspaceRefresh?.Cancel();
         topMode = mode;
         DashboardView.Visibility = mode == "dashboard" ? Visibility.Visible : Visibility.Collapsed;
         StatsView.Visibility = mode == "stats" ? Visibility.Visible : Visibility.Collapsed;
@@ -384,7 +385,7 @@ public sealed partial class MainWindow : Window
         if (changed) ScheduleMemoryTrim();
         if (!refresh || repo == null) return;
         if (tab == "history") ApplyHistoryLayout();
-        if (tab == "branches") _ = Execute(RenderBranchesView);
+        if (tab == "branches") _ = Execute(() => RefreshBranchViews());
         else if (tab == "stats") _ = Execute(() => LoadStatsInto(RepoStatsHost, false));
         else Populate();
     }
@@ -479,7 +480,7 @@ public sealed partial class MainWindow : Window
         }
         else if (repo != null)
         {
-            _ = RenderBranchDrawer();
+            _ = RefreshBranchViews();
         }
     }
 
@@ -507,11 +508,9 @@ public sealed partial class MainWindow : Window
         if (topMode == "workspace" && repo != null)
         {
             DrawTabs();
-            if (branchDrawerVisible) _ = RenderBranchDrawer();
-            else BranchDrawerHost.Children.Clear();
-            if (workspaceTab == "branches") _ = RenderBranchesView();
-            else if (workspaceTab == "stats") _ = LoadStatsInto(RepoStatsHost, false);
-            else Populate();
+            _ = RefreshBranchViews();
+            if (workspaceTab == "stats") _ = LoadStatsInto(RepoStatsHost, false);
+            else if (workspaceTab != "branches") Populate();
         }
         else if (topMode == "dashboard")
         {
@@ -557,7 +556,7 @@ public sealed partial class MainWindow : Window
 
     private async void RefreshClicked(object sender, RoutedEventArgs args)
     {
-        if (repo != null) await Execute(() => Load(repo));
+        await RefreshWorkspace();
     }
 
     private async void FetchQuickClicked(object sender, RoutedEventArgs args)
@@ -658,6 +657,11 @@ public sealed partial class MainWindow : Window
     private async Task Execute(Func<Task> action)
     {
         if (busy) return;
+        if (workspaceRefresh != null)
+        {
+            workspaceRefresh.Cancel();
+            QueueRefresh();
+        }
         busy = true;
         SetControlsEnabled(false);
         Spinner.IsActive = true;
@@ -672,21 +676,33 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private async Task Load(Repository candidate)
+    private async Task Load(Repository candidate, CancellationToken? refreshToken = null)
     {
-        var token = lifetime.Token;
+        var token = refreshToken ?? lifetime.Token;
+        bool refreshing = refreshToken.HasValue;
         bool switching = repo?.Root != candidate.Root;
         if (switching) historyLimit = 200;
         var operationTask = candidate.Operation(token);
-        var status = await candidate.Status(token);
-        var log = await candidate.History(token, historyLimit);
-        operation = await operationTask;
-        bool pausedForEdit = operation == "rebase" && !status.Changes.Any(c => c.Conflict)
+        var statusTask = candidate.Status(token);
+        var historyTask = candidate.History(token, historyLimit);
+        await Task.WhenAll(operationTask, statusTask, historyTask);
+        var status = await statusTask;
+        var log = await historyTask;
+        var nextOperation = await operationTask;
+        bool pausedForEdit = nextOperation == "rebase" && !status.Changes.Any(c => c.Conflict)
             && await candidate.IsRebasePausedForEditAsync(token);
+        var branches = refreshing ? await RefreshBranchViews(refreshToken) : null;
         token.ThrowIfCancellationRequested();
+        if (refreshing && (repo != candidate || topMode != "workspace")) return;
+        bool sameHistory = refreshing && WorkspaceRefresh.SameHistory(commits, log);
+        bool sameChanges = refreshing && snapshot != null && snapshot.Changes.SequenceEqual(status.Changes);
+        operation = nextOperation;
         if (switching)
         {
             ResetMergeInsights();
+            branchSnapshot = null;
+            BranchDrawerHost.Children.Clear();
+            BranchesHost.Children.Clear();
             SaveDraft();
             pinnedCompareBase = null;
             selectedCommitHash = null;
@@ -699,22 +715,25 @@ public sealed partial class MainWindow : Window
         }
         if (switching) CancelBranchDrag();
         repo = candidate;
-        ApplyBranchDrawerWidth();
         snapshot = status;
         commits = log;
-        var displayName = State.Remember(repo.Root).Name;
-        Title = $"GitX  —  {displayName}";
-        RepoAvatar.Content = GitXPalette.CreateRepoAvatar(displayName, 36);
-        RepoName.Text = displayName;
+        if (!refreshing)
+        {
+            ApplyBranchDrawerWidth();
+            var displayName = State.Remember(repo.Root).Name;
+            Title = $"GitX  —  {displayName}";
+            RepoAvatar.Content = GitXPalette.CreateRepoAvatar(displayName, 36);
+            RepoName.Text = displayName;
+            RepoPath.Text = repo.Root;
+        }
         RepoBranchText.Text = status.Branch;
-        RepoPath.Text = repo.Root;
         var total = status.Changes.Select(c => c.Path).Distinct().Count();
-        repoSummaries[repo.Root] = new RepoSummary(repo.Root, true, status.Branch, total,
-            status.Changes.Count(c => c.Conflict),
-            repoSummaries.GetValueOrDefault(repo.Root)?.Ahead ?? 0,
-            repoSummaries.GetValueOrDefault(repo.Root)?.Behind ?? 0,
+        var previousSummary = repoSummaries.GetValueOrDefault(repo.Root);
+        var summary = new RepoSummary(repo.Root, true, status.Branch, total,
+            status.Changes.Count(c => c.Conflict), previousSummary?.Ahead ?? 0, previousSummary?.Behind ?? 0,
             log.FirstOrDefault()?.Subject ?? "",
             log.FirstOrDefault()?.Timestamp ?? 0);
+        repoSummaries[repo.Root] = summary;
         TabChangesBtn.Content = T($"文件状态 ({total})", $"Changes ({total})");
         TabHistoryBtn.Content = T($"提交历史 ({log.Length})", $"History ({log.Length})");
         LoadMoreHistoryBtn.Visibility = log.Length >= historyLimit ? Visibility.Visible : Visibility.Collapsed;
@@ -750,10 +769,13 @@ public sealed partial class MainWindow : Window
             Notice.Text = T($"工作区干净   ·   最近 {log.Length} 条提交", $"Clean working tree   ·   {log.Length} recent commits");
         }
         UpdateOperationBanner(status, pausedForEdit);
-        SetTopMode("workspace", refresh: false);
-        SetWorkspaceTab(workspaceTab, refresh: false);
-        ApplyHistoryLayout();
-        UpdateAmbientCanvas();
+        if (!refreshing)
+        {
+            SetTopMode("workspace", refresh: false);
+            SetWorkspaceTab(workspaceTab, refresh: false);
+            ApplyHistoryLayout();
+        }
+        else UpdateActions();
         if (switching)
         {
             ActivateTab(candidate.Root);
@@ -761,15 +783,23 @@ public sealed partial class MainWindow : Window
         }
         else
         {
-            DrawTabs();
-            RenderSidebar();
+            if (!refreshing) DrawTabs();
+            if (!refreshing || summary != previousSummary) RenderSidebar();
         }
-        if (branchDrawerVisible) await RenderBranchDrawer();
-        else BranchDrawerHost.Children.Clear();
-        if (workspaceTab == "branches") await RenderBranchesView();
-        else if (workspaceTab == "stats") await LoadStatsInto(RepoStatsHost, false);
-        else Populate();
-        _ = LoadMergeInsightsAsync(candidate);
+        if (!refreshing) branches = await RefreshBranchViews();
+        if (workspaceTab == "stats")
+        {
+            if (!sameHistory) await LoadStatsInto(RepoStatsHost, false);
+        }
+        else if (workspaceTab == "changes" && sameChanges)
+        {
+            // A second edit to an already modified file need not change its porcelain status.
+            if (selectedChange != null) ShowSelection(refreshing: true);
+        }
+        else if (workspaceTab == "changes" || (workspaceTab == "history" && !sameHistory))
+            Populate(preserveDetails: refreshing);
+        if (!token.IsCancellationRequested && repo == candidate)
+            _ = LoadMergeInsightsAsync(candidate, branches: branches, background: refreshing);
     }
 
     private void FilterChanged(object sender, TextChangedEventArgs args)
@@ -782,7 +812,7 @@ public sealed partial class MainWindow : Window
         if (snapshot != null) Populate();
     }
 
-    private void Populate()
+    private void Populate(bool preserveDetails = false)
     {
         if (snapshot == null || topMode != "workspace") return;
         updating = true;
@@ -798,7 +828,8 @@ public sealed partial class MainWindow : Window
             var dark = IsDark;
             string histQuery = HistoryFilter.Text.Trim();
             bool HistMatches(string s) => s.Contains(histQuery, StringComparison.OrdinalIgnoreCase);
-            string? lastCommit = (History.SelectedItem as LogItem)?.Value.Hash ?? selectedCommitHash;
+            var previous = (History.SelectedItem as LogItem)?.Value;
+            string? lastCommit = previous?.Hash ?? selectedCommitHash;
             var visibleCommits = commits
                 .Where(c => HistMatches(c.Subject) || HistMatches(c.Author) || HistMatches(c.Hash))
                 .ToList();
@@ -849,7 +880,9 @@ public sealed partial class MainWindow : Window
             History.SelectedItem = selected;
             selectedCommitHash = selected?.Value.Hash;
             updating = false;
-            ShowSelectedCommitDetails();
+            // Commit contents are immutable. Keep the selected file, preview and scroll position.
+            if (!preserveDetails || previous == null || previous.Hash != selectedCommitHash)
+                ShowSelectedCommitDetails();
             return;
         }
         updating = false;
@@ -890,6 +923,7 @@ public sealed partial class MainWindow : Window
         CommitDiffScroll.ChangeView(0, 0, null, true);
         if (repo == null || commit == null)
         {
+            commitPreview?.Cancel();
             bool filtered = HistoryFilter.Text.Trim().Length > 0;
             CommitDetailSubject.Text = filtered
                 ? T("当前筛选无匹配提交", "No matching commits")
@@ -1074,21 +1108,24 @@ public sealed partial class MainWindow : Window
         finally { if (commitPreview == req) commitPreview = null; }
     }
 
-    private async void ShowSelection()
+    private async void ShowSelection(bool refreshing = false)
     {
         UpdateActions();
         preview?.Cancel();
         preview = null;
-        selectedDiffLineKeys.Clear();
-        currentChangeDiffLines = [];
-        Lines.ItemsSource = null;
-        SideBySideDiffHost.Children.Clear();
-        SideBySideDiffHost.Visibility = Visibility.Collapsed;
-        ImageDiffHost.Child = null;
-        ImageDiffHost.Visibility = Visibility.Collapsed;
-        LineSelectionBar.Visibility = Visibility.Collapsed;
-        DiffStyleToggle.Visibility = Visibility.Visible;
-        DiffScroll.ChangeView(0, 0, null, true);
+        if (!refreshing)
+        {
+            selectedDiffLineKeys.Clear();
+            currentChangeDiffLines = [];
+            Lines.ItemsSource = null;
+            SideBySideDiffHost.Children.Clear();
+            SideBySideDiffHost.Visibility = Visibility.Collapsed;
+            ImageDiffHost.Child = null;
+            ImageDiffHost.Visibility = Visibility.Collapsed;
+            LineSelectionBar.Visibility = Visibility.Collapsed;
+            DiffStyleToggle.Visibility = Visibility.Visible;
+            DiffScroll.ChangeView(0, 0, null, true);
+        }
         var change = selectedChange;
         PreviewTitle.Text = change?.Label ?? T("差异预览", "Diff preview");
         PreviewHistoryBtn.IsEnabled = PreviewBlameBtn.IsEnabled = change != null && !change.Conflict;
@@ -1099,7 +1136,7 @@ public sealed partial class MainWindow : Window
         }
         using var request = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         preview = request;
-        PreviewHint.Text = T("正在载入…", "Loading…");
+        if (!refreshing) PreviewHint.Text = T("正在载入…", "Loading…");
         try
         {
             if (ImageDiffSource.ForChange(change) is { } imgSrc)
@@ -1109,14 +1146,18 @@ public sealed partial class MainWindow : Window
                 SideBySideDiffHost.Visibility = Visibility.Collapsed;
                 ImageDiffHost.Visibility = Visibility.Visible;
                 PreviewHint.Text = "";
-                ImageDiffHost.Child = await BuildImageDiffPanelAsync(repo, imgSrc, request.Token);
+                var panel = await BuildImageDiffPanelAsync(repo, imgSrc, request.Token);
+                request.Token.ThrowIfCancellationRequested();
+                ImageDiffHost.Child = panel;
             }
             else
             {
                 var lines = await repo.Preview(change, request.Token);
                 request.Token.ThrowIfCancellationRequested();
-                currentChangeDiffLines = lines;
                 PreviewHint.Text = lines.Length == 0 ? T("没有可预览的差异", "No diff available") : "";
+                if (refreshing && currentChangeDiffLines.SequenceEqual(lines)) return;
+                selectedDiffLineKeys.Clear();
+                currentChangeDiffLines = lines;
                 RenderCurrentChangeDiffSurface();
             }
         }

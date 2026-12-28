@@ -129,6 +129,13 @@ public sealed partial class MainWindow
         });
     }
 
+    private void AddRefreshItem(MenuFlyout menu)
+    {
+        var item = new MenuFlyoutItem { Text = T("刷新", "Refresh") };
+        item.Click += RefreshClicked;
+        menu.Items.Add(item);
+    }
+
     private void BuildChangesBlankMenu(MenuFlyout menu)
     {
         menu.Items.Clear();
@@ -147,7 +154,7 @@ public sealed partial class MainWindow
                 Entry(menu, T("取消暂存全部文件", "Unstage all files"), () => StageChangesBatchAsync(snapshot.Changes, false));
         }
         menu.Items.Add(new MenuFlyoutSeparator());
-        Entry(menu, T("刷新", "Refresh"), () => Load(repo));
+        AddRefreshItem(menu);
     }
 
     private void BuildChangelistGroupMenu(MenuFlyout menu, string key, Change[] items, bool isCustomList, bool isProtected)
@@ -279,7 +286,7 @@ public sealed partial class MainWindow
         if (repo == null) return;
         if (History.SelectedItem is not LogItem row)
         {
-            Entry(menu, T("刷新", "Refresh"), () => Load(repo));
+            AddRefreshItem(menu);
             return;
         }
         var c = row.Value;

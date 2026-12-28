@@ -47,7 +47,8 @@ public sealed partial class MainWindow
         cachedOriginUrl = null;
     }
 
-    private async Task LoadMergeInsightsAsync(Repository currentRepo, bool forceRefresh = false)
+    private async Task LoadMergeInsightsAsync(Repository currentRepo, bool forceRefresh = false,
+        BranchSnapshot? branches = null, bool background = false)
     {
         mergeInsightsCts?.Cancel();
         mergeInsightsCts?.Dispose();
@@ -58,23 +59,22 @@ public sealed partial class MainWindow
 
         if (!State.MergeDisplay.Enabled)
         {
-            mergeByBranch = new Dictionary<string, BranchMerge>(StringComparer.Ordinal);
             mergeLayout = VirtualMergeLayout.Empty;
             mergeInsightsLoading = false;
             mergeInsightsOffline = false;
-            if (repo == currentRepo) RefreshMergeInsightViews();
+            if (repo == currentRepo) ApplyMergeInsights(new(StringComparer.Ordinal));
             return;
         }
 
-        mergeInsightsLoading = true;
-        mergeInsightsOffline = false;
-        if (repo == currentRepo && topMode == "workspace" && workspaceTab == "branches")
-            _ = RenderBranchesView();
+        bool wasOffline = mergeInsightsOffline;
+        bool wasLoading = mergeInsightsLoading;
+        mergeInsightsLoading = !background;
+        if (wasLoading != mergeInsightsLoading) DrawBranchesView();
 
         try
         {
-            var catalog = await currentRepo.Branches(ct);
-            var trees = await currentRepo.Worktrees(ct);
+            var catalog = branches?.Catalog ?? await currentRepo.Branches(ct);
+            var trees = branches?.Trees ?? await currentRepo.Worktrees(ct);
             var origin = await currentRepo.OriginUrl(ct);
             if (ct.IsCancellationRequested || repo != currentRepo || mergeInsightsGeneration != token) return;
 
@@ -85,20 +85,23 @@ public sealed partial class MainWindow
             var native = await currentRepo.NativeMergedBranches(catalog, ct);
             if (ct.IsCancellationRequested || repo != currentRepo || mergeInsightsGeneration != token) return;
 
-            mergeByBranch = native;
-            RefreshMergeInsightViews();
-
             if (State.MergeDisplay.Github && GitHubProject.Parse(origin) is { } project)
             {
+                // Keep existing PR badges while the next analysis is in flight.
+                if (mergeByBranch.Count == 0) ApplyMergeInsights(native);
                 var response = await GitHubMergeRecords.Shared.LoadAsync(project, forceRefresh, ct);
                 if (ct.IsCancellationRequested || repo != currentRepo || mergeInsightsGeneration != token) return;
 
                 var analyzed = await currentRepo.AnalyzeMergedBranches(catalog, response.Records, native, ct);
                 if (ct.IsCancellationRequested || repo != currentRepo || mergeInsightsGeneration != token) return;
 
-                mergeByBranch = analyzed;
                 mergeInsightsOffline = response.Offline;
-                RefreshMergeInsightViews();
+                ApplyMergeInsights(analyzed);
+            }
+            else
+            {
+                mergeInsightsOffline = false;
+                ApplyMergeInsights(native);
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
@@ -112,26 +115,34 @@ public sealed partial class MainWindow
             if (mergeInsightsGeneration == token)
             {
                 mergeInsightsLoading = false;
-                if (repo == currentRepo && topMode == "workspace" && workspaceTab == "branches")
-                    _ = RenderBranchesView();
+                if (repo == currentRepo && (!background || wasOffline != mergeInsightsOffline))
+                    DrawBranchesView();
             }
         }
+    }
+
+    private void ApplyMergeInsights(Dictionary<string, BranchMerge> next)
+    {
+        if (next.Count == mergeByBranch.Count && next.All(p => mergeByBranch.GetValueOrDefault(p.Key) == p.Value))
+            return;
+        mergeByBranch = next;
+        RefreshMergeInsightViews();
     }
 
     private void RefreshMergeInsightViews()
     {
         if (repo == null || topMode != "workspace") return;
-        if (branchDrawerVisible) _ = RenderBranchDrawer();
-        if (workspaceTab == "branches") _ = RenderBranchesView();
-        else if (workspaceTab == "history") Populate();
+        if (branchDrawerVisible && branchSnapshot != null) DrawBranchDrawer(repo, branchSnapshot);
+        if (workspaceTab == "branches") DrawBranchesView();
+        else if (workspaceTab == "history") Populate(preserveDetails: true);
     }
 
     private void OnMergeDisplayOptionsChanged(bool reloadInsights)
     {
         revealHiddenMergedBranches = false;
         if (repo == null) return;
+        RefreshMergeInsightViews();
         if (reloadInsights) _ = LoadMergeInsightsAsync(repo);
-        else RefreshMergeInsightViews();
     }
 
     private static string MergeStateTitle(BranchMerge info) => info.State switch

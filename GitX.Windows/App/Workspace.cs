@@ -21,6 +21,7 @@ public sealed partial class MainWindow
     private readonly List<FileSystemWatcher> watchers = [];
     private readonly List<(string Title, MenuFlyout Flyout)> collectedMenus = [];
     private readonly DispatcherTimer debounce = new() { Interval = TimeSpan.FromMilliseconds(600) };
+    private CancellationTokenSource? workspaceRefresh;
     private Project ActiveProject => State.Remember(repo!.Root);
 
     private void InitializeWorkspace()
@@ -44,9 +45,9 @@ public sealed partial class MainWindow
         Shortcut(VirtualKey.N, () => NewWindow());
         debounce.Tick += async (_, _) =>
         {
-            if (busy) return;
+            if (busy || workspaceRefresh != null) return;
             debounce.Stop();
-            if (repo != null) await Execute(() => Load(repo));
+            if (State.AutoRefresh) await RefreshWorkspace();
         };
         Activated += (_, e) =>
         {
@@ -299,6 +300,8 @@ public sealed partial class MainWindow
             else
             {
                 StopWatching();
+                ResetMergeInsights();
+                branchSnapshot = null;
                 preview?.Cancel();
                 commitPreview?.Cancel();
                 pinnedCompareBase = null;
@@ -432,15 +435,28 @@ public sealed partial class MainWindow
     private void StopWatching()
     {
         debounce.Stop();
+        workspaceRefresh?.Cancel();
         foreach (var watcher in watchers) watcher.Dispose();
         watchers.Clear();
     }
 
     private void QueueRefresh()
     {
-        if (lifetime.IsCancellationRequested) return;
+        if (lifetime.IsCancellationRequested || !State.AutoRefresh) return;
         debounce.Stop();
         debounce.Start();
+    }
+
+    // A read-only refresh must not disable the UI or swallow a foreground command.
+    private async Task RefreshWorkspace()
+    {
+        if (busy || workspaceRefresh != null || repo == null || topMode != "workspace") return;
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        workspaceRefresh = request;
+        try { await Load(repo, request.Token); }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        catch (Exception ex) { if (!request.IsCancellationRequested) Notice.Text = ex.Message; }
+        finally { workspaceRefresh = null; }
     }
 
     private async Task Watch(Repository candidate)
