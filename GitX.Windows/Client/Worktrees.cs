@@ -8,9 +8,26 @@ public record Worktree(string Path, string Branch, bool Main, bool Locked, bool 
 
 public sealed partial class Repository
 {
+    private bool legacyWorktreeList;
+
     public async Task<Worktree[]> Worktrees(CancellationToken token)
     {
-        var raw = await Git(["worktree", "list", "--porcelain", "-z"], token);
+        if (!legacyWorktreeList)
+        {
+            var (exit, output, error) = await Commands.RunWithResult(git, Root,
+                ["--no-pager", "-c", "core.quotePath=false", "worktree", "list", "--porcelain", "-z"], token);
+            if (exit == 0) return ParseWorktrees(output);
+            // Older Git for Windows rejects -z with a usage error. Don't hide repository errors.
+            if (exit != 129) throw new IOException(error.Trim());
+            legacyWorktreeList = true;
+        }
+
+        var lines = await Git(["worktree", "list", "--porcelain"], token);
+        return ParseWorktrees(lines.Replace("\r\n", "\n").Replace('\n', '\0'));
+    }
+
+    private static Worktree[] ParseWorktrees(string raw)
+    {
         return raw.Split("\0\0", StringSplitOptions.RemoveEmptyEntries).Select((record, index) =>
         {
             var lines = record.Split('\0');
