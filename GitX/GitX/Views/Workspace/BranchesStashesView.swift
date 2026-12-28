@@ -51,6 +51,9 @@ struct BranchesStashesView: View {
                         } label: {
                             Label(lang.t("清理已合并分支", "Clean Merged"), systemImage: "sparkles")
                         }
+                        .disabled(model.mergeInsights.loading)
+                        .help(lang.t("仅清理 Git 确认已合并的空闲分支，不根据 PR 虚线删除分支。",
+                                     "Only unused branches merged by Git ancestry qualify. PR links never authorize deletion."))
                         .buttonStyle(GlassSecondaryButtonStyle(size: isCompact ? .compact : .regular))
 
                         Button {
@@ -136,9 +139,8 @@ struct BranchesStashesView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(lang.t("本地分支 (\(model.localBranches.count))", "Local Branches (\(model.localBranches.count))"))
-                        .font(.system(size: 13.5, weight: .semibold))
-                    ForEach(model.localBranches) { branch in
+                    MergeBranchHeader(model: model)
+                    ForEach(model.displayedLocalBranches) { branch in
                         branchRow(branch)
                     }
                 }
@@ -178,6 +180,9 @@ struct BranchesStashesView: View {
                         if let occupied {
                             StatusBadgePill(text: lang.t("工作树", "Worktree"), icon: "rectangle.stack", tint: Color(hex: 0x0EA5E9))
                                 .help(occupied.abbreviatedPath)
+                        }
+                        if let info = model.mergeInsights.info(for: branch) {
+                            MergeBadge(model: model, info: info, style: .branch, branch: branch.isRemote ? nil : branch.localName)
                         }
                         if branch.ahead > 0 {
                             StatusBadgePill(text: "↑\(branch.ahead)", tint: Color(hex: 0x3B82F6))

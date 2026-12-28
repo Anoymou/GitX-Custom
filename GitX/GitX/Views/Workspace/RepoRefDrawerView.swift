@@ -21,14 +21,14 @@ struct RepoRefDrawerView: View {
                 drawerSection(
                     title: lang.t("本地分支", "Local Branches"),
                     icon: "arrow.triangle.branch",
-                    count: model.localBranches.count,
+                    count: model.displayedLocalBranches.count,
                     tint: Color(hex: 0x10B981),
                     isExpanded: $localExpanded,
                     addHelp: lang.t("新建分支", "New Branch")
                 ) {
                     model.openCreateBranchSheet()
                 } content: {
-                    ForEach(model.localBranches) { branch in
+                    ForEach(model.displayedLocalBranches) { branch in
                         branchRow(branch)
                     }
                 }
@@ -214,6 +214,9 @@ struct RepoRefDrawerView: View {
                     .truncationMode(.middle)
                     .help(branch.name)
                 Spacer(minLength: 2)
+                if let info = model.mergeInsights.info(for: branch) {
+                    MergeBadge(model: model, info: info, style: .compact, branch: branch.isRemote ? nil : branch.localName)
+                }
                 if let occupied {
                     Image(systemName: "rectangle.stack")
                         .font(.system(size: 9.5, weight: .semibold))

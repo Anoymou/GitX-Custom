@@ -218,7 +218,22 @@ final class RepositoryWorkspaceModel {
     }
 
     var commits: [GitCommit] = []
-    var graphRows: [CommitGraphRow] = []
+    var graphRows: [CommitGraphRow] = [] {
+        didSet { mergeInsights.updateGraph(rows: graphRows, showLines: mergeOptions.lines) }
+    }
+    let mergeInsights = MergeInsights()
+    var mergeOptions: MergeDisplayOptions { appStore?.settings.mergeDisplay ?? MergeDisplayOptions() }
+
+    var displayedLocalBranches: [GitBranch] {
+        let options = mergeOptions
+        guard options.enabled && options.hideMerged && !mergeInsights.revealHidden else { return localBranches }
+        let occupied = worktreeByBranch
+        return localBranches.filter { branch in
+            branch.isCurrent || occupied[branch.localName] != nil ||
+                ["main", "master", "develop"].contains(branch.localName) ||
+                mergeInsights.byBranch[branch.localName]?.state != .merged
+        }
+    }
     var maxLanesOverall: Int = 2
     private var commitRelativeDates: [String: String] = [:]
     private var commitRelativeDatesLanguage: AppLanguage = L10n.current
@@ -3204,7 +3219,13 @@ final class RepositoryWorkspaceModel {
 
     func cleanMergedBranches() async {
         do {
-            let merged = try await GitService.mergedLocalBranches(at: repository.path)
+            let occupied = worktreeByBranch
+            // Only native Git ancestry qualifies. Never promote a PR match into a deletion.
+            let merged = try await GitService.mergedLocalBranches(at: repository.path).filter {
+                guard occupied[$0] == nil else { return false }
+                guard let info = mergeInsights.byBranch[$0] else { return true }
+                return info.state == .merged && !info.virtual
+            }
             guard !merged.isEmpty else {
                 appStore?.showToast(L10n.t("没有可清理的已合并分支", "No merged branches to clean up"))
                 return

@@ -267,6 +267,9 @@ struct SettingsView: View {
             }
             .glassCard(cornerRadius: 18, padding: 16)
 
+            MergeDisplaySettings(options: $bindableStore.settings.mergeDisplay)
+                .onChange(of: store.settings.mergeDisplay) { _, _ in store.saveSettings() }
+
             // Card 2: Git Environment
             VStack(alignment: .leading, spacing: 14) {
                 SettingsCardHeader(
