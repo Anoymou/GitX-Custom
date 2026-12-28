@@ -58,7 +58,7 @@ struct FilteredCommitSheet: View {
     var body: some View {
         let count = review.hiddenPaths.count
         let total = review.files.count
-        GlassSheetContainer(accentIndex: model.repository.accentIndex) {
+        GlassSheetContainer(accentIndex: model.effectiveAccentIndex) {
             HStack(spacing: 12) {
                 GlassSheetBadgeIcon(symbol: "exclamationmark.triangle.fill", accentIndex: 0)
                 VStack(alignment: .leading, spacing: 4) {
@@ -99,7 +99,7 @@ struct FilteredCommitSheet: View {
                 Button(actionTitle) {
                     Task { await model.confirmFilteredCommit(review) }
                 }
-                .buttonStyle(GlassPrimaryButtonStyle(accentIndex: model.repository.accentIndex, size: .regular))
+                .buttonStyle(GlassPrimaryButtonStyle(accentIndex: model.effectiveAccentIndex, size: .regular))
                 .disabled(model.isBusy)
             }
         }

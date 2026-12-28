@@ -88,9 +88,9 @@ struct CreateBranchSheet: View {
     }
 
     var body: some View {
-        GlassSheetContainer(accentIndex: model.repository.accentIndex) {
+        GlassSheetContainer(accentIndex: model.effectiveAccentIndex) {
             HStack(spacing: 12) {
-                GlassSheetBadgeIcon(symbol: "arrow.triangle.branch", accentIndex: model.repository.accentIndex)
+                GlassSheetBadgeIcon(symbol: "arrow.triangle.branch", accentIndex: model.effectiveAccentIndex)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(lang.t("新建分支", "New Branch")).font(.system(size: 16.5, weight: .bold, design: .rounded))
                     Text(model.repository.name).foregroundStyle(.secondary).font(.callout).lineLimit(1)
@@ -117,7 +117,7 @@ struct CreateBranchSheet: View {
                     .buttonStyle(GlassSecondaryButtonStyle(size: .regular))
                     .keyboardShortcut(.cancelAction)
                 Button(lang.t("创建分支", "Create Branch")) { submit() }
-                    .buttonStyle(GlassPrimaryButtonStyle(accentIndex: model.repository.accentIndex, size: .regular))
+                    .buttonStyle(GlassPrimaryButtonStyle(accentIndex: model.effectiveAccentIndex, size: .regular))
                     .disabled(!canSubmit)
                     .keyboardShortcut(.defaultAction)
             }
@@ -179,7 +179,7 @@ struct CreateBranchSheet: View {
                 Toggle(lang.t("创建后立即切换", "Switch after creating"), isOn: $draft.checkout)
             }
             .font(.callout).toggleStyle(.switch).controlSize(.small)
-            .tint(GitXTheme.accentColor(for: model.repository.accentIndex))
+            .tint(GitXTheme.accentColor(for: model.effectiveAccentIndex))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 2)

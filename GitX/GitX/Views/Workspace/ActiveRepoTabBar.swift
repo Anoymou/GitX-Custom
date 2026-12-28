@@ -224,7 +224,7 @@ private struct PreviousRepoSwitchPill: View {
     @State private var isHovered = false
 
     var body: some View {
-        let accent = previousRepo.map { GitXTheme.accentColor(for: $0.accentIndex) } ?? Color(hex: 0x3B82F6)
+        let accent = previousRepo.map { store.accentColor(for: $0) } ?? Color(hex: 0x3B82F6)
         Button(action: onSwitch) {
             HStack(spacing: 6) {
                 Image(systemName: "arrow.left.arrow.right")
@@ -234,7 +234,7 @@ private struct PreviousRepoSwitchPill: View {
                 if let previousRepo {
                     RepoAvatarBadge(
                         name: previousRepo.name,
-                        accentIndex: previousRepo.accentIndex,
+                        accentIndex: store.accentIndex(for: previousRepo),
                         size: 16,
                         cornerRadius: 4.5,
                         showShadow: false,
@@ -301,7 +301,7 @@ private struct ActiveRepoTabChip: View {
     @State private var isHovered = false
 
     private var accent: Color {
-        GitXTheme.accentColor(for: repo.accentIndex)
+        store.accentColor(for: repo)
     }
 
     private var effectiveHovered: Bool {
@@ -326,7 +326,7 @@ private struct ActiveRepoTabChip: View {
                         .foregroundStyle(accent)
                 }
 
-                RepoAvatarBadge(name: repo.name, accentIndex: repo.accentIndex, size: 18, cornerRadius: 5, showShadow: false, imagePath: store.iconPath(for: repo))
+                RepoAvatarBadge(name: repo.name, accentIndex: store.accentIndex(for: repo), size: 18, cornerRadius: 5, showShadow: false, imagePath: store.iconPath(for: repo))
 
                 if repo.isLinkedWorktree {
                     Image(systemName: "rectangle.stack")

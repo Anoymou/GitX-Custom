@@ -238,7 +238,7 @@ struct MainView: View {
     private var activeAccentIndex: Int {
         if case let .repository(id) = session.selectedDestination,
            let repo = store.repositories.first(where: { $0.id == id }) {
-            return repo.accentIndex
+            return store.accentIndex(for: repo)
         }
         if session.selectedDestination == .globalStats {
             return 3

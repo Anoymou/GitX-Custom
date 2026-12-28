@@ -260,13 +260,14 @@ struct RepoSettingsSheet: View {
 
     var body: some View {
         let liveRepo = store.repositories.first(where: { $0.id == model.repository.id }) ?? model.repository
-        let accent = GitXTheme.accentColor(for: liveRepo.accentIndex)
+        let accentIndex = store.accentIndex(for: liveRepo)
+        let accent = GitXTheme.accentColor(for: accentIndex)
 
-        GlassSheetContainer(accentIndex: liveRepo.accentIndex) {
+        GlassSheetContainer(accentIndex: accentIndex) {
             HStack(spacing: 13) {
                 RepoAvatarBadge(
                     name: liveRepo.name,
-                    accentIndex: liveRepo.accentIndex,
+                    accentIndex: accentIndex,
                     size: 44,
                     cornerRadius: 12,
                     imagePath: store.iconPath(for: liveRepo)
@@ -389,7 +390,7 @@ struct RepoSettingsSheet: View {
                 Button(lang.t("保存", "Save")) {
                     Task { await save() }
                 }
-                .buttonStyle(GlassPrimaryButtonStyle(accentIndex: liveRepo.accentIndex, size: .regular))
+                .buttonStyle(GlassPrimaryButtonStyle(accentIndex: accentIndex, size: .regular))
                 .keyboardShortcut(.defaultAction)
             }
         }

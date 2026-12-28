@@ -392,7 +392,7 @@ struct FileInspectorSheet: View {
     }
 
     var body: some View {
-        let accentIndex = model.repository.accentIndex
+        let accentIndex = model.effectiveAccentIndex
         let accent = GitXTheme.accentColor(for: accentIndex)
 
         VStack(spacing: 0) {
@@ -1030,7 +1030,7 @@ struct FileInspectorSheet: View {
                         Button(lang.t("定位提交", "Show Commit")) {
                             Task { await model.navigateToCommit(hash: line.commitHash) }
                         }
-                        .buttonStyle(GlassPrimaryButtonStyle(accentIndex: model.repository.accentIndex, size: .compact))
+                        .buttonStyle(GlassPrimaryButtonStyle(accentIndex: model.effectiveAccentIndex, size: .compact))
                     }
                 }
                 .glassCard(cornerRadius: 14, padding: 12)

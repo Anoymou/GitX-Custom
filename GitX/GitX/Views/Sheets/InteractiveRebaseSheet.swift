@@ -448,7 +448,7 @@ struct InteractiveRebaseSheet: View {
                     Text(lang.t("开始变基 (\(entries.count))", "Start Rebase (\(entries.count))"))
                 }
             }
-            .buttonStyle(GlassPrimaryButtonStyle(accentIndex: model.repository.accentIndex, size: .medium))
+            .buttonStyle(GlassPrimaryButtonStyle(accentIndex: model.effectiveAccentIndex, size: .medium))
             .disabled(isRunning || isLoading || entries.isEmpty || validationError != nil)
         }
         .padding(.horizontal, 18)

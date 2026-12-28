@@ -20,7 +20,7 @@ struct ChangesView: View {
             minFirst: WorkspaceLayoutMetrics.changesLeftMinWidth,
             minSecond: WorkspaceLayoutMetrics.changesRightMinWidth,
             spacing: 12,
-            accentColor: GitXTheme.accentColor(for: model.repository.accentIndex)
+            accentColor: GitXTheme.accentColor(for: model.effectiveAccentIndex)
         ) {
             // Left: Integrated Changes Card (mode switcher + filter + file lists) + isolated Commit Composer
             VStack(spacing: 12) {
@@ -64,11 +64,11 @@ struct ChangesView: View {
                             } label: {
                                 Image(systemName: model.useTreeView ? "list.bullet" : "folder.fill")
                                     .font(.system(size: 11.5, weight: .medium))
-                                    .foregroundStyle(model.useTreeView ? GitXTheme.accentColor(for: model.repository.accentIndex) : .secondary)
+                                    .foregroundStyle(model.useTreeView ? GitXTheme.accentColor(for: model.effectiveAccentIndex) : .secondary)
                                     .frame(width: 28, height: 28)
                                     .background(
                                         model.useTreeView
-                                            ? GitXTheme.accentColor(for: model.repository.accentIndex).opacity(scheme == .dark ? 0.20 : 0.12)
+                                            ? GitXTheme.accentColor(for: model.effectiveAccentIndex).opacity(scheme == .dark ? 0.20 : 0.12)
                                             : GitXTheme.subtleFill(scheme: scheme),
                                         in: RoundedRectangle(cornerRadius: 8, style: .continuous)
                                     )
@@ -76,7 +76,7 @@ struct ChangesView: View {
                                         RoundedRectangle(cornerRadius: 8, style: .continuous)
                                             .strokeBorder(
                                                 model.useTreeView
-                                                    ? GitXTheme.accentColor(for: model.repository.accentIndex).opacity(0.35)
+                                                    ? GitXTheme.accentColor(for: model.effectiveAccentIndex).opacity(0.35)
                                                     : GitXTheme.cardBorder(scheme: scheme),
                                                 lineWidth: 1
                                             )
@@ -92,7 +92,7 @@ struct ChangesView: View {
                                 } label: {
                                     Image(systemName: "plus")
                                         .font(.system(size: 12, weight: .semibold))
-                                        .foregroundStyle(GitXTheme.accentColor(for: model.repository.accentIndex))
+                                        .foregroundStyle(GitXTheme.accentColor(for: model.effectiveAccentIndex))
                                         .frame(width: 28, height: 28)
                                         .background(GitXTheme.subtleFill(scheme: scheme), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                                         .overlay {
@@ -367,10 +367,10 @@ struct ChangesView: View {
                 badgeText: isChangeListMode
                     ? lang.t("\(model.changeListSections.count) 个分组", "\(model.changeListSections.count) list(s)")
                     : nil,
-                badgeTint: GitXTheme.accentColor(for: model.repository.accentIndex),
+                badgeTint: GitXTheme.accentColor(for: model.effectiveAccentIndex),
                 icon: .symbol(
                     isChangeListMode ? "list.bullet.rectangle.portrait" : "tray.2",
-                    GitXTheme.accentColor(for: model.repository.accentIndex)
+                    GitXTheme.accentColor(for: model.effectiveAccentIndex)
                 )
             ),
             width: 224,
@@ -763,7 +763,7 @@ struct ChangesView: View {
             isProtected: list.isExcludedFromCommit,
             checkTint: listAccent,
             isSelected: isSelected,
-            accentColor: GitXTheme.accentColor(for: model.repository.accentIndex),
+            accentColor: GitXTheme.accentColor(for: model.effectiveAccentIndex),
             showDirectory: !file.directoryPath.isEmpty && !model.useTreeView,
             indent: indent,
             otherLists: otherLists,
@@ -1090,7 +1090,7 @@ struct ChangesView: View {
             isProtected: false,
             checkTint: accent,
             isSelected: isSelected,
-            accentColor: GitXTheme.accentColor(for: model.repository.accentIndex),
+            accentColor: GitXTheme.accentColor(for: model.effectiveAccentIndex),
             showDirectory: !file.directoryPath.isEmpty && !model.useTreeView,
             indent: indent,
             otherLists: model.changeListState.lists.filter { !$0.isDefault },
@@ -1373,7 +1373,7 @@ struct ChangesView: View {
             kindColor: badgeColor(for: kind),
             staged: staged,
             isSelected: isSelected,
-            accentColor: GitXTheme.accentColor(for: model.repository.accentIndex),
+            accentColor: GitXTheme.accentColor(for: model.effectiveAccentIndex),
             showDirectory: !file.directoryPath.isEmpty && !model.useTreeView,
             indent: indent,
             onToggleStage: {
@@ -1425,7 +1425,7 @@ private struct CommitComposerView: View {
                     let count = model.selectedFilesForChangeListCommit.count
                     let targetList = model.selectedCommitChangeList
                     let accent = targetList.map { GitXTheme.accentColor(for: $0.accentIndex) }
-                        ?? GitXTheme.accentColor(for: model.repository.accentIndex)
+                        ?? GitXTheme.accentColor(for: model.effectiveAccentIndex)
                     let badgeText: String = {
                         if let targetList {
                             return lang.t("\(targetList.displayName(in: lang)) · \(count) 个文件", "\(targetList.displayName(in: lang)) · \(count)")
@@ -1558,13 +1558,13 @@ private struct CommitComposerView: View {
                         get: { model.isAmend },
                         set: { val in Task { await model.toggleAmend(val) } }
                     ),
-                    tint: GitXTheme.accentColor(for: model.repository.accentIndex)
+                    tint: GitXTheme.accentColor(for: model.effectiveAccentIndex)
                 )
 
                 GlassCompactCheckboxToggle(
                     title: lang.t("提交后推送", "Push after commit"),
                     isOn: $model.pushAfterCommit,
-                    tint: GitXTheme.accentColor(for: model.repository.accentIndex)
+                    tint: GitXTheme.accentColor(for: model.effectiveAccentIndex)
                 )
 
                 Spacer()
@@ -1574,7 +1574,7 @@ private struct CommitComposerView: View {
                 } label: {
                     Text(model.isAmend ? lang.t("修补提交", "Amend") : (model.pushAfterCommit ? lang.t("提交并推送", "Commit & Push") : lang.t("提交", "Commit")))
                 }
-                .buttonStyle(GlassPrimaryButtonStyle(accentIndex: model.repository.accentIndex, size: .regular))
+                .buttonStyle(GlassPrimaryButtonStyle(accentIndex: model.effectiveAccentIndex, size: .regular))
                 .disabled(!model.canCommit)
                 .keyboardShortcut(.return, modifiers: .command)
             }

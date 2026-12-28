@@ -551,7 +551,8 @@ struct SidebarView: View {
         let isSelected = session.selectedDestination == .repository(repo.id)
         let summary = store.statusSummaries[repo.id]
         let isInsertTarget = dropTargetRepoId == repo.id
-        let accent = GitXTheme.accentColor(for: repo.accentIndex)
+        let accentIndex = store.accentIndex(for: repo)
+        let accent = GitXTheme.accentColor(for: accentIndex)
         let children = store.childWorktrees(for: repo.id)
         let query = sidebarSearch.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let searchMatchedChildren: [SavedRepository] = query.isEmpty ? children : children.filter { child in
@@ -571,7 +572,7 @@ struct SidebarView: View {
         return VStack(alignment: .leading, spacing: 2) {
             SidebarHoverableRow(isSelected: isSelected, accentColor: accent) {
                 HStack(spacing: 9) {
-                    RepoAvatarBadge(name: repo.name, accentIndex: repo.accentIndex, size: 26, cornerRadius: 7, imagePath: store.iconPath(for: repo))
+                    RepoAvatarBadge(name: repo.name, accentIndex: accentIndex, size: 26, cornerRadius: 7, imagePath: store.iconPath(for: repo))
 
                     VStack(alignment: .leading, spacing: 1.5) {
                         Text(repo.name)
@@ -666,7 +667,7 @@ struct SidebarView: View {
                 return NSItemProvider(object: repo.id.uuidString as NSString)
             } preview: {
                 HStack(spacing: 7) {
-                    RepoAvatarBadge(name: repo.name, accentIndex: repo.accentIndex, size: 20, cornerRadius: 5, imagePath: store.iconPath(for: repo))
+                    RepoAvatarBadge(name: repo.name, accentIndex: accentIndex, size: 20, cornerRadius: 5, imagePath: store.iconPath(for: repo))
                     Text(repo.name)
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.primary)

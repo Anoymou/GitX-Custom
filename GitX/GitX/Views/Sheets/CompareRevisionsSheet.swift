@@ -232,7 +232,7 @@ struct CompareRevisionsSheet: View {
     }
 
     var body: some View {
-        let accentIndex = model.repository.accentIndex
+        let accentIndex = model.effectiveAccentIndex
         let accent = GitXTheme.accentColor(for: accentIndex)
 
         VStack(spacing: 0) {

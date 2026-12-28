@@ -332,7 +332,7 @@ private struct DashboardRepoCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 11) {
             HStack(spacing: 11) {
-                RepoAvatarBadge(name: repo.name, accentIndex: repo.accentIndex, size: 42, cornerRadius: 11.5, showShadow: false, imagePath: iconPath)
+                RepoAvatarBadge(name: repo.name, accentIndex: store.accentIndex(for: repo), size: 42, cornerRadius: 11.5, showShadow: false, imagePath: iconPath)
 
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
@@ -343,7 +343,7 @@ private struct DashboardRepoCardView: View {
                         if repo.isPinned {
                             Image(systemName: "pin.fill")
                                 .font(.system(size: 9.5))
-                                .foregroundStyle(GitXTheme.accentColor(for: repo.accentIndex))
+                                .foregroundStyle(store.accentColor(for: repo))
                         }
                     }
                     Text(repo.abbreviatedPath)
@@ -358,7 +358,7 @@ private struct DashboardRepoCardView: View {
                 if summary?.isMissing == true {
                     StatusBadgePill(text: lang.t("已失效", "Missing"), icon: "exclamationmark.triangle.fill", tint: Color(hex: 0xF59E0B), filled: true)
                 } else if let summary {
-                    StatusBadgePill(text: summary.currentBranch, icon: "arrow.triangle.branch", tint: GitXTheme.accentColor(for: repo.accentIndex))
+                    StatusBadgePill(text: summary.currentBranch, icon: "arrow.triangle.branch", tint: store.accentColor(for: repo))
                 }
             }
 
@@ -526,13 +526,13 @@ private struct DashboardCompactRepoRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            RepoAvatarBadge(name: repo.name, accentIndex: repo.accentIndex, size: 32, cornerRadius: 8.5, showShadow: false, imagePath: iconPath)
+            RepoAvatarBadge(name: repo.name, accentIndex: store.accentIndex(for: repo), size: 32, cornerRadius: 8.5, showShadow: false, imagePath: iconPath)
             Text(repo.name)
                 .font(.system(size: 13.5, weight: .semibold))
                 .frame(width: 170, alignment: .leading)
                 .lineLimit(1)
             if let summary, !summary.isMissing {
-                StatusBadgePill(text: summary.currentBranch, icon: "arrow.triangle.branch", tint: GitXTheme.accentColor(for: repo.accentIndex))
+                StatusBadgePill(text: summary.currentBranch, icon: "arrow.triangle.branch", tint: store.accentColor(for: repo))
                 Text(summary.lastCommitSubject ?? "")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
