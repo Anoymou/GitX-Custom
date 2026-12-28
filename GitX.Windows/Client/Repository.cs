@@ -214,7 +214,7 @@ public sealed partial class Repository
             throw new InvalidOperationException("没有可暂存的已跟踪修改或删除。 / No tracked modifications or deletions to stage.");
 
         var current = await Status(token).ConfigureAwait(false);
-        var live = StageTracked.Evaluate(current, project, "", _ => "");
+        var live = GitX.Client.StageTracked.Evaluate(current, project, "", _ => "");
         if (!live.ScopeMatches(review))
             throw new InvalidOperationException("暂存范围或文件状态已变化，请重新检查后再暂存。 / The staging scope or file status changed. Review it before staging again.");
 
