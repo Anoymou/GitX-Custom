@@ -8,9 +8,9 @@ on:
         required: false
         default: ''
   push:
-    branches: [main, feat/windows, feat/windows-ui]
+    branches: [main, 'feat/windows*', 'fix/windows*']
   pull_request:
-    branches: [main, feat/windows, feat/windows-ui]
+    branches: [main, 'feat/windows*', 'fix/windows*']
   release:
     types: [published]
 
