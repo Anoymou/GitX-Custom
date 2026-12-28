@@ -266,12 +266,102 @@ public sealed partial class MainWindow
                     Save();
                 };
 
+                var repoAccentSection = new StackPanel { Spacing = 8 };
+                var repoAccentModeSeg = SegmentedControl(
+                    [
+                        (RepoAccent.PerRepositoryMode, T("各仓库随机色", "Per Repository")),
+                        (RepoAccent.FixedMode, T("统一固定色", "Fixed Color"))
+                    ],
+                    State.RepoAccentMode,
+                    val =>
+                    {
+                        State.SetRepoAccentMode(val);
+                        Save();
+                        ApplyRepoAccentSettings();
+                        Render();
+                    });
+                repoAccentSection.Children.Add(SettingRow(
+                    T("仓库主题色", "Repository Accent"),
+                    T("各仓库随机分配主题色，或所有仓库统一使用固定色", "Assign each repository its own color, or use one fixed color across all repositories"),
+                    repoAccentModeSeg));
+
+                if (State.RepoAccentMode == RepoAccent.FixedMode)
+                {
+                    int currentFixedIndex = RepoAccent.NormalizeIndex(State.FixedRepoAccentIndex);
+                    Color currentFixedColor = GitXPalette.AccentColor(currentFixedIndex);
+                    bool zh = Assistant.IsChineseLanguage(State.Language);
+
+                    var fixedRow = new Grid { ColumnSpacing = 10, Margin = new Thickness(0, 2, 0, 0) };
+                    fixedRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    fixedRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+                    var labelStack = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+                    labelStack.Children.Add(new TextBlock
+                    {
+                        Text = T("固定主题色", "Fixed Accent"),
+                        FontSize = 11.5,
+                        FontWeight = Microsoft.UI.Text.FontWeights.Medium,
+                        Foreground = GitXPalette.TextSecondary(dark),
+                        VerticalAlignment = VerticalAlignment.Center
+                    });
+                    labelStack.Children.Add(GitXPalette.CreatePillBadge(
+                        RepoAccent.Name(currentFixedIndex, zh),
+                        currentFixedColor,
+                        Color.FromArgb(dark ? (byte)46 : (byte)28, currentFixedColor.R, currentFixedColor.G, currentFixedColor.B),
+                        10.5));
+                    fixedRow.Children.Add(labelStack);
+
+                    var swatches = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+                    for (int idx = 0; idx < RepoAccent.PaletteCount; idx++)
+                    {
+                        int targetIdx = idx;
+                        bool selected = currentFixedIndex == idx;
+                        string colorName = RepoAccent.Name(idx, zh);
+                        var swatchBtn = new Button
+                        {
+                            Width = 24,
+                            Height = 24,
+                            MinWidth = 0,
+                            MinHeight = 0,
+                            Padding = new Thickness(0),
+                            CornerRadius = new CornerRadius(12),
+                            Background = GitXPalette.AccentGradientBrush(idx),
+                            BorderThickness = new Thickness(selected ? 2 : 0),
+                            BorderBrush = selected ? GitXPalette.WhiteBrush : GitXPalette.TransparentBrush,
+                            Content = selected
+                                ? new FontIcon
+                                {
+                                    Glyph = "\uE73E",
+                                    FontSize = 10,
+                                    Foreground = GitXPalette.WhiteBrush,
+                                    HorizontalAlignment = HorizontalAlignment.Center,
+                                    VerticalAlignment = VerticalAlignment.Center
+                                }
+                                : null
+                        };
+                        ToolTipService.SetToolTip(swatchBtn, colorName);
+                        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(swatchBtn, colorName);
+                        swatchBtn.Click += (_, _) =>
+                        {
+                            State.SetFixedRepoAccentIndex(targetIdx);
+                            Save();
+                            ApplyRepoAccentSettings();
+                            Render();
+                        };
+                        swatches.Children.Add(swatchBtn);
+                    }
+                    Grid.SetColumn(swatches, 1);
+                    fixedRow.Children.Add(swatches);
+                    repoAccentSection.Children.Add(fixedRow);
+                }
+
                 bodyHost.Children.Add(MakeCard(
                     T("外观与体验", "Appearance & Experience"), "\uE790",
                     Color.FromArgb(255, 0x4A, 0x8E, 0xF7),
                     [
                         SettingRow(T("界面语言", "Language"), T("实时切换全应用显示语言", "Switch app display language immediately"), langSeg),
                         SettingRow(T("主题模式", "Theme Mode"), T("支持浅色、深色或跟随系统", "Light, dark, or match system appearance"), themeSeg),
+                        repoAccentSection,
                         SettingRow(T("自动监听本地文件改动", "Auto-watch Local Changes"), T("通过文件系统监听自动刷新工作区状态", "Automatically refresh workspace status on file changes"), autoRefreshToggle),
                         SettingRow(
                             T("筛选后提交前二次确认", "Confirm commits with filtered files"),

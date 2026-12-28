@@ -525,6 +525,20 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private void ApplyRepoAccentSettings()
+    {
+        GitXPalette.ConfigureRepoAccent(State.RepoAccentMode, State.FixedRepoAccentIndex);
+        UpdateAmbientCanvas();
+        RenderSidebar();
+        if (tabs.Count > 0) DrawTabs();
+        if (repo != null)
+            RepoAvatar.Content = GitXPalette.CreateRepoAvatar(State.Remember(repo.Root).Name, 36);
+        if (topMode == "dashboard") RenderDashboard();
+        else if (topMode == "stats") _ = LoadStatsInto(StatsHost, true);
+        else if (topMode == "workspace" && workspaceTab == "stats" && repo != null)
+            _ = LoadStatsInto(RepoStatsHost, false);
+    }
+
     private async void SettingsClicked(object sender, RoutedEventArgs args) => await Execute(Appearance);
 
     private async void OpenClicked(object sender, RoutedEventArgs args)
