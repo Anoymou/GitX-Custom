@@ -329,3 +329,30 @@ extension GitTrackingBranchTests {
         }
     }
 }
+
+struct BranchSearchTests {
+    @Test func filtersNamesAndPreservesGroupsAndOrder() {
+        func branch(_ name: String, remote: Bool = false) -> GitBranch {
+            GitBranch(
+                name: name, shortName: name, fullRef: (remote ? "refs/remotes/" : "refs/heads/") + name,
+                isRemote: remote, isCurrent: name == "main", upstream: nil, upstreamRef: nil, remoteName: remote ? "origin" : nil,
+                ahead: 0, behind: 0, lastCommitHash: "", lastCommitSubject: "", lastCommitDate: nil
+            )
+        }
+        let main = branch("main")
+        let local = branch("feat/Demo")
+        let remote = branch("origin/feat/demo", remote: true)
+        let branches = [main, remote, local]
+        let result = GitBranch.search(branches, query: "  AT/DEMO ")
+        #expect(result.local == [local])
+        #expect(result.remote == [remote])
+        let qualified = GitBranch.search(branches, query: "origin/")
+        #expect(qualified.local.isEmpty)
+        #expect(qualified.remote == [remote])
+        let empty = GitBranch.search(branches, query: "missing")
+        #expect(empty.local.isEmpty && empty.remote.isEmpty)
+        let cleared = GitBranch.search(branches, query: "")
+        #expect(cleared.local == [main, local])
+        #expect(cleared.remote == [remote])
+    }
+}

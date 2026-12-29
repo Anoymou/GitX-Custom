@@ -26,6 +26,20 @@ struct GitBranch: Identifiable, Hashable, Sendable {
     let lastCommitSubject: String
     let lastCommitDate: Date?
     var tipOID: String = ""
+
+    static func search(_ branches: [GitBranch], query: String) -> (local: [GitBranch], remote: [GitBranch]) {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        var local: [GitBranch] = []
+        var remote: [GitBranch] = []
+        for branch in branches where term.isEmpty || branch.name.localizedCaseInsensitiveContains(term) {
+            if branch.isRemote {
+                remote.append(branch)
+            } else {
+                local.append(branch)
+            }
+        }
+        return (local, remote)
+    }
 }
 
 enum BranchCreationSource {
