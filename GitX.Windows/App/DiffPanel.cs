@@ -384,7 +384,10 @@ public sealed partial class MainWindow
         var rightPanel = new StackPanel();
         var highlightUpdaters = new List<Action>();
 
-        const double rowHeight = 22.0;
+        double rowHeight = UI.CodeRowHeight;
+        double codeFont = UI.CodeSize;
+        double gutterFont = Math.Max(9.0, Math.Round(codeFont - 1.0, 1));
+        double headerHeight = Math.Max(rowHeight + 4.0, UI.Detail(11.5) + 12.0);
 
         foreach (var row in rows)
         {
@@ -394,11 +397,11 @@ public sealed partial class MainWindow
                 if (row.Left?.Kind == "truncated") headerText = T("仅显示前 6000 行", "Showing the first 6,000 lines");
                 leftPanel.Children.Add(new Border
                 {
-                    Height = 26, Background = headerBg, Padding = new Thickness(8, 0, 8, 0),
-                    Child = new TextBlock { Text = headerText, FontFamily = GitXPalette.MonoFont, FontSize = 11.5, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = GitXPalette.TextSecondary(dark), VerticalAlignment = VerticalAlignment.Center }
+                    Height = headerHeight, Background = headerBg, Padding = new Thickness(8, 0, 8, 0),
+                    Child = new TextBlock { Text = headerText, FontFamily = GitXPalette.MonoFont, FontSize = Math.Max(9.5, Math.Round(codeFont - 0.5, 1)), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = GitXPalette.TextSecondary(dark), VerticalAlignment = VerticalAlignment.Center }
                 });
-                gutterPanel.Children.Add(new Border { Height = 26, Background = headerBg });
-                rightPanel.Children.Add(new Border { Height = 26, Background = headerBg });
+                gutterPanel.Children.Add(new Border { Height = headerHeight, Background = headerBg });
+                rightPanel.Children.Add(new Border { Height = headerHeight, Background = headerBg });
                 continue;
             }
 
@@ -420,7 +423,7 @@ public sealed partial class MainWindow
                 {
                     Text = row.Left == null ? "" : leftPrefix + row.Left.Text,
                     FontFamily = GitXPalette.MonoFont,
-                    FontSize = 12,
+                    FontSize = codeFont,
                     VerticalAlignment = VerticalAlignment.Center,
                     IsTextSelectionEnabled = !interactive
                 }
@@ -438,7 +441,7 @@ public sealed partial class MainWindow
                 Child = new TextBlock
                 {
                     Text = row.Left?.Old?.ToString() ?? "",
-                    FontFamily = GitXPalette.MonoFont, FontSize = 11,
+                    FontFamily = GitXPalette.MonoFont, FontSize = gutterFont,
                     Foreground = GitXPalette.TextSecondary(dark),
                     HorizontalAlignment = HorizontalAlignment.Right,
                     VerticalAlignment = VerticalAlignment.Center
@@ -455,7 +458,7 @@ public sealed partial class MainWindow
                 Child = new TextBlock
                 {
                     Text = row.Right?.New?.ToString() ?? "",
-                    FontFamily = GitXPalette.MonoFont, FontSize = 11,
+                    FontFamily = GitXPalette.MonoFont, FontSize = gutterFont,
                     Foreground = GitXPalette.TextSecondary(dark),
                     HorizontalAlignment = HorizontalAlignment.Right,
                     VerticalAlignment = VerticalAlignment.Center
@@ -475,7 +478,7 @@ public sealed partial class MainWindow
                 {
                     Text = row.Right == null ? "" : rightPrefix + row.Right.Text,
                     FontFamily = GitXPalette.MonoFont,
-                    FontSize = 12,
+                    FontSize = codeFont,
                     VerticalAlignment = VerticalAlignment.Center,
                     IsTextSelectionEnabled = !interactive
                 }

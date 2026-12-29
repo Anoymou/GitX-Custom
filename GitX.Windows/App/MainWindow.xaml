@@ -148,9 +148,13 @@
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                                     <StackPanel Orientation="Horizontal" Spacing="8">
                                         <TextBlock x:Name="RepoName" FontWeight="Bold" FontSize="16" Foreground="{ThemeResource GitXTextPrimaryBrush}" VerticalAlignment="Center"/>
-                                        <Border x:Name="RepoBranchPill" Background="{ThemeResource GitXPillBrush}" CornerRadius="9" Padding="8,2" VerticalAlignment="Center">
-                                            <TextBlock x:Name="RepoBranchText" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource GitXTextPrimaryBrush}"/>
-                                        </Border>
+                                        <Button x:Name="RepoBranchButton" Click="RepoBranchButtonClicked" Background="{ThemeResource GitXPillBrush}" CornerRadius="9" Padding="8,3" BorderThickness="0" VerticalAlignment="Center" IsEnabled="False">
+                                            <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                                <FontIcon Glyph="&#xE8B7;" FontSize="10.5" Foreground="{ThemeResource GitXAccentBrush}" VerticalAlignment="Center"/>
+                                                <TextBlock x:Name="RepoBranchText" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource GitXTextPrimaryBrush}" TextTrimming="CharacterEllipsis" MaxWidth="200" VerticalAlignment="Center"/>
+                                                <FontIcon Glyph="&#xE70D;" FontSize="8.5" Foreground="{ThemeResource GitXTextSecondaryBrush}" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
                                     </StackPanel>
                                     <TextBlock x:Name="RepoPath" FontSize="11" Foreground="{ThemeResource GitXTextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
                                 </StackPanel>
@@ -373,8 +377,8 @@
                                             <ItemsRepeater x:Name="Lines">
                                                 <ItemsRepeater.ItemTemplate>
                                                     <DataTemplate>
-                                                        <Border Background="{Binding Fill}">
-                                                            <TextBlock Text="{Binding Text}" FontFamily="Consolas" FontSize="12.5" Padding="8,2,18,2" IsTextSelectionEnabled="True"/>
+                                                        <Border Background="{Binding Fill}" MinHeight="{Binding CodeRowHeight}">
+                                                            <TextBlock Text="{Binding Text}" FontFamily="Consolas" FontSize="{Binding CodeFontSize}" Padding="{Binding CodePadding}" VerticalAlignment="Center" IsTextSelectionEnabled="True"/>
                                                         </Border>
                                                     </DataTemplate>
                                                 </ItemsRepeater.ItemTemplate>
@@ -435,7 +439,7 @@
                                         <ListView x:Name="History" Grid.Row="2" SelectionChanged="HistorySelectionChanged" IsItemClickEnabled="True" ItemClick="HistoryItemClicked" DoubleTapped="HistoryDoubleTapped">
                                             <ListView.ItemContainerStyle>
                                                 <Style TargetType="ListViewItem">
-                                                    <Setter Property="MinHeight" Value="36"/>
+                                                    <Setter Property="MinHeight" Value="20"/>
                                                     <Setter Property="Padding" Value="8,0,8,0"/>
                                                     <Setter Property="Margin" Value="0"/>
                                                     <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
@@ -443,7 +447,7 @@
                                             </ListView.ItemContainerStyle>
                                             <ListView.ItemTemplate>
                                                 <DataTemplate>
-                                                    <Grid Height="36" ColumnSpacing="8">
+                                                    <Grid Height="{Binding RowHeight}" ColumnSpacing="8">
                                                         <Grid.ColumnDefinitions>
                                                             <ColumnDefinition Width="Auto"/>
                                                             <ColumnDefinition Width="*"/>
@@ -451,18 +455,18 @@
                                                             <ColumnDefinition Width="120"/>
                                                             <ColumnDefinition Width="92"/>
                                                         </Grid.ColumnDefinitions>
-                                                        <Canvas DataContextChanged="GraphChanged" Height="36" Width="{Binding GraphWidth}"/>
+                                                        <Canvas DataContextChanged="GraphChanged" Height="{Binding RowHeight}" Width="{Binding GraphWidth}"/>
                                                         <Grid Grid.Column="1" ColumnSpacing="6" VerticalAlignment="Center">
                                                             <Grid.ColumnDefinitions>
                                                                 <ColumnDefinition Width="Auto"/>
                                                                 <ColumnDefinition Width="*"/>
                                                             </Grid.ColumnDefinitions>
                                                             <StackPanel DataContextChanged="RefsChanged" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"/>
-                                                            <TextBlock Grid.Column="1" Text="{Binding Subject}" FontSize="12.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="1" Text="{Binding Subject}" FontSize="{Binding SubjectFontSize}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                                                         </Grid>
-                                                        <TextBlock Grid.Column="2" Text="{Binding ShortHash}" FontFamily="Consolas" FontSize="11.5" Foreground="{ThemeResource GitXTextSecondaryBrush}" VerticalAlignment="Center"/>
-                                                        <TextBlock Grid.Column="3" Text="{Binding Author}" FontSize="12" Foreground="{ThemeResource GitXTextSecondaryBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                                                        <TextBlock Grid.Column="4" Text="{Binding RelativeTime}" FontSize="11.5" Foreground="{ThemeResource GitXTextSecondaryBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                        <TextBlock Grid.Column="2" Text="{Binding ShortHash}" FontFamily="Consolas" FontSize="{Binding MetaFontSize}" Foreground="{ThemeResource GitXTextSecondaryBrush}" VerticalAlignment="Center"/>
+                                                        <TextBlock Grid.Column="3" Text="{Binding Author}" FontSize="{Binding AuthorFontSize}" Foreground="{ThemeResource GitXTextSecondaryBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                                        <TextBlock Grid.Column="4" Text="{Binding RelativeTime}" FontSize="{Binding MetaFontSize}" Foreground="{ThemeResource GitXTextSecondaryBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                                                     </Grid>
                                                 </DataTemplate>
                                             </ListView.ItemTemplate>
@@ -540,8 +544,8 @@
                                                 <ItemsRepeater x:Name="CommitDiffLines">
                                                     <ItemsRepeater.ItemTemplate>
                                                         <DataTemplate>
-                                                            <Border Background="{Binding Fill}">
-                                                                <TextBlock Text="{Binding Text}" FontFamily="Consolas" FontSize="12" Padding="8,1.5,18,1.5" IsTextSelectionEnabled="True"/>
+                                                            <Border Background="{Binding Fill}" MinHeight="{Binding CodeRowHeight}">
+                                                                <TextBlock Text="{Binding Text}" FontFamily="Consolas" FontSize="{Binding CodeFontSize}" Padding="{Binding CodePadding}" VerticalAlignment="Center" IsTextSelectionEnabled="True"/>
                                                             </Border>
                                                         </DataTemplate>
                                                     </ItemsRepeater.ItemTemplate>

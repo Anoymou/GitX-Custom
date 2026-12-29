@@ -13,7 +13,26 @@ public sealed partial class MainWindow
     {
         settingsDialogOpen = true;
         Release? pendingRelease = null;
-        string activeTab = "general"; // "general" | "ai"
+        string activeTab = "general"; // "general" | "layout" | "ai"
+        var layoutTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(80) };
+        bool layoutDirty = false;
+
+        void FlushLayoutApply()
+        {
+            layoutTimer.Stop();
+            layoutDirty = false;
+            Save();
+            foreach (var w in OpenWindows.ToArray()) w.ApplyInterfaceLayout();
+        }
+
+        void ScheduleLayoutApply()
+        {
+            layoutDirty = true;
+            layoutTimer.Stop();
+            layoutTimer.Start();
+        }
+
+        layoutTimer.Tick += (_, _) => FlushLayoutApply();
         string gitPath = "";
         string gitVersion = "";
         bool gitLoaded = false;
@@ -202,7 +221,7 @@ public sealed partial class MainWindow
             dialog.CloseButtonText = T("完成", "Done");
 
             tabBarHost.Child = SegmentedControl(
-                [("general", T("通用", "General")), ("ai", T("AI 助手", "AI Assistant"))],
+                [("general", T("通用", "General")), ("layout", T("字体与间距", "Text & Spacing")), ("ai", T("AI 助手", "AI Assistant"))],
                 activeTab,
                 key => { activeTab = key; Render(); });
 
@@ -659,6 +678,11 @@ public sealed partial class MainWindow
                     Color.FromArgb(255, 0xF0, 0x6A, 0x4E),
                     updateRows));
             }
+            else if (activeTab == "layout")
+            {
+                foreach (var card in BuildInterfaceLayoutSettingsCards(ScheduleLayoutApply, FlushLayoutApply))
+                    bodyHost.Children.Add(card);
+            }
             else
             {
                 // AI Assistant tab: Saved Profiles card
@@ -1104,6 +1128,8 @@ public sealed partial class MainWindow
         {
             dialogClosed = true;
             settingsDialogOpen = false;
+            if (layoutDirty) FlushLayoutApply();
+            else layoutTimer.Stop();
             PersistAiDraft();
         }
 

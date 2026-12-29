@@ -41,6 +41,15 @@ internal static class GitXPalette
     private static string repoAccentMode = RepoAccent.PerRepositoryMode;
     private static int fixedRepoAccentIndex = RepoAccent.DefaultFixedIndex;
 
+    public static InterfaceLayout Layout { get; private set; } = new();
+
+    public static void ConfigureLayout(InterfaceLayout? layout)
+    {
+        var next = layout?.Clone() ?? new InterfaceLayout();
+        next.Normalize();
+        Layout = next;
+    }
+
     public static void ConfigureRepoAccent(string? mode, int fixedIndex)
     {
         repoAccentMode = RepoAccent.NormalizeMode(mode);

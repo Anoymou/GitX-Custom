@@ -15,8 +15,8 @@
             <Color x:Key="SystemAccentColorDark2">#FF1D4ED8</Color>
             <Color x:Key="SystemAccentColorDark3">#FF1E40AF</Color>
             <DataTemplate x:Key="GitXDiffLineTemplate">
-                <Border Background="{Binding Fill}">
-                    <TextBlock Text="{Binding Text}" FontFamily="Consolas" FontSize="12" Padding="8,2,18,2" IsTextSelectionEnabled="True" />
+                <Border Background="{Binding Fill}" MinHeight="{Binding CodeRowHeight}">
+                    <TextBlock Text="{Binding Text}" FontFamily="Consolas" FontSize="{Binding CodeFontSize}" Padding="{Binding CodePadding}" VerticalAlignment="Center" IsTextSelectionEnabled="True" />
                 </Border>
             </DataTemplate>
             <ResourceDictionary.ThemeDictionaries>

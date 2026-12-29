@@ -127,7 +127,7 @@ public sealed partial class MainWindow
         var compareRow = new Grid { ColumnSpacing = 10 };
         compareRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         compareRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        TextBlock MakePaneText() => new() { FontFamily = GitXPalette.MonoFont, FontSize = 11.5, IsTextSelectionEnabled = true };
+        TextBlock MakePaneText() => new() { FontFamily = GitXPalette.MonoFont, FontSize = UI.CodeSize, IsTextSelectionEnabled = true };
         var oursText = MakePaneText();
         var theirsText = MakePaneText();
         var baseText = MakePaneText();
@@ -181,7 +181,7 @@ public sealed partial class MainWindow
             Header = T("合并结果（可手动微调）", "Merged Result (editable)"),
             AcceptsReturn = true,
             FontFamily = GitXPalette.MonoFont,
-            FontSize = 12,
+            FontSize = UI.CodeSize,
             CornerRadius = new CornerRadius(9),
             VerticalAlignment = VerticalAlignment.Stretch
         };

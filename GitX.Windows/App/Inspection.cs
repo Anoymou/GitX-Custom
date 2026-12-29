@@ -99,7 +99,7 @@ public sealed partial class MainWindow
         var text = new TextBlock
         {
             Text = file.Text, FontFamily = GitXPalette.MonoFont,
-            FontSize = 12, IsTextSelectionEnabled = true
+            FontSize = UI.CodeSize, IsTextSelectionEnabled = true
         };
         var scroller = new ScrollViewer
         {
@@ -607,8 +607,8 @@ public sealed partial class MainWindow
                 if (q.Length == 0 || text.Contains(q, StringComparison.OrdinalIgnoreCase) || line.Summary.Contains(q, StringComparison.OrdinalIgnoreCase))
                     list.Items.Add(new ListViewItem
                     {
-                        Content = new TextBlock { Text = text, FontFamily = GitXPalette.MonoFont, FontSize = 11.5, TextTrimming = TextTrimming.CharacterEllipsis },
-                        Tag = line, Padding = new Thickness(6, 2, 6, 2), MinHeight = 24
+                        Content = new TextBlock { Text = text, FontFamily = GitXPalette.MonoFont, FontSize = UI.CodeSize, TextTrimming = TextTrimming.CharacterEllipsis },
+                        Tag = line, Padding = new Thickness(6, UI.CodeVerticalPadding, 6, UI.CodeVerticalPadding), MinHeight = UI.CodeRowHeight
                     });
             }
             if (list.Items.Count > 0) list.SelectedIndex = 0;

@@ -41,14 +41,87 @@ public sealed partial class MainWindow
 
     private async Task RenameGroupDialog(string oldName)
     {
-        var box = new TextBox { Header = T("新分组名称", "New group name"), Text = oldName };
-        if (!await Ask(T("重命名分组", "Rename group"), Form(box), T("保存", "Save"))) return;
+        var box = new TextBox
+        {
+            Text = oldName,
+            PlaceholderText = T("输入新的分组名称", "Enter new group name"),
+            CornerRadius = new CornerRadius(8)
+        };
+        var warning = SheetWarningBanner(out var warnText);
+        var dialog = new ContentDialog
+        {
+            PrimaryButtonText = T("保存", "Save"),
+            CloseButtonText = T("取消", "Cancel"),
+            DefaultButton = ContentDialogButton.Primary,
+            IsPrimaryButtonEnabled = !string.IsNullOrWhiteSpace(oldName)
+        };
+        ConfigureSheetDialog(dialog, 440);
+        dialog.Content = Form(
+            SheetHeader(
+                T("重命名分组", "Rename Group"),
+                T("修改侧边栏分组名称，组内仓库保持不变", "Update the sidebar group name without affecting its repositories"),
+                "\uE70F",
+                GitXPalette.AccentColor(6)),
+            SheetFieldRow(T("分组名称", "Group Name"), box),
+            warning);
+
+        bool enterAccepted = false;
+        void Validate()
+        {
+            var trimmed = box.Text.Trim();
+            if (trimmed.Length == 0)
+            {
+                SetSheetWarning(warning, warnText, T("分组名称不能为空", "Group name cannot be empty"));
+                dialog.IsPrimaryButtonEnabled = false;
+            }
+            else if (State.HasGroup(trimmed, excluding: oldName))
+            {
+                SetSheetWarning(warning, warnText, T("已存在同名分组，请使用其他名称", "A group with this name already exists"));
+                dialog.IsPrimaryButtonEnabled = false;
+            }
+            else
+            {
+                SetSheetWarning(warning, warnText, null);
+                dialog.IsPrimaryButtonEnabled = true;
+            }
+        }
+
+        Validate();
+        box.TextChanged += (_, _) => Validate();
+        box.KeyDown += (_, e) =>
+        {
+            if (e.Key != Windows.System.VirtualKey.Enter) return;
+            Validate();
+            if (!dialog.IsPrimaryButtonEnabled) return;
+            e.Handled = true;
+            enterAccepted = true;
+            dialog.Hide();
+        };
+        dialog.Opened += (_, _) =>
+        {
+            box.Focus(FocusState.Programmatic);
+            box.SelectAll();
+        };
+
+        var result = await dialog.ShowAsync();
+        if (result != ContentDialogResult.Primary && !enterAccepted) return;
         var to = box.Text.Trim();
-        if (to.Length == 0) return;
-        State.RenameGroup(oldName, to);
-        Save();
-        RenderSidebar();
-        if (topMode == "dashboard") RenderDashboard();
+        var outcome = State.TryRenameGroup(oldName, to);
+        if (outcome == GroupRenameOutcome.Duplicate)
+        {
+            Notice.Text = T($"已存在同名分组「{to}」", $"A group named \"{to}\" already exists");
+            return;
+        }
+        if (outcome == GroupRenameOutcome.Renamed)
+        {
+            Save();
+            foreach (var w in OpenWindows.ToArray())
+            {
+                w.RenderSidebar();
+                if (w.topMode == "dashboard") w.RenderDashboard();
+            }
+            Notice.Text = T($"已将分组重命名为「{to}」", $"Renamed group to \"{to}\"");
+        }
     }
 
     private async Task RefreshSingleSummaryAsync(string root)
@@ -157,7 +230,7 @@ public sealed partial class MainWindow
             headerGrid.Children.Add(folderIcon);
             var titleText = new TextBlock
             {
-                Text = title, FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                Text = title, FontSize = UI.Body(12), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                 Foreground = GitXPalette.TextPrimary(dark), VerticalAlignment = VerticalAlignment.Center,
                 TextTrimming = TextTrimming.CharacterEllipsis
             };
@@ -176,9 +249,9 @@ public sealed partial class MainWindow
             {
                 Content = headerGrid, HorizontalAlignment = HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                Padding = new Thickness(6, 5, 6, 5), CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(6, Math.Max(2, UI.Row(5)), 6, Math.Max(2, UI.Row(5))), CornerRadius = new CornerRadius(8),
                 Background = GitXPalette.TransparentBrush, BorderThickness = new Thickness(0),
-                Margin = new Thickness(0, 4, 0, 0)
+                Margin = new Thickness(0, Math.Max(1, UI.Section(4)), 0, 0)
             };
             headerBtn.Click += (_, _) =>
             {
@@ -226,10 +299,10 @@ public sealed partial class MainWindow
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 row.Children.Add(GitXPalette.CreateRepoAvatar(p.Name, 24));
-                var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+                var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = UI.DetailGap(1) };
                 text.Children.Add(new TextBlock
                 {
-                    Text = p.Name, FontSize = 12.5,
+                    Text = p.Name, FontSize = UI.Body(12.5),
                     FontWeight = active ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
                     Foreground = GitXPalette.TextPrimary(dark), TextTrimming = TextTrimming.CharacterEllipsis
                 });
@@ -238,7 +311,7 @@ public sealed partial class MainWindow
                     sub = $"{parent} · {sub}";
                 text.Children.Add(new TextBlock
                 {
-                    Text = sub, FontSize = 10.5,
+                    Text = sub, FontSize = UI.Detail(10.5),
                     Foreground = summary is { Available: false } ? GitXPalette.ChangeBrush('U', dark) : GitXPalette.TextSecondary(dark),
                     TextTrimming = TextTrimming.CharacterEllipsis
                 });
@@ -454,12 +527,12 @@ public sealed partial class MainWindow
         heatTitle.Children.Add(new TextBlock
         {
             Text = T("跨仓库提交热力图", "Cross-Repository Heatmap"),
-            FontSize = 14.5, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = GitXPalette.TextPrimary(dark)
+            FontSize = UI.Title(14.5), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = GitXPalette.TextPrimary(dark)
         });
         heatTitle.Children.Add(new TextBlock
         {
             Text = T($"近一年共 {yearCommits} 次提交 · 活跃 {activeDays} 天", $"{yearCommits} commits · {activeDays} active days"),
-            FontSize = 11.5, Foreground = GitXPalette.TextSecondary(dark), VerticalAlignment = VerticalAlignment.Center
+            FontSize = UI.Detail(11.5), Foreground = GitXPalette.TextSecondary(dark), VerticalAlignment = VerticalAlignment.Center
         });
         heatHead.Children.Add(heatTitle);
         if (State.ShowGlobalStats)
@@ -627,7 +700,7 @@ public sealed partial class MainWindow
         }
 
         const int columns = 3;
-        var grid = new Grid { ColumnSpacing = 12, RowSpacing = 12 };
+        var grid = new Grid { ColumnSpacing = UI.Section(12), RowSpacing = UI.Section(12) };
         for (int c = 0; c < columns; c++) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         int rows = (filtered.Length + columns - 1) / columns;
         for (int r = 0; r < rows; r++) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -636,23 +709,23 @@ public sealed partial class MainWindow
         {
             var p = filtered[i];
             repoSummaries.TryGetValue(p.Root, out var s);
-            var cardContent = new StackPanel { Spacing = 10 };
+            var cardContent = new StackPanel { Spacing = UI.Section(10) };
 
             var head = new Grid { ColumnSpacing = 10 };
             head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             head.Children.Add(GitXPalette.CreateRepoAvatar(p.Name, 36));
-            var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 1 };
+            var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = UI.DetailGap(1) };
             info.Children.Add(new TextBlock
             {
-                Text = (p.Pinned ? "📌 " : "") + p.Name, FontSize = 14,
+                Text = (p.Pinned ? "📌 " : "") + p.Name, FontSize = UI.Body(14),
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                 Foreground = GitXPalette.TextPrimary(dark), TextTrimming = TextTrimming.CharacterEllipsis
             });
             info.Children.Add(new TextBlock
             {
-                Text = p.Root, FontSize = 10.5,
+                Text = p.Root, FontSize = UI.Detail(10.5),
                 Foreground = GitXPalette.TextSecondary(dark), TextTrimming = TextTrimming.CharacterEllipsis
             });
             Grid.SetColumn(info, 1);
@@ -671,7 +744,7 @@ public sealed partial class MainWindow
                 : s.LastSubject.Length > 0 ? s.LastSubject : T("暂无提交记录", "No commits yet");
             cardContent.Children.Add(new TextBlock
             {
-                Text = msg, FontSize = 12, Foreground = GitXPalette.TextSecondary(dark),
+                Text = msg, FontSize = UI.Body(12), Foreground = GitXPalette.TextSecondary(dark),
                 TextTrimming = TextTrimming.CharacterEllipsis
             });
 

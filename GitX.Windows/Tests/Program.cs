@@ -1246,6 +1246,7 @@ try
     await MergeAndFilterTests.Run(root, bridge, Git, Check);
     RepoAccentTests.Run(root, Check);
     GlobalNavVisibilityTests.Run(root, Check);
+    WindowsParityTests.Run(root, Check);
 
     using var cancelled = new CancellationTokenSource();
     cancelled.Cancel();
