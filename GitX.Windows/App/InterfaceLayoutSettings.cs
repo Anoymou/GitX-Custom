@@ -294,7 +294,7 @@ public sealed partial class MainWindow
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var (fontMetric, spacingMetric) = InterfaceLayout.MetricPairs[rowIndex];
 
-            UIElement MakeMetricSlider(LayoutMetric metric)
+            StackPanel MakeMetricSlider(LayoutMetric metric)
             {
                 var (min, max) = InterfaceLayout.Range(metric);
                 string title = InterfaceLayout.MetricTitle(metric, zh);
