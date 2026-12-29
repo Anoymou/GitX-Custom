@@ -66,6 +66,14 @@ public sealed partial class Project
     }
 }
 
+public enum GroupRenameOutcome
+{
+    Renamed,
+    Unchanged,
+    Empty,
+    Duplicate
+}
+
 public sealed class WorkspaceState
 {
     public List<Project> Projects { get; init; } = [];
@@ -151,6 +159,7 @@ public sealed class WorkspaceState
     }
 
     public MergeDisplayOptions MergeDisplay { get; set; } = new();
+    public InterfaceLayout Layout { get; set; } = new();
     public string SkippedVersion { get; set; } = "";
     public string Theme { get; set; } = "Default";
     public string RepoAccentMode { get; set; } = RepoAccent.PerRepositoryMode;
@@ -238,22 +247,52 @@ public sealed class WorkspaceState
             Groups.Add(trimmed);
     }
 
-    public void RenameGroup(string oldName, string newName)
+    public bool HasGroup(string? rawName, string? excluding = null)
     {
-        var from = oldName.Trim();
-        var to = newName.Trim();
-        if (from.Length == 0 || to.Length == 0 || string.Equals(from, to, StringComparison.Ordinal)) return;
+        var trimmed = (rawName ?? "").Trim();
+        if (trimmed.Length == 0) return false;
+        var excluded = (excluding ?? "").Trim();
+        bool Matches(string existing) =>
+            existing.Length > 0
+            && !string.Equals(existing, excluded, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(existing, trimmed, StringComparison.OrdinalIgnoreCase);
+
+        foreach (var group in Groups)
+            if (Matches(group.Trim())) return true;
+        foreach (var project in Projects)
+            if (Matches(project.Group.Trim())) return true;
+        return false;
+    }
+
+    public GroupRenameOutcome TryRenameGroup(string oldName, string newName)
+    {
+        var from = (oldName ?? "").Trim();
+        var to = (newName ?? "").Trim();
+        if (from.Length == 0 || to.Length == 0) return GroupRenameOutcome.Empty;
+        if (string.Equals(from, to, StringComparison.Ordinal)) return GroupRenameOutcome.Unchanged;
+        if (HasGroup(to, excluding: from)) return GroupRenameOutcome.Duplicate;
+
         var idx = Groups.FindIndex(g => string.Equals(g, from, StringComparison.OrdinalIgnoreCase));
         if (idx >= 0) Groups[idx] = to;
-        else if (!Groups.Contains(to, StringComparer.OrdinalIgnoreCase)) Groups.Add(to);
-        for (int i = Groups.Count - 1; i >= 0; i--)
-            if (i != idx && string.Equals(Groups[i], to, StringComparison.OrdinalIgnoreCase) && idx >= 0)
-                Groups.RemoveAt(i);
+        else Groups.Add(to);
+
         foreach (var p in Projects)
             if (string.Equals(p.Group, from, StringComparison.OrdinalIgnoreCase))
                 p.Group = to;
-        if (CollapsedGroups.Remove(from)) CollapsedGroups.Add(to);
+
+        var collapsedMatches = CollapsedGroups
+            .Where(g => string.Equals(g, from, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        if (collapsedMatches.Length > 0)
+        {
+            foreach (var match in collapsedMatches) CollapsedGroups.Remove(match);
+            CollapsedGroups.Add(to);
+        }
+        return GroupRenameOutcome.Renamed;
     }
+
+    public bool RenameGroup(string oldName, string newName) =>
+        TryRenameGroup(oldName, newName) is GroupRenameOutcome.Renamed or GroupRenameOutcome.Unchanged;
 
     public void DeleteGroup(string name)
     {
@@ -296,6 +335,8 @@ public sealed class WorkspaceState
         state.RepoAccentMode = RepoAccent.NormalizeMode(state.RepoAccentMode);
         state.FixedRepoAccentIndex = RepoAccent.NormalizeIndex(state.FixedRepoAccentIndex);
         state.MergeDisplay ??= new();
+        state.Layout ??= new();
+        state.Layout.Normalize();
         return state;
     }
 
@@ -321,6 +362,7 @@ public sealed class WorkspaceState
             ShowGlobalOverview = ShowGlobalOverview,
             ShowGlobalStats = ShowGlobalStats,
             MergeDisplay = MergeDisplay ?? new(),
+            Layout = (Layout ?? new()).Clone(),
             SkippedVersion = SkippedVersion,
             Theme = Theme,
             RepoAccentMode = RepoAccent.NormalizeMode(RepoAccentMode),
