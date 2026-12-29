@@ -248,27 +248,8 @@ struct RepositoryWorkspaceView: View {
                             }
 
                             // Branch quick switcher menu
-                            GlassDropdown {
-                                GlassMenuSection(lang.t("本地分支", "Local Branches")) {
-                                    ForEach(model.localBranches) { branch in
-                                        let occupied = branch.isCurrent ? nil : model.worktreeByBranch[branch.name]
-                                        Button {
-                                            if let occupied {
-                                                Task { _ = await store.openWorktree(occupied, from: repository, inNewWindow: false) }
-                                            } else if !branch.isCurrent {
-                                                Task { await model.checkoutBranch(branch.name) }
-                                            }
-                                        } label: {
-                                            HStack {
-                                                Text(branch.name)
-                                                if occupied != nil {
-                                                    Image(systemName: "rectangle.stack")
-                                                }
-                                            }
-                                        }
-                                        .glassMenuSelected(branch.isCurrent)
-                                    }
-                                }
+                            GlassDropdown(width: 354) {
+                                BranchQuickSearch(model: model)
                                 Divider()
                                 Button {
                                     model.openCreateBranchSheet()
@@ -789,5 +770,85 @@ private struct WorkspaceIconPillButton: View {
         .buttonStyle(.plain)
         .help(help)
         .onHover { isHovered = $0 }
+    }
+}
+
+private struct BranchQuickSearch: View {
+    let model: RepositoryWorkspaceModel
+    @Environment(\.appLanguage) private var lang
+    @Environment(AppStore.self) private var store
+    @State private var query = ""
+    @FocusState private var searching: Bool
+
+    var body: some View {
+        let (locals, remotes) = GitBranch.search(model.branches, query: query)
+        let count = locals.count + remotes.count
+        let headerHeight: CGFloat = locals.isEmpty || remotes.isEmpty ? 28 : 56
+
+        VStack(spacing: 6) {
+            HStack {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField(lang.t("搜索本地或远程分支…", "Search local or remote branches…"), text: $query)
+                    .textFieldStyle(.plain)
+                    .focused($searching)
+                if !query.isEmpty {
+                    Button {
+                        query = ""
+                        searching = true
+                    } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(lang.t("清空搜索", "Clear search"))
+                }
+            }
+            .modifier(GlassMenuSearchField(focused: searching))
+
+            if count == 0 {
+                Text(lang.t("没有匹配的分支", "No matching branches"))
+                    .foregroundStyle(.secondary)
+                    .padding()
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 2) {
+                        section(lang.t("本地分支", "Local Branches"), branches: locals)
+                        section(lang.t("远程分支", "Remote Branches"), branches: remotes)
+                    }
+                }
+                .frame(height: min(314, CGFloat(count) * 34 + headerHeight))
+                .id(query)
+            }
+        }
+        .onAppear { searching = true }
+    }
+
+    @ViewBuilder
+    private func section(_ title: String, branches: [GitBranch]) -> some View {
+        if !branches.isEmpty {
+            let worktrees = model.worktreeByBranch
+            GlassMenuSection(title) {
+                ForEach(branches) { branch in
+                    let occupied = branch.isCurrent || branch.isRemote ? nil : worktrees[branch.name]
+                    Button {
+                        if branch.isRemote {
+                            Task { await model.activateRemote(branch) }
+                        } else if let occupied {
+                            Task { _ = await store.openWorktree(occupied, from: model.repository, inNewWindow: false) }
+                        } else if !branch.isCurrent {
+                            Task { await model.checkoutBranch(branch.name) }
+                        }
+                    } label: {
+                        HStack {
+                            Text(branch.name)
+                            if occupied != nil {
+                                Image(systemName: "rectangle.stack")
+                            }
+                        }
+                    }
+                    .glassMenuSelected(branch.isCurrent)
+                    .help(branch.name)
+                }
+            }
+        }
     }
 }
