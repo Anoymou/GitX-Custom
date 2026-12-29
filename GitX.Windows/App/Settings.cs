@@ -222,6 +222,7 @@ public sealed partial class MainWindow
                         RenderSidebar();
                         if (topMode == "dashboard") RenderDashboard();
                         else if (topMode == "stats") _ = LoadStatsInto(StatsHost, true);
+                        else if (topMode == "empty") RenderEmptyView();
                         Render();
                     });
 
@@ -239,6 +240,7 @@ public sealed partial class MainWindow
                         RenderSidebar();
                         if (topMode == "dashboard") RenderDashboard();
                         else if (topMode == "stats") _ = LoadStatsInto(StatsHost, true);
+                        else if (topMode == "empty") RenderEmptyView();
                         Render();
                     });
 
@@ -355,6 +357,34 @@ public sealed partial class MainWindow
                     repoAccentSection.Children.Add(fixedRow);
                 }
 
+                var showOverviewToggle = new ToggleSwitch
+                {
+                    IsOn = State.ShowGlobalOverview,
+                    OnContent = "", OffContent = "", MinWidth = 0
+                };
+                showOverviewToggle.Toggled += (_, _) =>
+                {
+                    if (State.ShowGlobalOverview == showOverviewToggle.IsOn) return;
+                    State.ShowGlobalOverview = showOverviewToggle.IsOn;
+                    Save();
+                    foreach (var w in OpenWindows.ToArray()) w.ApplyGlobalNavVisibility();
+                    if (State.ShowGlobalOverview && dashboardStats == null)
+                        _ = RefreshDashboardDataAsync();
+                };
+
+                var showStatsToggle = new ToggleSwitch
+                {
+                    IsOn = State.ShowGlobalStats,
+                    OnContent = "", OffContent = "", MinWidth = 0
+                };
+                showStatsToggle.Toggled += (_, _) =>
+                {
+                    if (State.ShowGlobalStats == showStatsToggle.IsOn) return;
+                    State.ShowGlobalStats = showStatsToggle.IsOn;
+                    Save();
+                    foreach (var w in OpenWindows.ToArray()) w.ApplyGlobalNavVisibility();
+                };
+
                 bodyHost.Children.Add(MakeCard(
                     T("外观与体验", "Appearance & Experience"), "\uE790",
                     Color.FromArgb(255, 0x4A, 0x8E, 0xF7),
@@ -362,6 +392,8 @@ public sealed partial class MainWindow
                         SettingRow(T("界面语言", "Language"), T("实时切换全应用显示语言", "Switch app display language immediately"), langSeg),
                         SettingRow(T("主题模式", "Theme Mode"), T("支持浅色、深色或跟随系统", "Light, dark, or match system appearance"), themeSeg),
                         repoAccentSection,
+                        SettingRow(T("显示「全局总览」", "Show Overview"), T("在侧边栏顶部显示全局总览入口", "Show the Overview entry at the top of the sidebar"), showOverviewToggle),
+                        SettingRow(T("显示「数据统计」", "Show Analytics"), T("在侧边栏顶部显示跨仓库数据统计入口", "Show the cross-repo Analytics entry at the top of the sidebar"), showStatsToggle),
                         SettingRow(T("自动监听本地文件改动", "Auto-watch Local Changes"), T("通过文件系统监听自动刷新工作区状态", "Automatically refresh workspace status on file changes"), autoRefreshToggle),
                         SettingRow(
                             T("筛选后提交前二次确认", "Confirm commits with filtered files"),

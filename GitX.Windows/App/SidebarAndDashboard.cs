@@ -93,8 +93,10 @@ public sealed partial class MainWindow
             RenderSidebar();
             if (topMode == "dashboard") RenderDashboard();
 
-            if (roots.Length > 0)
+            if (roots.Length > 0 && State.ShowGlobalOverview)
                 dashboardStats = await Repository.Statistics(roots, lifetime.Token, includeFiles: false);
+            else if (!State.ShowGlobalOverview)
+                dashboardStats = null;
             else
                 dashboardStats = new Activity();
             if (topMode == "dashboard") RenderDashboard();
@@ -390,7 +392,14 @@ public sealed partial class MainWindow
             {
                 var missing = State.Projects.Where(p => repoSummaries.TryGetValue(p.Root, out var s) && !s.Available).ToList();
                 if (!await Ask(T("移除失效仓库？", "Remove missing repositories?"), Note(string.Join("\n", missing.Select(m => m.Root))))) return;
-                foreach (var m in missing) { State.Projects.Remove(m); repoSummaries.Remove(m.Root); }
+                foreach (var m in missing)
+                {
+                    bool isOpen = tabs.Contains(m)
+                        || (repo != null && string.Equals(m.Root, repo.Root, StringComparison.OrdinalIgnoreCase));
+                    if (isOpen) await CloseTab(m);
+                    State.Projects.Remove(m);
+                    repoSummaries.Remove(m.Root);
+                }
                 Save();
                 await RefreshDashboardDataAsync(true);
             }));
@@ -453,17 +462,20 @@ public sealed partial class MainWindow
             FontSize = 11.5, Foreground = GitXPalette.TextSecondary(dark), VerticalAlignment = VerticalAlignment.Center
         });
         heatHead.Children.Add(heatTitle);
-        var fullStatsBtn = new Button
+        if (State.ShowGlobalStats)
         {
-            Content = T("查看完整统计 →", "Full analytics →"), CornerRadius = new CornerRadius(14),
-            Padding = new Thickness(11, 4, 11, 4), FontSize = 11.5, BorderThickness = new Thickness(0),
-            Background = GitXPalette.ChangeSoftBrush('A', dark),
-            Foreground = GitXPalette.ChangeBrush('A', dark),
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
-        };
-        fullStatsBtn.Click += (_, _) => SetTopMode("stats");
-        Grid.SetColumn(fullStatsBtn, 1);
-        heatHead.Children.Add(fullStatsBtn);
+            var fullStatsBtn = new Button
+            {
+                Content = T("查看完整统计 →", "Full analytics →"), CornerRadius = new CornerRadius(14),
+                Padding = new Thickness(11, 4, 11, 4), FontSize = 11.5, BorderThickness = new Thickness(0),
+                Background = GitXPalette.ChangeSoftBrush('A', dark),
+                Foreground = GitXPalette.ChangeBrush('A', dark),
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
+            };
+            fullStatsBtn.Click += (_, _) => SetTopMode("stats");
+            Grid.SetColumn(fullStatsBtn, 1);
+            heatHead.Children.Add(fullStatsBtn);
+        }
         heatStack.Children.Add(heatHead);
 
         var stats = dashboardStats ?? new Activity();
@@ -708,5 +720,110 @@ public sealed partial class MainWindow
             grid.Children.Add(cardBtn);
         }
         DashboardHost.Children.Add(grid);
+    }
+
+    private void RenderEmptyView()
+    {
+        EmptyHost.Children.Clear();
+        var dark = IsDark;
+        bool hasRepos = State.Projects.Count > 0;
+
+        var card = new Border
+        {
+            Background = GitXPalette.CardBrush(dark),
+            BorderBrush = GitXPalette.CardBorderBrush(dark),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(16),
+            Padding = new Thickness(32, 28, 32, 28)
+        };
+        AttachCardShadow(card, 14f);
+
+        var stack = new StackPanel { Spacing = 14, HorizontalAlignment = HorizontalAlignment.Center };
+        var badge = new Border
+        {
+            Width = 52, Height = 52, CornerRadius = new CornerRadius(15),
+            Background = GitXPalette.AccentGradientBrush(1),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Child = new FontIcon
+            {
+                Glyph = "\uE8B7", FontSize = 22, Foreground = GitXPalette.WhiteBrush,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+            }
+        };
+        stack.Children.Add(badge);
+
+        var titleStack = new StackPanel { Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center };
+        titleStack.Children.Add(new TextBlock
+        {
+            Text = hasRepos ? T("选择一个仓库开始工作", "Select a Repository to Begin") : T("欢迎使用 GitX", "Welcome to GitX"),
+            FontSize = 18, FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+            Foreground = GitXPalette.TextPrimary(dark),
+            HorizontalAlignment = HorizontalAlignment.Center
+        });
+        titleStack.Children.Add(new TextBlock
+        {
+            Text = hasRepos
+                ? T("从左侧栏打开已添加的仓库，或添加一个新的本地仓库。", "Open an existing repository from the sidebar, or add a new local repository.")
+                : T("打开本地 Git 仓库、从 URL 克隆，或扫描本地文件夹即可开始。", "Open a local Git repository, clone from URL, or scan a folder to get started."),
+            FontSize = 12.5,
+            Foreground = GitXPalette.TextSecondary(dark),
+            TextWrapping = TextWrapping.Wrap,
+            TextAlignment = TextAlignment.Center,
+            MaxWidth = 390
+        });
+        stack.Children.Add(titleStack);
+
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Center };
+        var openBtn = new Button
+        {
+            Content = T("打开本地仓库", "Open Repository"),
+            Style = (Style)Application.Current.Resources["AccentButtonStyle"],
+            CornerRadius = new CornerRadius(9), Padding = new Thickness(14, 7, 14, 7)
+        };
+        openBtn.Click += OpenClicked;
+        buttons.Children.Add(openBtn);
+
+        var cloneBtn = new Button
+        {
+            Content = T("克隆仓库", "Clone"),
+            CornerRadius = new CornerRadius(9), Padding = new Thickness(12, 7, 12, 7)
+        };
+        cloneBtn.Click += async (_, _) => await Execute(() => CreateRepository(true));
+        buttons.Children.Add(cloneBtn);
+
+        var scanBtn = new Button
+        {
+            Content = T("扫描目录", "Scan Folder"),
+            CornerRadius = new CornerRadius(9), Padding = new Thickness(12, 7, 12, 7)
+        };
+        scanBtn.Click += async (_, _) => await Execute(Scan);
+        buttons.Children.Add(scanBtn);
+        stack.Children.Add(buttons);
+
+        if (hasRepos && !sidebarVisible)
+        {
+            var sidebarBtn = new Button
+            {
+                Content = T("显示侧边栏", "Show Sidebar"),
+                CornerRadius = new CornerRadius(9), Padding = new Thickness(12, 5, 12, 5),
+                HorizontalAlignment = HorizontalAlignment.Center
+            };
+            sidebarBtn.Click += ToggleSidebarClicked;
+            stack.Children.Add(sidebarBtn);
+        }
+
+        if (hasRepos)
+        {
+            stack.Children.Add(new TextBlock
+            {
+                Text = T("提示：按 Ctrl+K 可快速切换仓库", "Tip: Press Ctrl+K to quickly switch repositories"),
+                FontSize = 11,
+                Foreground = GitXPalette.TextSecondary(dark),
+                HorizontalAlignment = HorizontalAlignment.Center
+            });
+        }
+
+        card.Child = stack;
+        EmptyHost.Children.Add(card);
     }
 }

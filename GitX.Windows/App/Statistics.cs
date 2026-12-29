@@ -13,7 +13,10 @@ public sealed partial class MainWindow
 
     private async Task Dashboard(bool all)
     {
-        if (all) SetTopMode("stats");
+        if (all)
+        {
+            if (State.ShowGlobalStats) SetTopMode("stats");
+        }
         else if (repo != null) { SetTopMode("workspace", refresh: false); SetWorkspaceTab("stats"); }
         await Task.CompletedTask;
     }

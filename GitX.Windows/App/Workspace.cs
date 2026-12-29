@@ -313,7 +313,7 @@ public sealed partial class MainWindow
                 selectedCommitHash = null;
                 RepoPath.Text = "";
                 Title = "GitX";
-                SetTopMode("dashboard");
+                SetTopMode(State.DefaultNonWorkspaceTopMode());
                 Localize();
                 ScheduleMemoryTrim();
             }
