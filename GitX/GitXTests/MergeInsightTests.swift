@@ -89,6 +89,13 @@ struct MergeInsightTests {
         #expect(try await analyze([])?.method == .native)
         let normal = try #require(try await analyze([record(head, rebased, result)]))
         #expect(normal.method == .merge && !normal.virtual)
+        try await git("branch", "-f", "feature", "main")
+        let fastForwarded = try #require(try await analyze([record(head, rebased, result)]))
+        #expect(fastForwarded.state == .merged && fastForwarded.method == .merge)
+        try await git("switch", "feature")
+        try await add("after-merge")
+        let advanced = try #require(try await analyze([record(head, rebased, result)]))
+        #expect(advanced.state == .advanced && advanced.method == .merge)
     }
 
     @Test func singleCommitIsAmbiguousAndWrongTargetStaysUnverified() async throws {
