@@ -355,4 +355,36 @@ struct BranchSearchTests {
         #expect(cleared.local == [main, local])
         #expect(cleared.remote == [remote])
     }
+
+    @Test func keyboardNavigationAndSubmitTarget() {
+        func branch(_ name: String, remote: Bool = false) -> GitBranch {
+            GitBranch(
+                name: name, shortName: name, fullRef: (remote ? "refs/remotes/" : "refs/heads/") + name,
+                isRemote: remote, isCurrent: name == "main", upstream: nil, upstreamRef: nil, remoteName: remote ? "origin" : nil,
+                ahead: 0, behind: 0, lastCommitHash: "", lastCommitSubject: "", lastCommitDate: nil
+            )
+        }
+        let main = branch("main")
+        let feat = branch("feat/demo")
+        let remote = branch("origin/feat/demo", remote: true)
+        let matches = [main, feat, remote]
+
+        // submitTarget
+        #expect(GitBranch.submitTarget(in: matches, query: "", highlightedID: nil) == nil)
+        #expect(GitBranch.submitTarget(in: matches, query: "   ", highlightedID: feat.id) == feat)
+        #expect(GitBranch.submitTarget(in: matches, query: "feat", highlightedID: nil) == main)
+        #expect(GitBranch.submitTarget(in: matches, query: "feat", highlightedID: remote.id) == remote)
+        #expect(GitBranch.submitTarget(in: matches, query: "feat", highlightedID: "local:stale") == main)
+        #expect(GitBranch.submitTarget(in: matches, query: "", highlightedID: "local:stale") == nil)
+        #expect(GitBranch.submitTarget(in: [], query: "missing", highlightedID: nil) == nil)
+
+        // stepHighlight
+        #expect(GitBranch.stepHighlight(in: [], currentID: nil, delta: 1) == nil)
+        #expect(GitBranch.stepHighlight(in: matches, currentID: nil, delta: 1) == main.id)
+        #expect(GitBranch.stepHighlight(in: matches, currentID: nil, delta: -1) == remote.id)
+        #expect(GitBranch.stepHighlight(in: matches, currentID: main.id, delta: 1) == feat.id)
+        #expect(GitBranch.stepHighlight(in: matches, currentID: main.id, delta: -1) == main.id)
+        #expect(GitBranch.stepHighlight(in: matches, currentID: remote.id, delta: 1) == remote.id)
+        #expect(GitBranch.stepHighlight(in: matches, currentID: remote.id, delta: -1) == feat.id)
+    }
 }

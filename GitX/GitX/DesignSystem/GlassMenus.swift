@@ -44,6 +44,10 @@ extension View {
         environment(\.glassMenuSelected, selected)
     }
 
+    func glassMenuHighlighted(_ highlighted: Bool) -> some View {
+        environment(\.glassMenuHighlighted, highlighted)
+    }
+
     func glassPopoverSurface() -> some View {
         background {
             // Extend into the native popover arrow without changing the content size.
@@ -131,8 +135,10 @@ struct GlassMenuSearchField: ViewModifier {
     }
 }
 
-private extension EnvironmentValues {
+extension EnvironmentValues {
     @Entry var glassMenuSelected = false
+    @Entry var glassMenuHighlighted = false
+    @Entry var glassMenuDismiss: () -> Void = {}
     @Entry var expandedMenuTitle: Binding<String?> = .constant(nil)
 }
 
@@ -153,6 +159,7 @@ struct GlassMenuList<Actions: View>: View {
         .foregroundStyle(.primary)
         .font(.system(size: 12.5))
         .environment(\.expandedMenuTitle, $expandedTitle)
+        .environment(\.glassMenuDismiss, dismiss)
         .glassMenuScrollLimit(maxHeight - 16)
         .padding(8)
         .frame(width: width)
@@ -183,6 +190,7 @@ private struct GlassMenuActionButton: View {
     let configuration: PrimitiveButtonStyleConfiguration
     let dismiss: () -> Void
     @Environment(\.glassMenuSelected) private var selected
+    @Environment(\.glassMenuHighlighted) private var highlighted
     @Environment(\.isEnabled) private var enabled
     @Environment(\.colorScheme) private var scheme
     @State private var hovered = false
@@ -211,7 +219,7 @@ private struct GlassMenuActionButton: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 1)
             .background {
-                GlassMenuHighlight(hovered: hovered && enabled, selected: selected, destructive: destructive)
+                GlassMenuHighlight(hovered: (hovered || highlighted) && enabled, selected: selected, destructive: destructive)
             }
             .contentShape(Rectangle())
         }
