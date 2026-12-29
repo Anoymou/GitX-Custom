@@ -445,6 +445,15 @@ internal static class MergeAndFilterTests
         check((await Analyze(rbRepo))?.Method == BranchMergeMethod.Native, "native merge detected without PR record");
         check(await Analyze(rbRepo, Rec(rbHead, rbResult, noFfResult)) is { Method: BranchMergeMethod.Merge, IsVirtual: false },
             "ordinary --no-ff merge keeps real edges");
+        await RunGitOut(rbDir, "branch", "-f", "feature", "main");
+        check(await Analyze(rbRepo, Rec(rbHead, rbResult, noFfResult)) is { State: BranchMergeState.Merged, Method: BranchMergeMethod.Merge },
+            "fast-forwarded branch matching merged target stays merged");
+        await RunGitOut(rbDir, "switch", "feature");
+        await File.WriteAllTextAsync(Path.Combine(rbDir, "after-merge"), "after-merge");
+        await RunGitOut(rbDir, "add", "after-merge");
+        await RunGitOut(rbDir, "commit", "-m", "after-merge");
+        check(await Analyze(rbRepo, Rec(rbHead, rbResult, noFfResult)) is { State: BranchMergeState.Advanced, Method: BranchMergeMethod.Merge },
+            "new unmerged commit after fast-forward reports advanced");
 
         // Single commit is ambiguous & wrong target stays unverified
         var singleHead = await PrepareRepo("merge-single", 1);

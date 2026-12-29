@@ -118,14 +118,17 @@ public sealed partial class MainWindow
         });
         AddExternalAppMenuItems(menu, p.Root);
         menu.Items.Add(new MenuFlyoutSeparator());
-        Entry(menu, T("从列表移除", "Remove from sidebar"), () =>
+        Entry(menu, T("从列表移除", "Remove from sidebar"), async () =>
         {
+            bool isOpen = tabs.Contains(p)
+                || (repo != null && string.Equals(p.Root, repo.Root, StringComparison.OrdinalIgnoreCase));
+            if (isOpen) await CloseTab(p);
             State.Projects.Remove(p);
             repoSummaries.Remove(p.Root);
             Save();
             RenderSidebar();
             if (topMode == "dashboard") RenderDashboard();
-            return Task.CompletedTask;
+            else if (topMode == "empty") RenderEmptyView();
         });
     }
 

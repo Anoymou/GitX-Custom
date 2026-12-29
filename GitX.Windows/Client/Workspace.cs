@@ -76,6 +76,80 @@ public sealed class WorkspaceState
     public bool CheckUpdates { get; set; } = true;
     public bool AutoRefresh { get; set; } = true;
     public bool ConfirmFilteredCommit { get; set; } = true;
+    public bool ShowGlobalOverview { get; set; } = true;
+    public bool ShowGlobalStats { get; set; } = true;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool HasAnyGlobalNavEntry => ShowGlobalOverview || ShowGlobalStats;
+
+    public bool IsTopModeVisible(string mode) => mode switch
+    {
+        "dashboard" => ShowGlobalOverview,
+        "stats" => ShowGlobalStats,
+        _ => true
+    };
+
+    public string DefaultNonWorkspaceTopMode() =>
+        ShowGlobalOverview ? "dashboard" : ShowGlobalStats ? "stats" : "empty";
+
+    public (string TopMode, string? RepoRoot) ResolveVisibilityFallback(
+        string currentTopMode,
+        string? currentRepoRoot,
+        IEnumerable<string> recentOpenRoots,
+        IEnumerable<string> openTabRoots,
+        Func<string, bool> directoryExists)
+    {
+        if (currentTopMode == "empty" && HasAnyGlobalNavEntry)
+            return (DefaultNonWorkspaceTopMode(), null);
+        if (IsTopModeVisible(currentTopMode))
+            return (currentTopMode, null);
+
+        if (!string.IsNullOrWhiteSpace(currentRepoRoot) && directoryExists(currentRepoRoot))
+            return ("workspace", currentRepoRoot);
+
+        var openList = openTabRoots.Where(r => !string.IsNullOrWhiteSpace(r)).ToArray();
+        var openSet = new HashSet<string>(openList, StringComparer.OrdinalIgnoreCase);
+        foreach (var root in recentOpenRoots)
+        {
+            if (!string.IsNullOrWhiteSpace(root) && openSet.Contains(root) && directoryExists(root))
+                return ("workspace", root);
+        }
+        foreach (var root in openList)
+        {
+            if (directoryExists(root))
+                return ("workspace", root);
+        }
+        foreach (var project in Projects)
+        {
+            if (!string.IsNullOrWhiteSpace(project.Root) && directoryExists(project.Root))
+                return ("workspace", project.Root);
+        }
+        return (DefaultNonWorkspaceTopMode(), null);
+    }
+
+    public (string TopMode, string? RepoRoot) ResolveStartupTarget(
+        bool restoreSession,
+        string? activeTabRoot,
+        IEnumerable<string> openTabRoots,
+        Func<string, bool> directoryExists)
+    {
+        if (restoreSession && !string.IsNullOrWhiteSpace(activeTabRoot) && directoryExists(activeTabRoot))
+            return ("workspace", activeTabRoot);
+        if (ShowGlobalOverview)
+            return ("dashboard", null);
+        if (restoreSession)
+        {
+            foreach (var root in openTabRoots)
+            {
+                if (!string.IsNullOrWhiteSpace(root) && directoryExists(root))
+                    return ("workspace", root);
+            }
+        }
+        if (ShowGlobalStats)
+            return ("stats", null);
+        return ("empty", null);
+    }
+
     public MergeDisplayOptions MergeDisplay { get; set; } = new();
     public string SkippedVersion { get; set; } = "";
     public string Theme { get; set; } = "Default";
@@ -244,6 +318,8 @@ public sealed class WorkspaceState
             CheckUpdates = CheckUpdates,
             AutoRefresh = AutoRefresh,
             ConfirmFilteredCommit = ConfirmFilteredCommit,
+            ShowGlobalOverview = ShowGlobalOverview,
+            ShowGlobalStats = ShowGlobalStats,
             MergeDisplay = MergeDisplay ?? new(),
             SkippedVersion = SkippedVersion,
             Theme = Theme,

@@ -23,6 +23,7 @@ struct GitXApp: App {
                         .environment(store)
                         .environment(store.primarySession)
                         .environment(\.appLanguage, store.settings.language)
+                        .environment(\.interfaceLayout, store.settings.interfaceLayout)
                         .environment(\.locale, store.settings.language.locale)
                         .preferredColorScheme(store.settings.themeMode.colorScheme)
                 } else {
@@ -44,6 +45,7 @@ struct GitXApp: App {
                 SecondaryWindowRoot(sessionId: sessionId)
                     .environment(store)
                     .environment(\.appLanguage, store.settings.language)
+                    .environment(\.interfaceLayout, store.settings.interfaceLayout)
                     .environment(\.locale, store.settings.language.locale)
                     .preferredColorScheme(store.settings.themeMode.colorScheme)
                     .frame(minWidth: 900, minHeight: 620)
@@ -57,6 +59,7 @@ struct GitXApp: App {
                 SettingsView()
                     .environment(store)
                     .environment(\.appLanguage, store.settings.language)
+                    .environment(\.interfaceLayout, store.settings.interfaceLayout)
                     .environment(\.locale, store.settings.language.locale)
                     .preferredColorScheme(store.settings.themeMode.colorScheme)
             }
@@ -115,15 +118,19 @@ struct GitXApp: App {
             }
             .keyboardShortcut("k", modifiers: .command)
 
-            Button(lang.t("全局总览", "Overview")) {
-                store.activeSession.selectedDestination = .dashboard
+            if store.settings.showGlobalOverview {
+                Button(lang.t("全局总览", "Overview")) {
+                    store.navigateTo(.dashboard)
+                }
+                .keyboardShortcut("1", modifiers: .command)
             }
-            .keyboardShortcut("1", modifiers: .command)
 
-            Button(lang.t("数据统计", "Statistics")) {
-                store.activeSession.selectedDestination = .globalStats
+            if store.settings.showGlobalStats {
+                Button(lang.t("数据统计", "Statistics")) {
+                    store.navigateTo(.globalStats)
+                }
+                .keyboardShortcut("2", modifiers: .command)
             }
-            .keyboardShortcut("2", modifiers: .command)
 
             Divider()
 

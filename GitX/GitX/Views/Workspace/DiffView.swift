@@ -35,6 +35,7 @@ struct DiffLineSelectionGroup: Identifiable, Sendable {
 }
 
 struct DiffView: View {
+    @Environment(\.interfaceLayout) private var metrics
     let files: [DiffFile]
     var isLoading: Bool = false
     var headerTitle: String? = nil
@@ -125,7 +126,7 @@ struct DiffView: View {
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.secondary)
                     Text(title)
-                        .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                        .font(.system(size: metrics.title(12), weight: .semibold, design: .monospaced))
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Spacer()
@@ -190,7 +191,7 @@ struct DiffView: View {
                     }
                 }
                 .padding(.horizontal, 14)
-                .padding(.vertical, 10)
+                .padding(.vertical, metrics.section(10))
                 GlassHairlineDivider()
             }
 
@@ -216,7 +217,7 @@ struct DiffView: View {
                         .font(.system(size: 28))
                         .foregroundStyle(.tertiary)
                     Text(lang.t("二进制文件，暂不预览文本 Diff", "Binary file — text diff preview unavailable"))
-                        .font(.system(size: 12.5))
+                        .font(.system(size: metrics.detail(12.5)))
                         .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -226,7 +227,7 @@ struct DiffView: View {
                         .font(.system(size: 26))
                         .foregroundStyle(.tertiary)
                     Text(lang.t("没有可显示的文本差异", "No text diff to display"))
-                        .font(.system(size: 12.5))
+                        .font(.system(size: metrics.detail(12.5)))
                         .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -366,13 +367,13 @@ private enum DiffTableRow {
     case hunkHeader(DiffFile, DiffHunk)
     case codeLine(DiffFile, DiffHunk, DiffLine)
 
-    var height: CGFloat {
+    func height(codeRowHeight: CGFloat) -> CGFloat {
         switch self {
         case .binaryNotice: return 48
         case .truncationNotice: return 28
         case .fileBanner: return 26
         case .hunkHeader: return 34
-        case .codeLine: return 22
+        case .codeLine: return codeRowHeight
         }
     }
 
@@ -391,13 +392,13 @@ private enum SideBySideTableRow {
     case hunkHeader(DiffFile, DiffHunk)
     case line(DiffFile, DiffHunk, SideBySideDiffRow)
 
-    var height: CGFloat {
+    func height(codeRowHeight: CGFloat) -> CGFloat {
         switch self {
         case .binaryNotice: return 48
         case .truncationNotice: return 28
         case .fileBanner: return 26
         case .hunkHeader: return 34
-        case .line: return 22
+        case .line: return codeRowHeight
         }
     }
 
@@ -470,14 +471,8 @@ private func computeDiffIdentity(
 
 private enum DiffRenderCache {
     static let maxDisplayLineLength = 1500
-    static let monoFont = NSFont.monospacedSystemFont(ofSize: 12.0, weight: .regular)
     static let monoBoldFont = NSFont.monospacedSystemFont(ofSize: 11.5, weight: .semibold)
-    static let lineNumberFont = NSFont.monospacedSystemFont(ofSize: 11.0, weight: .regular)
     static let uiFont = NSFont.systemFont(ofSize: 11.5, weight: .medium)
-    static let charAdvance: CGFloat = {
-        let sample = "MMMMMMMMMM" as NSString
-        return sample.size(withAttributes: [.font: monoFont]).width / 10.0
-    }()
 
     static let gutterWidth: CGFloat = 104 // 40 old + 6 + 40 new + 8 + 10 padding
     static let centerGutterWidth: CGFloat = 88 // 44 old + 44 new (fixed center gutter)
@@ -549,6 +544,7 @@ private struct DiffPalette {
 // MARK: - AppKit Virtualized NSTableView Wrapper
 
 private struct NativeDiffTableView: NSViewRepresentable {
+    @Environment(\.interfaceLayout) private var metrics
     let files: [DiffFile]
     let mode: DiffActionMode
     let isDark: Bool
@@ -630,6 +626,10 @@ private struct NativeDiffTableView: NSViewRepresentable {
         let identity = computeDiffIdentity(files: files, mode: mode, isDark: isDark, language: language)
         if coordinator.lastIdentity != identity, let tableView = coordinator.tableView {
             updateCoordinatorData(coordinator, tableView: tableView)
+        } else if !coordinator.typography.matches(metrics) {
+            coordinator.typography = CodeTypography(metrics)
+            coordinator.syncColumnWidth()
+            coordinator.tableView?.refreshCodeTypography()
         }
     }
 
@@ -663,7 +663,8 @@ private struct NativeDiffTableView: NSViewRepresentable {
         coordinator.mode = mode
         coordinator.isDark = isDark
         coordinator.language = language
-        coordinator.contentWidth = DiffRenderCache.gutterWidth + 24 + CGFloat(maxChars) * DiffRenderCache.charAdvance + 36
+        coordinator.maxChars = maxChars
+        coordinator.typography = CodeTypography(metrics)
         coordinator.lastIdentity = computeDiffIdentity(files: files, mode: mode, isDark: isDark, language: language)
         coordinator.syncColumnWidth()
         tableView.deselectAll(nil)
@@ -678,7 +679,11 @@ private struct NativeDiffTableView: NSViewRepresentable {
         var mode: DiffActionMode = .readOnly
         var isDark: Bool = false
         var language: AppLanguage = .zhHans
-        var contentWidth: CGFloat = 600
+        var maxChars = 60
+        var typography = CodeTypography.standard
+        var contentWidth: CGFloat {
+            DiffRenderCache.gutterWidth + 24 + CGFloat(maxChars) * typography.charAdvance + 36
+        }
         var lastIdentity: String = ""
         var lastClearToken: Int = 0
 
@@ -725,7 +730,7 @@ private struct NativeDiffTableView: NSViewRepresentable {
         }
 
         func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
-            rows[row].height
+            rows[row].height(codeRowHeight: typography.rowHeight)
         }
 
         func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
@@ -780,6 +785,7 @@ private struct NativeDiffTableView: NSViewRepresentable {
                     v.identifier = id
                     return v
                 }()
+                cell.typography = typography
                 cell.configure(line: line, palette: palette, language: language)
                 return cell
 
@@ -904,6 +910,7 @@ private struct NativeDiffTableView: NSViewRepresentable {
 // MARK: - Three-Pane Synchronized Side-by-Side Diff View
 
 private struct NativeSideBySideDiffView: NSViewRepresentable {
+    @Environment(\.interfaceLayout) private var metrics
     let files: [DiffFile]
     let mode: DiffActionMode
     let isDark: Bool
@@ -952,6 +959,9 @@ private struct NativeSideBySideDiffView: NSViewRepresentable {
         let identity = computeDiffIdentity(files: files, mode: mode, isDark: isDark, language: language)
         if coordinator.lastIdentity != identity {
             updateCoordinatorData(coordinator)
+        } else if !coordinator.typography.matches(metrics) {
+            coordinator.typography = CodeTypography(metrics)
+            coordinator.refreshTypography()
         }
     }
 
@@ -987,7 +997,8 @@ private struct NativeSideBySideDiffView: NSViewRepresentable {
         coordinator.mode = mode
         coordinator.isDark = isDark
         coordinator.language = language
-        coordinator.contentPaneWidth = DiffRenderCache.sideCodePrefixWidth + CGFloat(maxSideChars) * DiffRenderCache.charAdvance + 28
+        coordinator.maxSideChars = maxSideChars
+        coordinator.typography = CodeTypography(metrics)
         coordinator.lastIdentity = computeDiffIdentity(files: files, mode: mode, isDark: isDark, language: language)
         coordinator.reloadAndResetScroll()
     }
@@ -997,7 +1008,11 @@ private struct NativeSideBySideDiffView: NSViewRepresentable {
         var mode: DiffActionMode = .readOnly
         var isDark: Bool = false
         var language: AppLanguage = .zhHans
-        var contentPaneWidth: CGFloat = 400
+        var maxSideChars = 36
+        var typography = CodeTypography.standard
+        var contentPaneWidth: CGFloat {
+            DiffRenderCache.sideCodePrefixWidth + CGFloat(maxSideChars) * typography.charAdvance + 28
+        }
         var lastIdentity: String = ""
         var lastClearToken: Int = 0
 
@@ -1070,6 +1085,23 @@ private struct NativeSideBySideDiffView: NSViewRepresentable {
             if abs(container.gutterColumn.width - DiffRenderCache.centerGutterWidth) > 0.5 {
                 container.gutterColumn.width = DiffRenderCache.centerGutterWidth
             }
+        }
+
+        // A style change must not clear the selected hunk or jump back to the first line.
+        func refreshTypography() {
+            guard let container else { return }
+            isSyncingScroll = true
+            isSyncingSelection = true
+            syncColumnWidths(
+                leftPaneWidth: container.leftScrollView.bounds.width,
+                rightPaneWidth: container.rightScrollView.bounds.width
+            )
+            for table in [container.leftTableView, container.gutterTableView, container.rightTableView] {
+                table.refreshCodeTypography()
+            }
+            isSyncingSelection = false
+            isSyncingScroll = false
+            handleBoundsChange(from: container.leftScrollView.contentView)
         }
 
         func reloadAndResetScroll() {
@@ -1148,7 +1180,7 @@ private struct NativeSideBySideDiffView: NSViewRepresentable {
         }
 
         func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
-            rows[row].height
+            rows[row].height(codeRowHeight: typography.rowHeight)
         }
 
         func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
@@ -1218,6 +1250,7 @@ private struct NativeSideBySideDiffView: NSViewRepresentable {
                         v.identifier = id
                         return v
                     }()
+                    cell.typography = typography
                     cell.configure(row: sbsRow, palette: palette)
                     return cell
                 } else {
@@ -1227,6 +1260,7 @@ private struct NativeSideBySideDiffView: NSViewRepresentable {
                         v.identifier = id
                         return v
                     }()
+                    cell.typography = typography
                     cell.configure(line: isLeft ? sbsRow.left : sbsRow.right, palette: palette, language: language)
                     return cell
                 }
@@ -1710,13 +1744,14 @@ private func drawDiffCodeText(
     _ displayString: String,
     line: DiffLine,
     at origin: NSPoint,
+    typography: CodeTypography,
     palette: DiffPalette
 ) {
     if line.highlightRanges.isEmpty {
         (displayString as NSString).draw(
             at: origin,
             withAttributes: [
-                .font: DiffRenderCache.monoFont,
+                .font: typography.font,
                 .foregroundColor: palette.codeText
             ]
         )
@@ -1724,7 +1759,7 @@ private func drawDiffCodeText(
         let attr = NSMutableAttributedString(
             string: displayString,
             attributes: [
-                .font: DiffRenderCache.monoFont,
+                .font: typography.font,
                 .foregroundColor: palette.codeText
             ]
         )
@@ -1750,6 +1785,7 @@ private func drawDiffCodeText(
 // MARK: - Direct-Draw DiffLineCellView (Zero Subview Overhead)
 
 private final class DiffLineCellView: NSTableCellView {
+    var typography = CodeTypography.standard
     private var line: DiffLine?
     private var palette: DiffPalette = .light
     private var displayString: String = ""
@@ -1782,11 +1818,11 @@ private final class DiffLineCellView: NSTableCellView {
         palette.gutterDivider.setFill()
         NSRect(x: DiffRenderCache.gutterWidth - 10, y: 0, width: 1, height: bounds.height).fill()
 
-        let yText: CGFloat = 3.5
+        let yText = typography.textOriginY
 
         // Old & New line numbers (right-aligned in gutter)
         let numAttrs: [NSAttributedString.Key: Any] = [
-            .font: DiffRenderCache.lineNumberFont,
+            .font: typography.numberFont,
             .foregroundColor: palette.lineNumberText
         ]
         if let oldNum = line.oldLineNumber {
@@ -1817,19 +1853,20 @@ private final class DiffLineCellView: NSTableCellView {
         (prefixChar as NSString).draw(
             at: NSPoint(x: DiffRenderCache.gutterWidth - 2, y: yText),
             withAttributes: [
-                .font: DiffRenderCache.monoBoldFont,
+                .font: typography.prefixFont,
                 .foregroundColor: prefixColor
             ]
         )
 
         let codeOrigin = NSPoint(x: DiffRenderCache.gutterWidth + 12, y: yText)
-        drawDiffCodeText(displayString, line: line, at: codeOrigin, palette: palette)
+        drawDiffCodeText(displayString, line: line, at: codeOrigin, typography: typography, palette: palette)
     }
 }
 
 // MARK: - Direct-Draw SideBySideCodeCellView & SideBySideGutterCellView
 
 private final class SideBySideCodeCellView: NSTableCellView {
+    var typography = CodeTypography.standard
     private var line: DiffLine?
     private var palette: DiffPalette = .light
     private var displayString: String = ""
@@ -1861,7 +1898,7 @@ private final class SideBySideCodeCellView: NSTableCellView {
             break
         }
 
-        let yText: CGFloat = 3.5
+        let yText = typography.textOriginY
         let prefixChar: String
         let prefixColor: NSColor
         switch line.kind {
@@ -1878,16 +1915,17 @@ private final class SideBySideCodeCellView: NSTableCellView {
         (prefixChar as NSString).draw(
             at: NSPoint(x: 6, y: yText),
             withAttributes: [
-                .font: DiffRenderCache.monoBoldFont,
+                .font: typography.prefixFont,
                 .foregroundColor: prefixColor
             ]
         )
 
-        drawDiffCodeText(displayString, line: line, at: NSPoint(x: DiffRenderCache.sideCodePrefixWidth, y: yText), palette: palette)
+        drawDiffCodeText(displayString, line: line, at: NSPoint(x: DiffRenderCache.sideCodePrefixWidth, y: yText), typography: typography, palette: palette)
     }
 }
 
 private final class SideBySideGutterCellView: NSTableCellView {
+    var typography = CodeTypography.standard
     private var row: SideBySideDiffRow?
     private var palette: DiffPalette = .light
 
@@ -1905,9 +1943,9 @@ private final class SideBySideGutterCellView: NSTableCellView {
         let leftRect = NSRect(x: 0, y: 0, width: midX, height: bounds.height)
         let rightRect = NSRect(x: midX + 1, y: 0, width: max(0, bounds.width - midX - 1), height: bounds.height)
 
-        let yText: CGFloat = 4.0
+        let yText = typography.textOriginY + 0.5
         let numAttrs: [NSAttributedString.Key: Any] = [
-            .font: DiffRenderCache.lineNumberFont,
+            .font: typography.numberFont,
             .foregroundColor: palette.lineNumberText
         ]
 

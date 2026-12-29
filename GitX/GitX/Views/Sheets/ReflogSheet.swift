@@ -197,6 +197,7 @@ private final class ReflogSheetViewModel {
 }
 
 struct ReflogSheet: View {
+    @Environment(\.interfaceLayout) private var metrics
     @Bindable var model: RepositoryWorkspaceModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
@@ -268,9 +269,9 @@ struct ReflogSheet: View {
                 .foregroundStyle(Color(hex: 0x8B5CF6))
             VStack(alignment: .leading, spacing: 1.5) {
                 Text(lang.t("操作历史与恢复 (Reflog)", "Operation History & Recovery (Reflog)"))
-                    .font(.system(size: 15, weight: .bold, design: .rounded))
+                    .font(.system(size: metrics.title(15), weight: .bold, design: .rounded))
                 Text(lang.t("找回误删分支、Reset 或 Rebase 后丢失的历史提交", "Recover commits orphaned by reset, rebase, amend, or deleted branches"))
-                    .font(.system(size: 11))
+                    .font(.system(size: metrics.detail(11)))
                     .foregroundStyle(.secondary)
             }
 
@@ -464,7 +465,7 @@ struct ReflogSheet: View {
                     .background(tint.opacity(0.14), in: Circle())
                     .padding(.top, 1)
 
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: metrics.detailGap(3)) {
                     HStack(spacing: 6) {
                         Text(entry.actionKind.title(in: lang))
                             .font(.system(size: 10.5, weight: .bold))
@@ -481,23 +482,23 @@ struct ReflogSheet: View {
                         Spacer(minLength: 4)
 
                         Text(timeStr)
-                            .font(.system(size: 10, design: .monospaced))
+                            .font(.system(size: metrics.detail(10), design: .monospaced))
                             .foregroundStyle(.tertiary)
                     }
 
                     Text(entry.detailText)
-                        .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
+                        .font(.system(size: metrics.body(12), weight: isSelected ? .semibold : .medium))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                         .truncationMode(.tail)
 
                     HStack(spacing: 6) {
                         Text(entry.shortHash)
-                            .font(.system(size: 10.5, design: .monospaced))
+                            .font(.system(size: metrics.detail(10.5), design: .monospaced))
                             .foregroundStyle(.secondary)
                         if !entry.commitSubject.isEmpty && entry.commitSubject != entry.detailText {
                             Text("· \(entry.commitSubject)")
-                                .font(.system(size: 10.5))
+                                .font(.system(size: metrics.detail(10.5)))
                                 .foregroundStyle(.tertiary)
                                 .lineLimit(1)
                         }
@@ -514,7 +515,7 @@ struct ReflogSheet: View {
                 }
             }
             .padding(.horizontal, 10)
-            .padding(.vertical, 7.5)
+            .padding(.vertical, metrics.row(7.5))
             .background(
                 isSelected ? GitXTheme.accentColor(for: model.effectiveAccentIndex).opacity(scheme == .dark ? 0.22 : 0.12) : Color.clear,
                 in: RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -528,11 +529,11 @@ struct ReflogSheet: View {
     private var detailPane: some View {
         Group {
             if let entry = vm.selectedEntry {
-                VStack(spacing: 12) {
+                VStack(spacing: metrics.section(12)) {
                     // Summary + Recovery Actions Card
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: metrics.section(10)) {
                         HStack(alignment: .top, spacing: 10) {
-                            VStack(alignment: .leading, spacing: 4) {
+                            VStack(alignment: .leading, spacing: metrics.detailGap(4)) {
                                 HStack(spacing: 6) {
                                     Text(entry.selector)
                                         .font(.system(size: 11, weight: .bold, design: .monospaced))
@@ -556,7 +557,7 @@ struct ReflogSheet: View {
                                 }
 
                                 Text(entry.commitSubject.isEmpty ? entry.message : entry.commitSubject)
-                                    .font(.system(size: 13.5, weight: .bold))
+                                    .font(.system(size: metrics.title(13.5), weight: .bold))
                                     .lineLimit(2)
 
                                 HStack(spacing: 10) {
@@ -566,7 +567,7 @@ struct ReflogSheet: View {
                                         .font(.system(size: 10.5, weight: .medium, design: .monospaced))
                                         .foregroundStyle(.tertiary)
                                 }
-                                .font(.system(size: 11))
+                                .font(.system(size: metrics.detail(11)))
                                 .foregroundStyle(.secondary)
                             }
                             Spacer()

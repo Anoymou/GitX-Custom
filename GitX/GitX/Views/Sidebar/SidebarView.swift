@@ -3,6 +3,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct SidebarView: View {
+    @Environment(\.interfaceLayout) private var metrics
     @Environment(AppStore.self) private var store
     @Environment(WindowSession.self) private var session
     @Environment(\.colorScheme) private var scheme
@@ -20,6 +21,7 @@ struct SidebarView: View {
     @State private var dropTargetRepoId: UUID?
     @State private var expandedWorktreeParentIds: Set<UUID> = []
     @State private var sidebarRemoveTarget: SidebarRemoveWorktreeTarget?
+    @State private var renamingGroup: RepositoryGroup?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -42,7 +44,7 @@ struct SidebarView: View {
                         .frame(width: 9, height: 9)
                         .shadow(color: Color(hex: 0xF06A4E).opacity(0.45), radius: 4, x: 0, y: 0)
                     Text("GitX")
-                        .font(.system(size: 15.5, weight: .bold, design: .rounded))
+                        .font(.system(size: metrics.title(15.5), weight: .bold, design: .rounded))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                         .fixedSize()
@@ -89,7 +91,7 @@ struct SidebarView: View {
             }
             .padding(.leading, 14)
             .padding(.trailing, 12)
-            .padding(.bottom, 10)
+            .padding(.bottom, metrics.section(10))
             .background(TitlebarDragZoomArea())
 
             // Elevated Search Capsule with embedded ⌘K
@@ -99,7 +101,7 @@ struct SidebarView: View {
                     .foregroundStyle(.secondary)
                 TextField(lang.t("过滤仓库...", "Filter repositories..."), text: $sidebarSearch)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 12))
+                    .font(.system(size: metrics.body(12)))
                 if !sidebarSearch.isEmpty {
                     Button {
                         sidebarSearch = ""
@@ -127,7 +129,7 @@ struct SidebarView: View {
                 }
             }
             .padding(.horizontal, 10)
-            .padding(.vertical, 7)
+            .padding(.vertical, metrics.row(7))
             .background {
                 RoundedRectangle(cornerRadius: 11, style: .continuous)
                     .fill(GitXTheme.cardSurface(scheme: scheme))
@@ -138,43 +140,49 @@ struct SidebarView: View {
                     .shadow(color: Color.black.opacity(scheme == .dark ? 0.16 : 0.03), radius: 5, x: 0, y: 2)
             }
             .padding(.horizontal, 12)
-            .padding(.bottom, 10)
+            .padding(.bottom, metrics.section(10))
 
-            // Pinned quick-navigation cards (always visible above scroll area)
-            let dirtyCount = store.dirtyCount
-            HStack(spacing: 8) {
-                quickNavCard(
-                    title: lang.t("全局总览", "Overview"),
-                    icon: "square.grid.2x2.fill",
-                    tint: Color(hex: 0x4A8EF7),
-                    badge: dirtyCount > 0 ? "\(dirtyCount)" : nil,
-                    isSelected: session.selectedDestination == .dashboard
-                ) {
-                    session.selectedDestination = .dashboard
-                }
+            // Pinned quick-navigation cards (always visible above scroll area when enabled)
+            if store.settings.hasAnyGlobalNavigationEntry {
+                let dirtyCount = store.dirtyCount
+                HStack(spacing: 8) {
+                    if store.settings.showGlobalOverview {
+                        quickNavCard(
+                            title: lang.t("全局总览", "Overview"),
+                            icon: "square.grid.2x2.fill",
+                            tint: Color(hex: 0x4A8EF7),
+                            badge: dirtyCount > 0 ? "\(dirtyCount)" : nil,
+                            isSelected: session.selectedDestination == .dashboard
+                        ) {
+                            store.navigateTo(.dashboard, in: session)
+                        }
+                    }
 
-                quickNavCard(
-                    title: lang.t("数据统计", "Stats"),
-                    icon: "chart.bar.xaxis",
-                    tint: Color(hex: 0x39B87A),
-                    badge: (store.globalStats?.todayCommits ?? 0) > 0 ? "+\(store.globalStats!.todayCommits)" : nil,
-                    isSelected: session.selectedDestination == .globalStats
-                ) {
-                    session.selectedDestination = .globalStats
+                    if store.settings.showGlobalStats {
+                        quickNavCard(
+                            title: lang.t("数据统计", "Stats"),
+                            icon: "chart.bar.xaxis",
+                            tint: Color(hex: 0x39B87A),
+                            badge: (store.globalStats?.todayCommits ?? 0) > 0 ? "+\(store.globalStats!.todayCommits)" : nil,
+                            isSelected: session.selectedDestination == .globalStats
+                        ) {
+                            store.navigateTo(.globalStats, in: session)
+                        }
+                    }
                 }
+                .padding(.horizontal, 12)
+                .padding(.bottom, metrics.section(10))
             }
-            .padding(.horizontal, 12)
-            .padding(.bottom, 10)
 
             Rectangle()
                 .fill(GitXTheme.cardBorder(scheme: scheme))
                 .frame(height: 1)
                 .padding(.horizontal, 12)
-                .padding(.bottom, 6)
+                .padding(.bottom, metrics.section(6))
 
             // Scrollable groups & repositories
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 3) {
+                LazyVStack(alignment: .leading, spacing: metrics.row(3)) {
                     // Pinned repositories
                     let pinned = filteredRepos(store.topLevelRepositories.filter(\.isPinned))
                     if !pinned.isEmpty {
@@ -216,8 +224,9 @@ struct SidebarView: View {
                                 }
 
                                 Text(group.name)
-                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .font(.system(size: metrics.title(11.5), weight: .semibold))
                                     .foregroundStyle(isGroupTargeted ? Color(hex: 0x3B82F6) : .primary.opacity(0.8))
+                                    .lineLimit(1)
 
                                 Spacer()
 
@@ -232,7 +241,7 @@ struct SidebarView: View {
                                     )
                             }
                             .padding(.horizontal, 8)
-                            .padding(.vertical, 5)
+                            .padding(.vertical, metrics.row(5))
                             .background {
                                 RoundedRectangle(cornerRadius: 9, style: .continuous)
                                     .fill(isGroupTargeted ? Color(hex: 0x3B82F6).opacity(0.12) : Color.clear)
@@ -262,6 +271,10 @@ struct SidebarView: View {
                                 )
                             )
                             .glassActions {
+                                Button(lang.t("重命名分组...", "Rename Group..."), systemImage: "pencil") {
+                                    renamingGroup = group
+                                }
+                                Divider()
                                 Button(lang.t("删除分组（保留仓库）", "Delete Group (Keep Repos)"), systemImage: "trash", role: .destructive) {
                                     store.deleteGroup(group.id)
                                 }
@@ -273,11 +286,11 @@ struct SidebarView: View {
                                         Image(systemName: "arrow.down.doc")
                                             .font(.system(size: 10.5))
                                         Text(lang.t("拖拽仓库到此分组", "Drag repositories here"))
-                                            .font(.system(size: 10.5, weight: .medium))
+                                            .font(.system(size: metrics.body(10.5), weight: .medium))
                                     }
                                     .foregroundStyle(isGroupTargeted ? Color(hex: 0x3B82F6) : Color.secondary.opacity(0.75))
                                     .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 10)
+                                    .padding(.vertical, metrics.row(10))
                                     .padding(.horizontal, 8)
                                     .background {
                                         RoundedRectangle(cornerRadius: 9, style: .continuous)
@@ -293,7 +306,7 @@ struct SidebarView: View {
                                     .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                                     .padding(.leading, 18)
                                     .padding(.trailing, 4)
-                                    .padding(.vertical, 2)
+                                    .padding(.vertical, metrics.row(2))
                                     .onDrop(
                                         of: [.plainText],
                                         delegate: makeDropDelegate(
@@ -345,7 +358,7 @@ struct SidebarView: View {
                                 .font(.system(size: 22))
                                 .foregroundStyle(.tertiary)
                             Text(lang.t("还没有仓库", "No Repositories"))
-                                .font(.system(size: 12, weight: .medium))
+                                .font(.system(size: metrics.body(12), weight: .medium))
                                 .foregroundStyle(.secondary)
                             if SourcetreeImporter.canImport() {
                                 Button(lang.t("一键导入 Sourcetree", "Import from Sourcetree")) {
@@ -359,7 +372,7 @@ struct SidebarView: View {
                     }
                 }
                 .padding(.horizontal, 10)
-                .padding(.bottom, 16)
+                .padding(.bottom, metrics.section(16))
             }
 
             Rectangle()
@@ -375,7 +388,7 @@ struct SidebarView: View {
                         Image(systemName: "plus")
                             .font(.system(size: 11, weight: .bold))
                         Text(lang.t("添加", "Add"))
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.system(size: metrics.body(12), weight: .semibold))
                             .lineLimit(1)
                     }
                     .foregroundStyle(scheme == .dark ? Color(hex: 0x93C5FD) : Color(hex: 0x1D4ED8))
@@ -422,7 +435,7 @@ struct SidebarView: View {
                 }
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 10)
+            .padding(.vertical, metrics.section(10))
         }
         .background {
             GitXTheme.sidebarBackground(scheme: scheme)
@@ -430,6 +443,9 @@ struct SidebarView: View {
         }
         .sheet(item: $sidebarRemoveTarget) { target in
             RemoveWorktreeSheet(model: target.model, worktree: target.worktree)
+        }
+        .sheet(item: $renamingGroup) { group in
+            RenameGroupSheet(group: group)
         }
     }
 
@@ -491,7 +507,7 @@ struct SidebarView: View {
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(isSelected ? .white : tint)
                 Text(title)
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: metrics.body(11), weight: .semibold))
                     .foregroundStyle(isSelected ? .white : .primary.opacity(0.86))
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
@@ -507,7 +523,7 @@ struct SidebarView: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.horizontal, 6)
-            .padding(.vertical, 7)
+            .padding(.vertical, metrics.row(7))
             .background {
                 RoundedRectangle(cornerRadius: 11, style: .continuous)
                     .fill(isSelected ? AnyShapeStyle(LinearGradient(colors: [tint, tint.opacity(0.82)], startPoint: .topLeading, endPoint: .bottomTrailing)) : AnyShapeStyle(GitXTheme.cardSurface(scheme: scheme)))
@@ -569,25 +585,25 @@ struct SidebarView: View {
         )
         let visibleChildren = (!query.isEmpty && !searchMatchedChildren.isEmpty) ? searchMatchedChildren : children
 
-        return VStack(alignment: .leading, spacing: 2) {
+        return VStack(alignment: .leading, spacing: metrics.row(2)) {
             SidebarHoverableRow(isSelected: isSelected, accentColor: accent) {
                 HStack(spacing: 9) {
                     RepoAvatarBadge(name: repo.name, accentIndex: accentIndex, size: 26, cornerRadius: 7, imagePath: store.iconPath(for: repo))
 
-                    VStack(alignment: .leading, spacing: 1.5) {
+                    VStack(alignment: .leading, spacing: metrics.detailGap(1.5)) {
                         Text(repo.name)
-                            .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+                            .font(.system(size: metrics.body(13), weight: isSelected ? .semibold : .medium))
                             .foregroundStyle(summary?.isMissing == true ? .secondary : .primary)
                             .lineLimit(1)
                         HStack(spacing: 5) {
                             if let summary, !summary.isMissing {
                                 Text(summary.currentBranch)
-                                    .font(.system(size: 10.5, weight: .medium))
+                                    .font(.system(size: metrics.detail(10.5), weight: .medium))
                                     .foregroundStyle(.tertiary)
                                     .lineLimit(1)
                             } else if summary?.isMissing == true {
                                 Text(lang.t("路径失效", "Missing Path"))
-                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .font(.system(size: metrics.detail(10.5), weight: .semibold))
                                     .foregroundStyle(Color(hex: 0xF59E0B))
                             }
                             if !children.isEmpty {
@@ -647,7 +663,7 @@ struct SidebarView: View {
                 }
                 .padding(.leading, 8 + indent)
                 .padding(.trailing, 8)
-                .padding(.vertical, 6.5)
+                .padding(.vertical, metrics.row(6.5))
             }
             .overlay(alignment: .top) {
                 if isInsertTarget {
@@ -669,11 +685,11 @@ struct SidebarView: View {
                 HStack(spacing: 7) {
                     RepoAvatarBadge(name: repo.name, accentIndex: accentIndex, size: 20, cornerRadius: 5, imagePath: store.iconPath(for: repo))
                     Text(repo.name)
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(size: metrics.body(12), weight: .semibold))
                         .foregroundStyle(.primary)
                 }
                 .padding(.horizontal, 10)
-                .padding(.vertical, 6)
+                .padding(.vertical, metrics.row(6))
                 .glassFloatingSurface(in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -758,7 +774,7 @@ struct SidebarView: View {
                     .frame(width: 16)
 
                 Text(label)
-                    .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
+                    .font(.system(size: metrics.body(11.5), weight: isSelected ? .semibold : .medium))
                     .foregroundStyle(summary?.isMissing == true ? Color.secondary : Color.primary.opacity(0.9))
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -791,7 +807,7 @@ struct SidebarView: View {
             }
             .padding(.leading, 10 + indent)
             .padding(.trailing, 8)
-            .padding(.vertical, 5)
+            .padding(.vertical, metrics.row(5))
         }
         .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         .help(child.abbreviatedPath)
@@ -958,6 +974,7 @@ private struct AddRepoPopoverContent: View {
 }
 
 private struct AddPopoverItemRow: View {
+    @Environment(\.interfaceLayout) private var metrics
     let title: String
     let subtitle: String
     let icon: String
@@ -977,18 +994,18 @@ private struct AddPopoverItemRow: View {
                         .font(.system(size: 13.5, weight: .semibold))
                         .foregroundStyle(tint)
                 }
-                VStack(alignment: .leading, spacing: 1.5) {
+                VStack(alignment: .leading, spacing: metrics.detailGap(1.5)) {
                     Text(title)
-                        .font(.system(size: 12.5, weight: .semibold))
+                        .font(.system(size: metrics.body(12.5), weight: .semibold))
                         .foregroundStyle(.primary)
                     Text(subtitle)
-                        .font(.system(size: 10.5))
+                        .font(.system(size: metrics.detail(10.5)))
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
             }
             .padding(.horizontal, 9)
-            .padding(.vertical, 7.5)
+            .padding(.vertical, metrics.row(7.5))
             .background { GlassMenuHighlight(hovered: isHovered) }
             .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
         }

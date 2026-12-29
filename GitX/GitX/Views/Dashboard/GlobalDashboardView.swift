@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct GlobalDashboardView: View {
+    @Environment(\.interfaceLayout) private var metrics
     let scrollTracker: ScrollActivityTracker
     @Environment(AppStore.self) private var store
     @Environment(WindowSession.self) private var session
@@ -17,24 +18,24 @@ struct GlobalDashboardView: View {
         let summaries = store.statusSummaries
 
         return ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: metrics.section(18)) {
                 // Hero Banner
                 GradientHeroBanner(accentIndex: 2) {
                     HStack(alignment: .center, spacing: 12) {
-                        VStack(alignment: .leading, spacing: 4) {
+                        VStack(alignment: .leading, spacing: metrics.detailGap(4)) {
                             HStack(spacing: 8) {
                                 Text(lang.t("今天", "Today"))
-                                    .font(.system(size: 26, weight: .bold, design: .rounded))
+                                    .font(.system(size: metrics.title(26), weight: .bold, design: .rounded))
                                     .foregroundStyle(.white)
                                 Text(DateDisplay.fullDateString(from: Date(), language: lang))
-                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .font(.system(size: metrics.detail(11.5), weight: .semibold))
                                     .foregroundStyle(.white.opacity(0.92))
                                     .padding(.horizontal, 10)
                                     .padding(.vertical, 4)
                                     .background(Color.white.opacity(0.2), in: Capsule())
                             }
                             Text(store.isBatchFetching ? store.batchProgressText : lang.t("统一掌控全部本地仓库状态、批量同步与年度提交脉络", "Track all local repositories, batch sync, and yearly commit activity"))
-                                .font(.system(size: 12.5, weight: .medium))
+                                .font(.system(size: metrics.detail(12.5), weight: .medium))
                                 .foregroundStyle(.white.opacity(0.84))
                         }
 
@@ -106,45 +107,47 @@ struct GlobalDashboardView: View {
                 }
 
                 // Compact Cross-Repo Heatmap Card
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: metrics.section(10)) {
                     HStack {
                         HStack(spacing: 6) {
                             Image(systemName: "flame.fill")
                                 .font(.system(size: 13))
                                 .foregroundStyle(Color(hex: 0x39B87A))
                             Text(lang.t("跨仓库提交热力图", "Cross-Repo Commit Heatmap"))
-                                .font(.system(size: 14, weight: .semibold))
+                                .font(.system(size: metrics.title(14), weight: .semibold))
                             if let stats = store.globalStats {
                                 Text(lang.t("近一年共 \(stats.totalCommits) 次提交 · 活跃 \(stats.activeDays) 天", "\(stats.totalCommits) commits · \(stats.activeDays) active days in past year"))
-                                    .font(.system(size: 11.5))
+                                    .font(.system(size: metrics.detail(11.5)))
                                     .foregroundStyle(.secondary)
                             }
                         }
                         Spacer()
-                        Button {
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
-                                session.selectedDestination = .globalStats
+                        if store.settings.showGlobalStats {
+                            Button {
+                                withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                                    store.navigateTo(.globalStats, in: session)
+                                }
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Text(lang.t("查看完整统计", "Full Stats"))
+                                        .font(.system(size: 11.5, weight: .semibold))
+                                    Image(systemName: "arrow.right")
+                                        .font(.system(size: 10, weight: .bold))
+                                }
+                                .foregroundStyle(Color(hex: 0x1E8E62))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(Color(hex: 0x39B87A).opacity(0.12), in: Capsule())
                             }
-                        } label: {
-                            HStack(spacing: 4) {
-                                Text(lang.t("查看完整统计", "Full Stats"))
-                                    .font(.system(size: 11.5, weight: .semibold))
-                                Image(systemName: "arrow.right")
-                                    .font(.system(size: 10, weight: .bold))
-                            }
-                            .foregroundStyle(Color(hex: 0x1E8E62))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(Color(hex: 0x39B87A).opacity(0.12), in: Capsule())
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
 
                     if store.isLoadingGlobalStats && store.globalStats == nil {
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.small)
                             Text(lang.t("正在汇总跨仓库提交记录...", "Aggregating commits across repositories..."))
-                                .font(.system(size: 12))
+                                .font(.system(size: metrics.body(12)))
                                 .foregroundStyle(.secondary)
                         }
                         .frame(maxWidth: .infinity, minHeight: 92)
@@ -152,7 +155,7 @@ struct GlobalDashboardView: View {
                         ContributionHeatmapView(weeks: stats.weeks, compact: true, scrollTracker: scrollTracker)
                     } else {
                         Text(lang.t("添加仓库后将自动生成跨仓库年度提交热力图", "Add repositories to generate a cross-repo yearly commit heatmap"))
-                            .font(.system(size: 12))
+                            .font(.system(size: metrics.body(12)))
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, minHeight: 72)
                     }
@@ -175,7 +178,7 @@ struct GlobalDashboardView: View {
                             .foregroundStyle(.secondary)
                         TextField(lang.t("搜索仓库名称或路径...", "Search repository name or path..."), text: $bindableStore.searchText)
                             .textFieldStyle(.plain)
-                            .font(.system(size: 12.5))
+                            .font(.system(size: metrics.body(12.5)))
                             .frame(width: 220)
                         if !store.searchText.isEmpty {
                             Button {
@@ -216,12 +219,12 @@ struct GlobalDashboardView: View {
                     emptyOnboardingCard
                 } else if snapshot.filtered.isEmpty {
                     Text(lang.t("当前筛选条件下没有匹配的仓库", "No repositories match the current filter"))
-                        .font(.system(size: 13))
+                        .font(.system(size: metrics.body(13)))
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, minHeight: 120)
                         .glassCard(shadowStyle: .lightweight())
                 } else if store.settings.showCompactDashboard {
-                    LazyVStack(spacing: 8) {
+                    LazyVStack(spacing: metrics.row(8)) {
                         ForEach(snapshot.filtered) { repo in
                             DashboardCompactRepoRow(
                                 repo: repo,
@@ -256,7 +259,7 @@ struct GlobalDashboardView: View {
     }
 
     private var emptyOnboardingCard: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: metrics.section(14)) {
             ZStack {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .fill(GitXTheme.accentGradient(for: 1))
@@ -266,9 +269,9 @@ struct GlobalDashboardView: View {
                     .foregroundStyle(.white)
             }
             Text(lang.t("欢迎使用 GitX", "Welcome to GitX"))
-                .font(.system(size: 19, weight: .bold, design: .rounded))
+                .font(.system(size: metrics.title(19), weight: .bold, design: .rounded))
             Text(lang.t("你可以一键导入 Sourcetree 里现有的项目分组，也可以扫描代码目录或手动添加本地仓库。", "Import your existing Sourcetree groups in one click, scan a code folder, or add local repositories manually."))
-                .font(.system(size: 13))
+                .font(.system(size: metrics.detail(13)))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 420)
@@ -319,6 +322,7 @@ struct GlobalDashboardView: View {
 }
 
 private struct DashboardRepoCardView: View {
+    @Environment(\.interfaceLayout) private var metrics
     let repo: SavedRepository
     let summary: RepositoryStatusSummary?
     let iconPath: String?
@@ -330,14 +334,14 @@ private struct DashboardRepoCardView: View {
     @State private var hover = DashboardCardHover()
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 11) {
+        VStack(alignment: .leading, spacing: metrics.section(11)) {
             HStack(spacing: 11) {
                 RepoAvatarBadge(name: repo.name, accentIndex: store.accentIndex(for: repo), size: 42, cornerRadius: 11.5, showShadow: false, imagePath: iconPath)
 
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: metrics.detailGap(2)) {
                     HStack(spacing: 6) {
                         Text(repo.name)
-                            .font(.system(size: 14.5, weight: .bold, design: .rounded))
+                            .font(.system(size: metrics.title(14.5), weight: .bold, design: .rounded))
                             .foregroundStyle(.primary)
                             .lineLimit(1)
                         if repo.isPinned {
@@ -347,7 +351,7 @@ private struct DashboardRepoCardView: View {
                         }
                     }
                     Text(repo.abbreviatedPath)
-                        .font(.system(size: 10.5))
+                        .font(.system(size: metrics.detail(10.5)))
                         .foregroundStyle(.tertiary)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -364,7 +368,7 @@ private struct DashboardRepoCardView: View {
 
             if let summary, !summary.isMissing {
                 Text(summary.lastCommitSubject ?? lang.t("暂无提交记录", "No commits yet"))
-                    .font(.system(size: 12))
+                    .font(.system(size: metrics.detail(12)))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
 
@@ -385,13 +389,13 @@ private struct DashboardRepoCardView: View {
                     }
                     Spacer()
                     Text(DateDisplay.relativeString(from: summary.lastCommitDate, language: lang))
-                        .font(.system(size: 10.5))
+                        .font(.system(size: metrics.detail(10.5)))
                         .foregroundStyle(.tertiary)
                 }
             } else {
                 HStack {
                     Text(lang.t("本地目录已移动或被删除", "Directory moved or deleted"))
-                        .font(.system(size: 12))
+                        .font(.system(size: metrics.body(12)))
                         .foregroundStyle(Color(hex: 0xD97706))
                     Spacer()
                     Button(lang.t("移除记录", "Remove")) {
@@ -514,6 +518,7 @@ private struct HeroActionPillButton: View {
 }
 
 private struct DashboardCompactRepoRow: View {
+    @Environment(\.interfaceLayout) private var metrics
     let repo: SavedRepository
     let summary: RepositoryStatusSummary?
     let iconPath: String?
@@ -528,13 +533,13 @@ private struct DashboardCompactRepoRow: View {
         HStack(spacing: 12) {
             RepoAvatarBadge(name: repo.name, accentIndex: store.accentIndex(for: repo), size: 32, cornerRadius: 8.5, showShadow: false, imagePath: iconPath)
             Text(repo.name)
-                .font(.system(size: 13.5, weight: .semibold))
+                .font(.system(size: metrics.body(13.5), weight: .semibold))
                 .frame(width: 170, alignment: .leading)
                 .lineLimit(1)
             if let summary, !summary.isMissing {
                 StatusBadgePill(text: summary.currentBranch, icon: "arrow.triangle.branch", tint: store.accentColor(for: repo))
                 Text(summary.lastCommitSubject ?? "")
-                    .font(.system(size: 12))
+                    .font(.system(size: metrics.detail(12)))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                 Spacer()
@@ -545,7 +550,7 @@ private struct DashboardCompactRepoRow: View {
                     StatusBadgePill(text: "↑\(summary.aheadCount)", tint: Color(hex: 0x3B82F6))
                 }
                 Text(DateDisplay.relativeString(from: summary.lastCommitDate, language: lang))
-                    .font(.system(size: 11))
+                    .font(.system(size: metrics.detail(11)))
                     .foregroundStyle(.tertiary)
                     .frame(width: 72, alignment: .trailing)
             } else {
@@ -556,7 +561,7 @@ private struct DashboardCompactRepoRow: View {
             }
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 9.5)
+        .padding(.vertical, metrics.row(9.5))
         .background(
             hover.isHovered ? GitXTheme.subtleFill(scheme: scheme) : GitXTheme.subtleFill(scheme: scheme).opacity(0.45),
             in: RoundedRectangle(cornerRadius: 12, style: .continuous)

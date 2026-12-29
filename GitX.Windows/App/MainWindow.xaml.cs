@@ -28,7 +28,8 @@ public sealed partial class MainWindow : Window
     private bool sidebarVisible = true;
     private bool branchDrawerVisible = true;
     private bool commitTreeMode;
-    private string topMode = "dashboard"; // "dashboard" | "stats" | "workspace"
+    private static readonly HashSet<MainWindow> OpenWindows = [];
+    private string topMode = "dashboard"; // "dashboard" | "stats" | "workspace" | "empty"
     private string workspaceTab = "history"; // "changes" | "history" | "branches" | "stats"
     private string changesViewMode = "changelists"; // "changelists" | "staging"
     private string branchSubTab = "local"; // "local" | "stash" | "tag" | "worktree" | "remote"
@@ -90,8 +91,10 @@ public sealed partial class MainWindow : Window
         AttachContextMenus();
         ApplyTitleBarColors();
         UpdateAmbientCanvas();
+        OpenWindows.Add(this);
+        topMode = State.DefaultNonWorkspaceTopMode();
         Localize();
-        SetTopMode("dashboard");
+        ApplyGlobalNavLayout();
         if (restoreSession && State.OpenTabs.Count > 0)
         {
             foreach (var tabRoot in State.OpenTabs.Distinct(StringComparer.OrdinalIgnoreCase))
@@ -103,12 +106,33 @@ public sealed partial class MainWindow : Window
                 }
             }
             if (tabs.Count > 0) DrawTabs();
-            if (!string.IsNullOrWhiteSpace(State.ActiveTab) && Directory.Exists(State.ActiveTab))
-                _ = Execute(() => Switch(State.ActiveTab));
+        }
+        var (startupMode, startupRoot) = State.ResolveStartupTarget(
+            restoreSession,
+            State.ActiveTab,
+            tabs.Select(p => p.Root),
+            Directory.Exists);
+        if (startupMode == "workspace" && !string.IsNullOrWhiteSpace(startupRoot))
+        {
+            SetTopMode(State.DefaultNonWorkspaceTopMode(), refresh: false);
+            _ = Execute(async () =>
+            {
+                try { await Switch(startupRoot); }
+                catch
+                {
+                    SetTopMode(State.DefaultNonWorkspaceTopMode());
+                    throw;
+                }
+            });
+        }
+        else
+        {
+            SetTopMode(startupMode);
         }
         _ = RefreshDashboardDataAsync();
         Closed += (_, _) =>
         {
+            OpenWindows.Remove(this);
             lifetime.Cancel();
             mergeInsightsCts?.Cancel();
             memoryTrimTimer.Stop();
@@ -349,12 +373,70 @@ public sealed partial class MainWindow : Window
         RenderSidebar();
         UpdateNavButtonStyles();
         UpdateFilteredCommitNotice();
-        if (topMode == "dashboard") RenderDashboard();
-        else if (topMode == "stats") _ = LoadStatsInto(StatsHost, true);
+        if (topMode == "dashboard" && State.ShowGlobalOverview) RenderDashboard();
+        else if (topMode == "stats" && State.ShowGlobalStats) _ = LoadStatsInto(StatsHost, true);
+        else if (topMode == "empty") RenderEmptyView();
+    }
+
+    private void ApplyGlobalNavLayout()
+    {
+        GlobalNavGrid.Visibility = State.HasAnyGlobalNavEntry ? Visibility.Visible : Visibility.Collapsed;
+        GlobalOverviewBtn.Visibility = State.ShowGlobalOverview ? Visibility.Visible : Visibility.Collapsed;
+        GlobalStatsBtn.Visibility = State.ShowGlobalStats ? Visibility.Visible : Visibility.Collapsed;
+        GlobalOverviewCol.Width = State.ShowGlobalOverview ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        GlobalNavSpacerCol.Width = (State.ShowGlobalOverview && State.ShowGlobalStats) ? new GridLength(8) : new GridLength(0);
+        GlobalStatsCol.Width = State.ShowGlobalStats ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+    }
+
+    private void ApplyGlobalNavVisibility(bool refreshIfChanged = true)
+    {
+        ApplyGlobalNavLayout();
+        var (fallbackMode, fallbackRoot) = State.ResolveVisibilityFallback(
+            topMode,
+            repo?.Root,
+            recent.Select(p => p.Root),
+            tabs.Select(p => p.Root),
+            Directory.Exists);
+
+        if (fallbackMode == "workspace" && !string.IsNullOrWhiteSpace(fallbackRoot))
+        {
+            if (repo != null && string.Equals(repo.Root, fallbackRoot, StringComparison.OrdinalIgnoreCase))
+            {
+                SetTopMode("workspace", refresh: refreshIfChanged);
+            }
+            else
+            {
+                SetTopMode(State.DefaultNonWorkspaceTopMode(), refresh: false);
+                _ = Execute(async () =>
+                {
+                    try { await Switch(fallbackRoot); }
+                    catch
+                    {
+                        SetTopMode(State.DefaultNonWorkspaceTopMode());
+                        throw;
+                    }
+                });
+            }
+        }
+        else if (fallbackMode != topMode)
+        {
+            SetTopMode(fallbackMode, refresh: refreshIfChanged);
+        }
+        else if (topMode == "dashboard")
+        {
+            RenderDashboard();
+        }
+        else if (topMode == "empty")
+        {
+            RenderEmptyView();
+        }
+        UpdateNavButtonStyles();
     }
 
     private void SetTopMode(string mode, bool refresh = true)
     {
+        if ((mode == "dashboard" && !State.ShowGlobalOverview) || (mode == "stats" && !State.ShowGlobalStats))
+            mode = State.DefaultNonWorkspaceTopMode();
         bool changed = topMode != mode;
         if (changed) statsRequest?.Cancel();
         if (mode != "workspace")
@@ -365,9 +447,11 @@ public sealed partial class MainWindow : Window
         topMode = mode;
         DashboardView.Visibility = mode == "dashboard" ? Visibility.Visible : Visibility.Collapsed;
         StatsView.Visibility = mode == "stats" ? Visibility.Visible : Visibility.Collapsed;
+        EmptyView.Visibility = mode == "empty" ? Visibility.Visible : Visibility.Collapsed;
         Workspace.Visibility = mode == "workspace" ? Visibility.Visible : Visibility.Collapsed;
         if (mode != "dashboard") DashboardHost.Children.Clear();
         if (mode != "stats") StatsHost.Children.Clear();
+        if (mode != "empty") EmptyHost.Children.Clear();
         if (mode != "workspace") ClearWorkspaceVisuals();
         UpdateAmbientCanvas();
         UpdateNavButtonStyles();
@@ -375,6 +459,7 @@ public sealed partial class MainWindow : Window
         if (!refresh) return;
         if (mode == "dashboard") RenderDashboard();
         else if (mode == "stats") _ = Execute(() => LoadStatsInto(StatsHost, true));
+        else if (mode == "empty") RenderEmptyView();
         else if (mode == "workspace" && repo != null) SetWorkspaceTab(workspaceTab);
     }
 
@@ -476,6 +561,7 @@ public sealed partial class MainWindow : Window
         sidebarVisible = !sidebarVisible;
         SidebarColumn.Width = new GridLength(sidebarVisible ? 248 : 0);
         SidebarPanel.Visibility = sidebarVisible ? Visibility.Visible : Visibility.Collapsed;
+        if (topMode == "empty") RenderEmptyView();
     }
 
     private void ToggleBranchDrawerClicked(object sender, RoutedEventArgs args)
@@ -496,8 +582,15 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void GlobalOverviewClicked(object sender, RoutedEventArgs args) => SetTopMode("dashboard");
-    private void GlobalStatsClicked(object sender, RoutedEventArgs args) => SetTopMode("stats");
+    private void GlobalOverviewClicked(object sender, RoutedEventArgs args)
+    {
+        if (State.ShowGlobalOverview) SetTopMode("dashboard");
+    }
+
+    private void GlobalStatsClicked(object sender, RoutedEventArgs args)
+    {
+        if (State.ShowGlobalStats) SetTopMode("stats");
+    }
     private void TabChangesClicked(object sender, RoutedEventArgs args) => SetWorkspaceTab("changes");
     private void TabHistoryClicked(object sender, RoutedEventArgs args) => SetWorkspaceTab("history");
     private void TabBranchesClicked(object sender, RoutedEventArgs args) => SetWorkspaceTab("branches");
@@ -558,6 +651,7 @@ public sealed partial class MainWindow : Window
             RepoAvatar.Content = GitXPalette.CreateRepoAvatar(State.Remember(repo.Root).Name, 36);
         if (topMode == "dashboard") RenderDashboard();
         else if (topMode == "stats") _ = LoadStatsInto(StatsHost, true);
+        else if (topMode == "empty") RenderEmptyView();
         else if (topMode == "workspace" && workspaceTab == "stats" && repo != null)
             _ = LoadStatsInto(RepoStatsHost, false);
     }

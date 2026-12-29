@@ -873,6 +873,8 @@ private struct DockBackground<S: Shape>: View {
 struct FloatingGlassDock: View {
     @Binding var selection: NavigationDestination
     let scrollTracker: ScrollActivityTracker
+    var showOverview: Bool = true
+    var showStats: Bool = true
     var onAddRepo: () -> Void
     @Namespace private var dockNamespace
     @Environment(\.colorScheme) private var scheme
@@ -896,50 +898,61 @@ struct FloatingGlassDock: View {
         }
     }
 
+    private var visibleTabs: [DockTab] {
+        DockTab.allCases.filter { tab in
+            switch tab {
+            case .dashboard: return showOverview
+            case .stats: return showStats
+            }
+        }
+    }
+
     var body: some View {
         HStack(spacing: 6) {
-            HStack(spacing: 4) {
-                ForEach(DockTab.allCases) { tab in
-                    let isActive = (tab == .dashboard && selection == .dashboard)
-                        || (tab == .stats && selection == .globalStats)
-                    Button {
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                            selection = tab == .dashboard ? .dashboard : .globalStats
-                        }
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: tab.icon)
-                                .font(.system(size: 12.5, weight: .semibold))
-                            Text(tab.title(in: lang))
-                                .font(.system(size: 12.5, weight: isActive ? .semibold : .medium))
-                        }
-                        .foregroundStyle(isActive ? (scheme == .dark ? Color(hex: 0x93C5FD) : Color(hex: 0x1D4ED8)) : Color.primary.opacity(0.78))
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background {
-                            if isActive {
-                                Capsule(style: .continuous)
-                                    .fill(scheme == .dark ? Color(hex: 0x2563EB).opacity(0.28) : Color(hex: 0xE8F1FF))
-                                    .overlay {
-                                        Capsule(style: .continuous)
-                                            .strokeBorder(Color(hex: 0x4A8EF7).opacity(scheme == .dark ? 0.48 : 0.28), lineWidth: 1)
-                                    }
-                                    .matchedGeometryEffect(id: "dock-active", in: dockNamespace)
+            if !visibleTabs.isEmpty {
+                HStack(spacing: 4) {
+                    ForEach(visibleTabs) { tab in
+                        let isActive = (tab == .dashboard && selection == .dashboard)
+                            || (tab == .stats && selection == .globalStats)
+                        Button {
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                                selection = tab == .dashboard ? .dashboard : .globalStats
                             }
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: tab.icon)
+                                    .font(.system(size: 12.5, weight: .semibold))
+                                Text(tab.title(in: lang))
+                                    .font(.system(size: 12.5, weight: isActive ? .semibold : .medium))
+                            }
+                            .foregroundStyle(isActive ? (scheme == .dark ? Color(hex: 0x93C5FD) : Color(hex: 0x1D4ED8)) : Color.primary.opacity(0.78))
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .background {
+                                if isActive {
+                                    Capsule(style: .continuous)
+                                        .fill(scheme == .dark ? Color(hex: 0x2563EB).opacity(0.28) : Color(hex: 0xE8F1FF))
+                                        .overlay {
+                                            Capsule(style: .continuous)
+                                                .strokeBorder(Color(hex: 0x4A8EF7).opacity(scheme == .dark ? 0.48 : 0.28), lineWidth: 1)
+                                        }
+                                        .matchedGeometryEffect(id: "dock-active", in: dockNamespace)
+                                }
+                            }
+                            .contentShape(Capsule())
                         }
-                        .contentShape(Capsule())
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
-            }
-            .padding(5)
-            .background {
-                DockBackground(shape: Capsule(style: .continuous), tracker: scrollTracker)
-                    .shadow(color: Color.black.opacity(scheme == .dark ? 0.36 : 0.12), radius: 14, x: 0, y: 6)
-            }
-            .overlay {
-                Capsule(style: .continuous)
-                    .strokeBorder(scheme == .dark ? Color.white.opacity(0.15) : Color.black.opacity(0.08), lineWidth: 1)
+                .padding(5)
+                .background {
+                    DockBackground(shape: Capsule(style: .continuous), tracker: scrollTracker)
+                        .shadow(color: Color.black.opacity(scheme == .dark ? 0.36 : 0.12), radius: 14, x: 0, y: 6)
+                }
+                .overlay {
+                    Capsule(style: .continuous)
+                        .strokeBorder(scheme == .dark ? Color.white.opacity(0.15) : Color.black.opacity(0.08), lineWidth: 1)
+                }
             }
 
             Button(action: onAddRepo) {
@@ -965,6 +978,7 @@ struct FloatingGlassDock: View {
 // MARK: - GradientHeroBanner & KPI Tile
 
 struct HeroKPITile: View {
+    @Environment(\.interfaceLayout) private var metrics
     let title: String
     let value: String
     let subtitle: String?
@@ -976,25 +990,25 @@ struct HeroKPITile: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: metrics.detailGap(4)) {
             Text(title)
-                .font(.system(size: 11.5, weight: .medium))
+                .font(.system(size: metrics.body(11.5), weight: .medium))
                 .foregroundStyle(Color.white.opacity(0.82))
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(value)
-                    .font(.system(size: 24, weight: .bold, design: .rounded))
+                    .font(.system(size: metrics.title(24), weight: .bold, design: .rounded))
                     .foregroundStyle(Color.white)
                     .contentTransition(.numericText())
                 if let subtitle {
                     Text(subtitle)
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(size: metrics.detail(11), weight: .medium))
                         .foregroundStyle(Color.white.opacity(0.75))
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 14)
-        .padding(.vertical, 11)
+        .padding(.vertical, metrics.row(11))
         .background {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(Color.white.opacity(0.18))
@@ -1007,6 +1021,7 @@ struct HeroKPITile: View {
 }
 
 struct GradientHeroBanner<HeaderAccessory: View, Content: View>: View {
+    @Environment(\.interfaceLayout) private var metrics
     let accentIndex: Int
     var cornerRadius: CGFloat = 22
     @ViewBuilder let headerAccessory: HeaderAccessory
@@ -1014,7 +1029,7 @@ struct GradientHeroBanner<HeaderAccessory: View, Content: View>: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: metrics.section(14)) {
             headerAccessory
             content
         }

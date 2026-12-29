@@ -81,17 +81,11 @@ struct HistoricalCodeView: View {
 
 private enum CodeRenderMetrics {
     static let maxDisplayLineLength = 2000
-    static let rowHeight: CGFloat = 21
     static let gutterWidth: CGFloat = 52
-    static let monoFont = NSFont.monospacedSystemFont(ofSize: 12.0, weight: .regular)
-    static let lineNumberFont = NSFont.monospacedSystemFont(ofSize: 11.0, weight: .regular)
-    static let charAdvance: CGFloat = {
-        let sample = "MMMMMMMMMM" as NSString
-        return sample.size(withAttributes: [.font: monoFont]).width / 10.0
-    }()
 }
 
 private struct NativeCodeTableView: NSViewRepresentable {
+    @Environment(\.interfaceLayout) private var metrics
     let lines: [String]
     let contentIdentity: String
     let isDark: Bool
@@ -148,6 +142,10 @@ private struct NativeCodeTableView: NSViewRepresentable {
         let identity = "\(contentIdentity)|\(isDark)|\(language.rawValue)|\(lines.count)"
         if coordinator.lastIdentity != identity, let tableView = coordinator.tableView {
             updateData(coordinator, tableView: tableView)
+        } else if !coordinator.typography.matches(metrics) {
+            coordinator.typography = CodeTypography(metrics)
+            coordinator.syncColumnWidth()
+            coordinator.tableView?.refreshCodeTypography()
         }
     }
 
@@ -155,8 +153,8 @@ private struct NativeCodeTableView: NSViewRepresentable {
         coordinator.lines = lines
         coordinator.isDark = isDark
         coordinator.language = language
-        let maxChars = lines.reduce(60) { max($0, min($1.count, CodeRenderMetrics.maxDisplayLineLength + 16)) }
-        coordinator.contentWidth = CodeRenderMetrics.gutterWidth + 16 + CGFloat(maxChars) * CodeRenderMetrics.charAdvance + 36
+        coordinator.maxChars = lines.reduce(60) { max($0, min($1.count, CodeRenderMetrics.maxDisplayLineLength + 16)) }
+        coordinator.typography = CodeTypography(metrics)
         coordinator.lastIdentity = "\(contentIdentity)|\(isDark)|\(language.rawValue)|\(lines.count)"
         coordinator.syncColumnWidth()
         tableView.reloadData()
@@ -166,7 +164,11 @@ private struct NativeCodeTableView: NSViewRepresentable {
         var lines: [String] = []
         var isDark: Bool = false
         var language: AppLanguage = .zhHans
-        var contentWidth: CGFloat = 600
+        var typography = CodeTypography.standard
+        var maxChars = 60
+        var contentWidth: CGFloat {
+            CodeRenderMetrics.gutterWidth + 16 + CGFloat(maxChars) * typography.charAdvance + 36
+        }
         var lastIdentity: String = ""
 
         weak var tableView: NSTableView?
@@ -204,7 +206,7 @@ private struct NativeCodeTableView: NSViewRepresentable {
         }
 
         func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
-            CodeRenderMetrics.rowHeight
+            typography.rowHeight - 1
         }
 
         func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
@@ -215,6 +217,7 @@ private struct NativeCodeTableView: NSViewRepresentable {
                     v.identifier = identifier
                     return v
                 }()
+            cell.typography = typography
             cell.configure(
                 lineNumber: row + 1,
                 text: lines[row],
@@ -254,6 +257,7 @@ private final class CopyableCodeTableView: NSTableView {
 }
 
 private final class HistoricalCodeCellView: NSTableCellView {
+    var typography = CodeTypography.standard
     private var lineNumber: Int = 1
     private var text: String = ""
     private var isDark: Bool = false
@@ -282,7 +286,7 @@ private final class HistoricalCodeCellView: NSTableCellView {
         NSRect(x: gutterWidth, y: 0, width: 1, height: bounds.height).fill()
 
         let numAttrs: [NSAttributedString.Key: Any] = [
-            .font: CodeRenderMetrics.lineNumberFont,
+            .font: typography.numberFont,
             .foregroundColor: NSColor.tertiaryLabelColor
         ]
         let numStr = "\(lineNumber)" as NSString
@@ -300,7 +304,7 @@ private final class HistoricalCodeCellView: NSTableCellView {
         }
 
         let codeAttrs: [NSAttributedString.Key: Any] = [
-            .font: CodeRenderMetrics.monoFont,
+            .font: typography.font,
             .foregroundColor: NSColor.labelColor
         ]
         let codeStr = displayText as NSString

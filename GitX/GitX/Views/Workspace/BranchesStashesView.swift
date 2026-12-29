@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 
 struct BranchesStashesView: View {
+    @Environment(\.interfaceLayout) private var metrics
     @Bindable var model: RepositoryWorkspaceModel
     @Environment(AppStore.self) private var store
     @Environment(\.colorScheme) private var scheme
@@ -19,7 +20,7 @@ struct BranchesStashesView: View {
         GeometryReader { geo in
             let isCompact = geo.size.width < 760
 
-            VStack(spacing: 12) {
+            VStack(spacing: metrics.section(12)) {
                 HStack(spacing: isCompact ? 6 : 10) {
                     GlassPillSegmentedControl(
                         options: BranchesSubTab.allCases,
@@ -126,7 +127,7 @@ struct BranchesStashesView: View {
                     }
                 }
                 .padding(.horizontal, 16)
-                .padding(.bottom, 14)
+                .padding(.bottom, metrics.section(14))
             }
             .frame(width: max(1, geo.size.width), height: max(1, geo.size.height), alignment: .topLeading)
         }
@@ -137,8 +138,8 @@ struct BranchesStashesView: View {
 
     private var branchesContent: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: metrics.section(14)) {
+                VStack(alignment: .leading, spacing: metrics.row(8)) {
                     MergeBranchHeader(model: model)
                     ForEach(model.displayedLocalBranches) { branch in
                         branchRow(branch)
@@ -147,9 +148,9 @@ struct BranchesStashesView: View {
                 .glassCard(cornerRadius: 16, padding: 14)
 
                 if !model.remoteBranches.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: metrics.row(8)) {
                         Text(lang.t("远程分支 (\(model.remoteBranches.count))", "Remote Branches (\(model.remoteBranches.count))"))
-                            .font(.system(size: 13.5, weight: .semibold))
+                            .font(.system(size: metrics.title(13.5), weight: .semibold))
                         ForEach(model.remoteBranches) { branch in
                             branchRow(branch)
                         }
@@ -170,10 +171,10 @@ struct BranchesStashesView: View {
                     .foregroundStyle(branch.isCurrent ? Color(hex: 0x10B981) : (branch.isRemote ? Color(hex: 0x8B5CF6) : .secondary))
                     .frame(width: 22)
 
-                VStack(alignment: .leading, spacing: 2.5) {
+                VStack(alignment: .leading, spacing: metrics.detailGap(2.5)) {
                     HStack(spacing: 6) {
                         Text(branch.name)
-                            .font(.system(size: 13, weight: branch.isCurrent ? .bold : .medium))
+                            .font(.system(size: metrics.body(13), weight: branch.isCurrent ? .bold : .medium))
                         if branch.isCurrent {
                             StatusBadgePill(text: lang.t("当前", "Current"), tint: Color(hex: 0x10B981), filled: true)
                         }
@@ -192,7 +193,7 @@ struct BranchesStashesView: View {
                         }
                     }
                     Text("\(branch.lastCommitHash) · \(branch.lastCommitSubject)")
-                        .font(.system(size: 11.5))
+                        .font(.system(size: metrics.detail(11.5)))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
@@ -204,7 +205,7 @@ struct BranchesStashesView: View {
                 Spacer()
 
                 Text(DateDisplay.relativeString(from: branch.lastCommitDate, language: lang))
-                    .font(.system(size: 11))
+                    .font(.system(size: metrics.detail(11)))
                     .foregroundStyle(.tertiary)
 
                 if !branch.isCurrent {
@@ -264,7 +265,7 @@ struct BranchesStashesView: View {
                 }
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 9)
+            .padding(.vertical, metrics.row(9))
         }
         .glassActions {
             if let occupied {
@@ -356,15 +357,15 @@ struct BranchesStashesView: View {
             spacing: 12,
             accentColor: GitXTheme.accentColor(for: model.effectiveAccentIndex)
         ) {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: metrics.row(8)) {
                 if model.stashes.isEmpty {
                     Text(lang.t("当前没有保存的贮藏", "No stashes saved"))
-                        .font(.system(size: 12.5))
+                        .font(.system(size: metrics.body(12.5)))
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     ScrollView {
-                        VStack(spacing: 8) {
+                        VStack(spacing: metrics.row(8)) {
                             ForEach(model.stashes) { stash in
                                 let isSelected = model.selectedStash?.ref == stash.ref
                                 HoverableListSurface(
@@ -372,18 +373,18 @@ struct BranchesStashesView: View {
                                     accentTint: GitXTheme.accentColor(for: model.effectiveAccentIndex),
                                     cornerRadius: 12
                                 ) {
-                                    VStack(alignment: .leading, spacing: 7) {
+                                    VStack(alignment: .leading, spacing: metrics.detailGap(7)) {
                                         HStack {
                                             Text(stash.ref)
-                                                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                                .font(.system(size: metrics.body(11), weight: .bold, design: .monospaced))
                                                 .foregroundStyle(Color(hex: 0x8B5CF6))
                                             Spacer()
                                             Text(DateDisplay.relativeString(from: stash.date, language: lang))
-                                                .font(.system(size: 10.5))
+                                                .font(.system(size: metrics.detail(10.5)))
                                                 .foregroundStyle(.tertiary)
                                         }
                                         Text(stash.message)
-                                            .font(.system(size: 12.5, weight: .medium))
+                                            .font(.system(size: metrics.detail(12.5), weight: .medium))
                                             .lineLimit(2)
                                         HStack(spacing: 7) {
                                             Button(lang.t("应用", "Apply")) { Task { await model.applyStash(stash) } }
@@ -402,7 +403,7 @@ struct BranchesStashesView: View {
                                             }
                                         }
                                     }
-                                    .padding(11)
+                                    .padding(metrics.row(11))
                                 }
                                 .contentShape(Rectangle())
                                 .onTapGesture {
@@ -451,10 +452,10 @@ struct BranchesStashesView: View {
 
     private var tagsContent: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: metrics.row(8)) {
                 if model.tags.isEmpty {
                     Text(lang.t("暂无标签", "No tags yet"))
-                        .font(.system(size: 12.5))
+                        .font(.system(size: metrics.body(12.5)))
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, minHeight: 120)
                 } else {
@@ -463,24 +464,24 @@ struct BranchesStashesView: View {
                             HStack(spacing: 10) {
                                 Image(systemName: "tag.fill")
                                     .foregroundStyle(Color(hex: 0xF59E0B))
-                                VStack(alignment: .leading, spacing: 2.5) {
+                                VStack(alignment: .leading, spacing: metrics.detailGap(2.5)) {
                                     HStack(spacing: 6) {
                                         Text(tag.name)
-                                            .font(.system(size: 13, weight: .bold))
+                                            .font(.system(size: metrics.body(13), weight: .bold))
                                         Text(tag.targetHash)
-                                            .font(.system(size: 11, design: .monospaced))
+                                            .font(.system(size: metrics.detail(11), design: .monospaced))
                                             .foregroundStyle(.secondary)
                                     }
                                     if !tag.message.isEmpty {
                                         Text(tag.message)
-                                            .font(.system(size: 11.5))
+                                            .font(.system(size: metrics.detail(11.5)))
                                             .foregroundStyle(.secondary)
                                             .lineLimit(1)
                                     }
                                 }
                                 Spacer()
                                 Text(DateDisplay.relativeString(from: tag.date, language: lang))
-                                    .font(.system(size: 11))
+                                    .font(.system(size: metrics.detail(11)))
                                     .foregroundStyle(.tertiary)
                                 Button(lang.t("推送", "Push")) {
                                     Task { await model.pushTag(tag.name) }
@@ -497,7 +498,7 @@ struct BranchesStashesView: View {
                                 }
                             }
                             .padding(.horizontal, 12)
-                            .padding(.vertical, 9)
+                            .padding(.vertical, metrics.row(9))
                         }
                         .glassActions {
                             Button(lang.t("与当前分支对比", "Compare with Current Branch"), systemImage: "arrow.left.arrow.right") {
@@ -536,10 +537,10 @@ struct BranchesStashesView: View {
 
     private var worktreesContent: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: metrics.row(8)) {
                 if sortedWorktrees.isEmpty {
                     Text(lang.t("未检测到工作树记录", "No worktrees found"))
-                        .font(.system(size: 12.5))
+                        .font(.system(size: metrics.body(12.5)))
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, minHeight: 120)
                 } else {
@@ -575,10 +576,10 @@ struct BranchesStashesView: View {
                         .foregroundStyle(iconTint)
                 }
 
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: metrics.detailGap(3)) {
                     HStack(spacing: 6) {
                         Text(worktree.displayTitle)
-                            .font(.system(size: 13, weight: worktree.isCurrent ? .bold : .semibold))
+                            .font(.system(size: metrics.body(13), weight: worktree.isCurrent ? .bold : .semibold))
                             .lineLimit(1)
 
                         if worktree.isMain {
@@ -611,13 +612,13 @@ struct BranchesStashesView: View {
 
                     HStack(spacing: 8) {
                         Text(worktree.abbreviatedPath)
-                            .font(.system(size: 11.5, design: .monospaced))
+                            .font(.system(size: metrics.detail(11.5), design: .monospaced))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                             .truncationMode(.middle)
                         if !worktree.shortHash.isEmpty {
                             Text(worktree.shortHash)
-                                .font(.system(size: 10.5, design: .monospaced))
+                                .font(.system(size: metrics.detail(10.5), design: .monospaced))
                                 .foregroundStyle(.tertiary)
                         }
                     }
@@ -670,7 +671,7 @@ struct BranchesStashesView: View {
                 }
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 10)
+            .padding(.vertical, metrics.row(10))
         }
         .glassContextMenu { worktreeMenuContent(worktree) }
     }
@@ -809,10 +810,10 @@ struct BranchesStashesView: View {
 
     private var remotesContent: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: metrics.row(10)) {
                 if model.remotes.isEmpty {
                     Text(lang.t("尚未配置远程仓库", "No remotes configured"))
-                        .font(.system(size: 12.5))
+                        .font(.system(size: metrics.body(12.5)))
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, minHeight: 120)
                 } else {
@@ -822,11 +823,11 @@ struct BranchesStashesView: View {
                                 Image(systemName: "globe")
                                     .font(.system(size: 16))
                                     .foregroundStyle(Color(hex: 0x3B82F6))
-                                VStack(alignment: .leading, spacing: 3) {
+                                VStack(alignment: .leading, spacing: metrics.detailGap(3)) {
                                     Text(remote.name)
-                                        .font(.system(size: 13.5, weight: .bold))
+                                        .font(.system(size: metrics.body(13.5), weight: .bold))
                                     Text(remote.fetchURL)
-                                        .font(.system(size: 11.5, design: .monospaced))
+                                        .font(.system(size: metrics.detail(11.5), design: .monospaced))
                                         .foregroundStyle(.secondary)
                                         .textSelection(.enabled)
                                 }
@@ -844,7 +845,7 @@ struct BranchesStashesView: View {
                                 }
                                 .buttonStyle(GlassPrimaryButtonStyle(accentIndex: 1, size: .compact))
                             }
-                            .padding(13)
+                            .padding(metrics.row(13))
                         }
                     }
                 }

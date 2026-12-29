@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 
 struct SettingsView: View {
+    @Environment(\.interfaceLayout) private var metrics
     @Environment(AppStore.self) private var store
     @Environment(\.appLanguage) private var lang
     @Environment(\.colorScheme) private var scheme
@@ -17,12 +18,14 @@ struct SettingsView: View {
 
     private enum SettingsTab: String, CaseIterable, Identifiable {
         case general
+        case layout
         case ai
 
         var id: String { rawValue }
 
         var icon: String {
             switch self {
+            case .layout: return "textformat.size"
             case .general: return "gearshape.fill"
             case .ai: return "sparkles"
             }
@@ -30,6 +33,7 @@ struct SettingsView: View {
 
         func title(in lang: AppLanguage) -> String {
             switch self {
+            case .layout: return lang.t("字体与间距", "Text & Spacing")
             case .general: return lang.t("通用", "General")
             case .ai: return lang.t("AI 助手", "AI Assistant")
             }
@@ -88,6 +92,8 @@ struct SettingsView: View {
                         case .general:
                             generalContent
                                 .transition(.opacity.combined(with: .offset(y: 4)))
+                        case .layout:
+                            InterfaceLayoutSettings()
                         case .ai:
                             aiContent
                                 .transition(.opacity.combined(with: .offset(y: 4)))
@@ -97,6 +103,7 @@ struct SettingsView: View {
                     .padding(.top, 8)
                     .padding(.bottom, 20)
                 }
+                .id(selectedTab)
             }
             .ignoresSafeArea(edges: .top)
         }
@@ -137,9 +144,9 @@ struct SettingsView: View {
     private var generalContent: some View {
         @Bindable var bindableStore = store
 
-        return VStack(alignment: .leading, spacing: 14) {
+        return VStack(alignment: .leading, spacing: metrics.section(14)) {
             // Card 1: Appearance & Experience
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: metrics.row(14)) {
                 SettingsCardHeader(
                     title: lang.t("外观与体验", "Appearance & Experience"),
                     icon: "paintbrush.fill",
@@ -148,12 +155,12 @@ struct SettingsView: View {
 
                 // Language Row
                 HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: metrics.detailGap(2)) {
                         Text(lang.t("界面语言", "Language"))
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.system(size: metrics.body(13), weight: .medium))
                             .foregroundStyle(.primary)
                         Text(lang.t("实时切换全应用显示语言", "Switch app display language immediately"))
-                            .font(.system(size: 11))
+                            .font(.system(size: metrics.detail(11)))
                             .foregroundStyle(.secondary)
                     }
 
@@ -170,12 +177,12 @@ struct SettingsView: View {
 
                 // Theme Mode Row
                 HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: metrics.detailGap(2)) {
                         Text(lang.t("主题模式", "Theme Mode"))
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.system(size: metrics.body(13), weight: .medium))
                             .foregroundStyle(.primary)
                         Text(lang.t("支持浅色、深色或跟随系统", "Light, dark, or match system appearance"))
-                            .font(.system(size: 11))
+                            .font(.system(size: metrics.detail(11)))
                             .foregroundStyle(.secondary)
                     }
 
@@ -200,14 +207,14 @@ struct SettingsView: View {
                 cardDivider
 
                 // Repository Accent Color Row
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: metrics.row(10)) {
                     HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: metrics.detailGap(2)) {
                             Text(lang.t("仓库主题色", "Repository Theme Color"))
-                                .font(.system(size: 13, weight: .medium))
+                                .font(.system(size: metrics.body(13), weight: .medium))
                                 .foregroundStyle(.primary)
                             Text(lang.t("按仓库随机配色，或为所有仓库统一固定主题色", "Use a distinct color per repository or one fixed color for all"))
-                                .font(.system(size: 11))
+                                .font(.system(size: metrics.detail(11)))
                                 .foregroundStyle(.secondary)
                         }
 
@@ -236,7 +243,7 @@ struct SettingsView: View {
                         HStack(spacing: 10) {
                             HStack(spacing: 6) {
                                 Text(lang.t("固定主题色", "Fixed Accent"))
-                                    .font(.system(size: 11.5, weight: .medium))
+                                    .font(.system(size: metrics.detail(11.5), weight: .medium))
                                     .foregroundStyle(.secondary)
                                 Text(GitXTheme.accentName(for: currentFixedIndex, language: lang))
                                     .font(.system(size: 10.5, weight: .semibold))
@@ -295,12 +302,12 @@ struct SettingsView: View {
 
                 // Changes View Mode Row
                 HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: metrics.detailGap(2)) {
                         Text(lang.t("文件状态视图", "Changes View Mode"))
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.system(size: metrics.body(13), weight: .medium))
                             .foregroundStyle(.primary)
                         Text(lang.t("选择 Git 原生暂存区或文件级变更列表分组", "Choose Git staging area or file-level changelists"))
-                            .font(.system(size: 11))
+                            .font(.system(size: metrics.detail(11)))
                             .foregroundStyle(.secondary)
                     }
 
@@ -324,14 +331,68 @@ struct SettingsView: View {
 
                 cardDivider
 
+                // Show Global Overview Row
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: metrics.detailGap(2)) {
+                        Text(lang.t("显示「全局总览」", "Show Overview"))
+                            .font(.system(size: metrics.body(13), weight: .medium))
+                            .foregroundStyle(.primary)
+                        Text(lang.t("在侧边栏顶部显示全局总览入口", "Show the Overview entry at the top of the sidebar"))
+                            .font(.system(size: metrics.detail(11)))
+                            .foregroundStyle(.secondary)
+                    }
+
+                    Spacer(minLength: 8)
+
+                    Toggle(
+                        "",
+                        isOn: Binding(
+                            get: { store.settings.showGlobalOverview },
+                            set: { store.setShowGlobalOverview($0) }
+                        )
+                    )
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .tint(Color(hex: 0x4A8EF7))
+                }
+
+                cardDivider
+
+                // Show Global Statistics Row
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: metrics.detailGap(2)) {
+                        Text(lang.t("显示「数据统计」", "Show Statistics"))
+                            .font(.system(size: metrics.body(13), weight: .medium))
+                            .foregroundStyle(.primary)
+                        Text(lang.t("在侧边栏顶部显示跨仓库数据统计入口", "Show the cross-repo Statistics entry at the top of the sidebar"))
+                            .font(.system(size: metrics.detail(11)))
+                            .foregroundStyle(.secondary)
+                    }
+
+                    Spacer(minLength: 8)
+
+                    Toggle(
+                        "",
+                        isOn: Binding(
+                            get: { store.settings.showGlobalStats },
+                            set: { store.setShowGlobalStats($0) }
+                        )
+                    )
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .tint(Color(hex: 0x4A8EF7))
+                }
+
+                cardDivider
+
                 // Auto Refresh Row
                 HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: metrics.detailGap(2)) {
                         Text(lang.t("自动监听本地文件改动", "Auto-watch Local Changes"))
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.system(size: metrics.body(13), weight: .medium))
                             .foregroundStyle(.primary)
                         Text(lang.t("通过 FSEvents 实时刷新工作区状态", "Refresh workspace status via FSEvents"))
-                            .font(.system(size: 11))
+                            .font(.system(size: metrics.detail(11)))
                             .foregroundStyle(.secondary)
                     }
 
@@ -349,11 +410,11 @@ struct SettingsView: View {
                 cardDivider
 
                 Toggle(isOn: $bindableStore.settings.confirmFilteredCommit) {
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: metrics.detailGap(2)) {
                         Text(lang.t("提交包含被筛选隐藏的文件时确认", "Confirm commits with filtered-out files"))
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.system(size: metrics.body(13), weight: .medium))
                         Text(lang.t("关闭后仍会显示被筛选隐藏的待提交文件数量。", "The hidden file count stays visible even when confirmation is off."))
-                            .font(.system(size: 11))
+                            .font(.system(size: metrics.detail(11)))
                             .foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -370,7 +431,7 @@ struct SettingsView: View {
                 .onChange(of: store.settings.mergeDisplay) { _, _ in store.saveSettings() }
 
             // Card 2: Git Environment
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: metrics.row(14)) {
                 SettingsCardHeader(
                     title: lang.t("Git 环境", "Git Environment"),
                     icon: "terminal.fill",
@@ -379,7 +440,7 @@ struct SettingsView: View {
 
                 HStack(spacing: 12) {
                     Text(lang.t("Git 路径", "Git Path"))
-                        .font(.system(size: 12.5, weight: .medium))
+                        .font(.system(size: metrics.body(12.5), weight: .medium))
                         .foregroundStyle(.secondary)
                     Spacer()
                     if gitPathText.isEmpty {
@@ -390,7 +451,7 @@ struct SettingsView: View {
                         )
                     } else {
                         Text(gitPathText)
-                            .font(.system(size: 11.5, design: .monospaced))
+                            .font(.system(size: metrics.detail(11.5), design: .monospaced))
                             .foregroundStyle(.primary)
                             .textSelection(.enabled)
                             .padding(.horizontal, 10)
@@ -403,11 +464,11 @@ struct SettingsView: View {
 
                 HStack(spacing: 12) {
                     Text(lang.t("Git 版本", "Git Version"))
-                        .font(.system(size: 12.5, weight: .medium))
+                        .font(.system(size: metrics.body(12.5), weight: .medium))
                         .foregroundStyle(.secondary)
                     Spacer()
                     Text(gitVersionText.isEmpty ? lang.t("检测中...", "Detecting...") : gitVersionText)
-                        .font(.system(size: 11.5, design: .monospaced))
+                        .font(.system(size: metrics.detail(11.5), design: .monospaced))
                         .foregroundStyle(.primary)
                         .textSelection(.enabled)
                         .padding(.horizontal, 10)
@@ -429,7 +490,7 @@ struct SettingsView: View {
             return false
         }()
 
-        return VStack(alignment: .leading, spacing: 14) {
+        return VStack(alignment: .leading, spacing: metrics.section(14)) {
             SettingsCardHeader(
                 title: lang.t("软件更新", "Software Updates"),
                 icon: "arrow.down.circle.fill",
@@ -438,13 +499,13 @@ struct SettingsView: View {
 
             // Version & Check Row
             HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: metrics.detailGap(4)) {
                     HStack(spacing: 8) {
                         Text(lang.t("当前版本", "Current Version"))
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.system(size: metrics.body(13), weight: .medium))
                             .foregroundStyle(.primary)
                         Text("v\(updater.currentVersionString)")
-                            .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+                            .font(.system(size: metrics.detail(11.5), weight: .semibold, design: .monospaced))
                             .foregroundStyle(.primary)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 2)
@@ -493,12 +554,12 @@ struct SettingsView: View {
 
             // Auto Check Toggle Row
             HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: metrics.detailGap(2)) {
                     Text(lang.t("启动时自动检查更新", "Check for Updates on Launch"))
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.system(size: metrics.body(13), weight: .medium))
                         .foregroundStyle(.primary)
                     Text(lang.t("通过 GitHub Releases API 静默检查新版本", "Silently check GitHub Releases for new versions"))
-                        .font(.system(size: 11))
+                        .font(.system(size: metrics.detail(11)))
                         .foregroundStyle(.secondary)
                 }
 
@@ -536,7 +597,7 @@ struct SettingsView: View {
 
                 if let lastChecked = updater.lastCheckedAt {
                     Text(lang.t("上次检查：\(DateDisplay.relativeString(from: lastChecked, language: lang))", "Last checked: \(DateDisplay.relativeString(from: lastChecked, language: lang))"))
-                        .font(.system(size: 10.5))
+                        .font(.system(size: metrics.detail(10.5)))
                         .foregroundStyle(.tertiary)
                 }
             }
@@ -549,7 +610,7 @@ struct SettingsView: View {
         switch store.updater.phase {
         case .checking:
             Text(lang.t("正在检查最新版本...", "Checking latest release..."))
-                .font(.system(size: 11))
+                .font(.system(size: metrics.detail(11)))
                 .foregroundStyle(.secondary)
         case .upToDate:
             StatusBadgePill(
@@ -584,7 +645,7 @@ struct SettingsView: View {
             .lineLimit(1)
         case .idle:
             Text(lang.t("来源：github.com/zcnovice/GitX/releases", "Source: github.com/zcnovice/GitX/releases"))
-                .font(.system(size: 11))
+                .font(.system(size: metrics.detail(11)))
                 .foregroundStyle(.secondary)
         }
     }
@@ -596,9 +657,9 @@ struct SettingsView: View {
         let aiTint = GitXTheme.accentColor(for: 5)
         let request = AIModelRequest(store.settings.aiConfig, refresh: modelRefresh)
 
-        return VStack(alignment: .leading, spacing: 14) {
+        return VStack(alignment: .leading, spacing: metrics.section(14)) {
             // Card 1: AI Commit Message Generation
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: metrics.row(14)) {
                 HStack(spacing: 10) {
                     SettingsCardHeader(
                         title: lang.t("AI 自动生成提交信息", "AI Commit Message Generation"),
@@ -620,7 +681,7 @@ struct SettingsView: View {
                 // Service Preset Row
                 HStack(spacing: 12) {
                     Text(lang.t("服务预设", "Provider Preset"))
-                        .font(.system(size: 12.5, weight: .medium))
+                        .font(.system(size: metrics.body(12.5), weight: .medium))
                         .foregroundStyle(.secondary)
                     Spacer()
                     GlassPillSegmentedControl(
@@ -644,14 +705,14 @@ struct SettingsView: View {
                 cardDivider
 
                 // Styled Input Fields
-                VStack(spacing: 10) {
+                VStack(spacing: metrics.row(10)) {
                     SettingsInputRow(label: "Base URL") {
                         TextField("http://localhost:11434/v1", text: Binding(
                             get: { store.settings.aiConfig.baseURL },
                             set: { store.settings.aiConfig.editBaseURL($0); store.saveSettings() }
                         ))
                             .textFieldStyle(.plain)
-                            .font(.system(size: 12, design: .monospaced))
+                            .font(.system(size: metrics.body(12), design: .monospaced))
                     }
 
                     SettingsInputRow(label: "API Key") {
@@ -663,7 +724,7 @@ struct SettingsView: View {
                             )
                         )
                         .textFieldStyle(.plain)
-                        .font(.system(size: 12, design: .monospaced))
+                        .font(.system(size: metrics.body(12), design: .monospaced))
                     }
 
                     AIModelRow(selection: Binding(
@@ -719,10 +780,10 @@ struct SettingsView: View {
             .glassCard(cornerRadius: 18, padding: 16)
 
             // Card 2: System Prompt
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: metrics.row(12)) {
                 HStack(spacing: 10) {
                     Text(lang.t("提交信息语言", "Commit language"))
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.system(size: metrics.body(13), weight: .medium))
                     Spacer(minLength: 8)
                     languagePicker(
                         automatic: lang.t("跟随界面", "Match app"),
@@ -750,7 +811,7 @@ struct SettingsView: View {
                 }
 
                 TextEditor(text: $bindableStore.settings.aiConfig.systemPrompt)
-                    .font(.system(size: 11.5, design: .monospaced))
+                    .font(.system(size: metrics.body(11.5), design: .monospaced))
                     .scrollContentBackground(.hidden)
                     .frame(height: 132)
                     .padding(10)
@@ -831,6 +892,7 @@ struct SettingsView: View {
 // MARK: - Reusable Theme Components
 
 private struct SettingsCardHeader: View {
+    @Environment(\.interfaceLayout) private var metrics
     let title: String
     let icon: String
     let tint: Color
@@ -847,13 +909,14 @@ private struct SettingsCardHeader: View {
                     .foregroundStyle(tint)
             }
             Text(title)
-                .font(.system(size: 13.5, weight: .bold, design: .rounded))
+                .font(.system(size: metrics.title(13.5), weight: .bold, design: .rounded))
                 .foregroundStyle(.primary)
         }
     }
 }
 
 private struct SettingsInputRow<Field: View>: View {
+    @Environment(\.interfaceLayout) private var metrics
     let label: String
     @ViewBuilder let field: Field
     @Environment(\.colorScheme) private var scheme
@@ -861,7 +924,7 @@ private struct SettingsInputRow<Field: View>: View {
     var body: some View {
         HStack(spacing: 12) {
             Text(label)
-                .font(.system(size: 12, weight: .medium))
+                .font(.system(size: metrics.body(12), weight: .medium))
                 .foregroundStyle(.secondary)
                 .frame(width: 82, alignment: .leading)
 

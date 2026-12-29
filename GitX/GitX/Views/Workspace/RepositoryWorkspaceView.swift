@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct RepositoryWorkspaceView: View {
+    @Environment(\.interfaceLayout) private var metrics
     @Bindable var model: RepositoryWorkspaceModel
     @Environment(AppStore.self) private var store
     @Environment(\.colorScheme) private var scheme
@@ -18,13 +19,13 @@ struct RepositoryWorkspaceView: View {
             VStack(spacing: 0) {
                 workspaceHeader(density: headerDensity)
                     .padding(.horizontal, 16)
-                    .padding(.top, 12)
-                    .padding(.bottom, 12)
+                    .padding(.top, metrics.section(12))
+                    .padding(.bottom, metrics.section(12))
 
                 if model.hasActiveOperationOrConflicts {
                     operationBanner
                         .padding(.horizontal, 16)
-                        .padding(.bottom, 8)
+                        .padding(.bottom, metrics.section(8))
                 }
 
                 if let error = model.errorMessage {
@@ -32,7 +33,7 @@ struct RepositoryWorkspaceView: View {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .foregroundStyle(Color(hex: 0xEF4444))
                         Text(error)
-                            .font(.system(size: 12))
+                            .font(.system(size: metrics.body(12)))
                             .lineLimit(2)
                         Spacer()
                         Button {
@@ -44,21 +45,21 @@ struct RepositoryWorkspaceView: View {
                         .buttonStyle(.plain)
                     }
                     .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
+                    .padding(.vertical, metrics.row(8))
                     .background(Color(hex: 0xEF4444).opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .padding(.horizontal, 16)
-                    .padding(.bottom, 8)
+                    .padding(.bottom, metrics.section(8))
                 }
 
                 if model.statusSummary.isMissing {
-                    VStack(spacing: 14) {
+                    VStack(spacing: metrics.section(14)) {
                         Image(systemName: "folder.badge.questionmark")
                             .font(.system(size: 40))
                             .foregroundStyle(Color(hex: 0xF59E0B))
                         Text(lang.t("仓库已被移动或已删除", "Repository moved or deleted"))
-                            .font(.system(size: 18, weight: .bold, design: .rounded))
+                            .font(.system(size: metrics.title(18), weight: .bold, design: .rounded))
                         Text(repository.path)
-                            .font(.system(size: 12, design: .monospaced))
+                            .font(.system(size: metrics.detail(12), design: .monospaced))
                             .foregroundStyle(.secondary)
                         Button(lang.t("从列表移除记录", "Remove from List"), role: .destructive) {
                             store.removeRepository(repository.id)
@@ -171,7 +172,7 @@ struct RepositoryWorkspaceView: View {
             preferredSize: $model.historyLayout.refDrawerWidth
         ) {
             RepoRefDrawerView(model: model)
-                .padding(.bottom, 14)
+                .padding(.bottom, metrics.section(14))
         } second: {
             if model.selectedTab == .changes {
                 ChangesView(model: model, leadingInset: 0)
@@ -186,7 +187,7 @@ struct RepositoryWorkspaceView: View {
         let isCompact = density != .regular
         let iconOnlySecondaryActions = density == .minimal
 
-        return VStack(spacing: 10) {
+        return VStack(spacing: metrics.section(10)) {
             // Row 1: Repo identity (flexible, truncates) + Unified Frosted Toolbar Groups (responsive)
             HStack(spacing: isCompact ? 8 : 12) {
                 HStack(spacing: isCompact ? 8 : 10) {
@@ -202,10 +203,10 @@ struct RepositoryWorkspaceView: View {
                             }
                         }
 
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: metrics.detailGap(2)) {
                         HStack(spacing: 6) {
                             Text(repository.name)
-                                .font(.system(size: isCompact ? 15 : 16, weight: .bold, design: .rounded))
+                                .font(.system(size: metrics.title(isCompact ? 15 : 16), weight: .bold, design: .rounded))
                                 .lineLimit(1)
                                 .truncationMode(.tail)
 
@@ -280,7 +281,7 @@ struct RepositoryWorkspaceView: View {
                                     Image(systemName: "arrow.triangle.branch")
                                         .font(.system(size: 10, weight: .semibold))
                                     Text(model.statusSummary.currentBranch)
-                                        .font(.system(size: 11.5, weight: .semibold))
+                                        .font(.system(size: metrics.body(11.5), weight: .semibold))
                                         .lineLimit(1)
                                         .truncationMode(.tail)
                                     Image(systemName: "chevron.down")
@@ -299,7 +300,7 @@ struct RepositoryWorkspaceView: View {
                         }
 
                         Text(repository.abbreviatedPath)
-                            .font(.system(size: 10.5))
+                            .font(.system(size: metrics.detail(10.5)))
                             .foregroundStyle(.tertiary)
                             .lineLimit(1)
                             .truncationMode(.middle)
@@ -473,7 +474,7 @@ struct RepositoryWorkspaceView: View {
                     HStack(spacing: 6) {
                         ProgressView().controlSize(.mini)
                         Text(model.busyMessage)
-                            .font(.system(size: 11.5, weight: .medium))
+                            .font(.system(size: metrics.body(11.5), weight: .medium))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
@@ -519,14 +520,14 @@ struct RepositoryWorkspaceView: View {
                 .font(.system(size: 13.5, weight: .bold))
                 .foregroundStyle(tint)
 
-            VStack(alignment: .leading, spacing: 1.5) {
+            VStack(alignment: .leading, spacing: metrics.detailGap(1.5)) {
                 HStack(spacing: 6) {
                     Text(op?.kind.title(in: lang) ?? lang.t("检测到未解决冲突", "Unresolved Conflicts"))
-                        .font(.system(size: 12.5, weight: .bold))
+                        .font(.system(size: metrics.title(12.5), weight: .bold))
                         .lineLimit(1)
                     if let source = op?.sourceLabel, !source.isEmpty {
                         Text(source)
-                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                            .font(.system(size: metrics.detail(11), weight: .semibold, design: .monospaced))
                             .foregroundStyle(tint)
                             .lineLimit(1)
                     }
@@ -559,7 +560,7 @@ struct RepositoryWorkspaceView: View {
                             ? lang.t("已停在此提交供你编辑文件或修改提交信息，完成后点击“继续变基”。", "Paused at this commit so you can edit or amend. Click Continue Rebase when ready.")
                             : lang.t("所有冲突文件已解决并暂存，可点击右侧按钮完成操作。", "All conflicts are staged. Click the button on the right to finish."))
                 )
-                .font(.system(size: 11))
+                .font(.system(size: metrics.detail(11)))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
             }
@@ -623,7 +624,7 @@ struct RepositoryWorkspaceView: View {
             }
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 9)
+        .padding(.vertical, metrics.row(9))
         .background(
             tint.opacity(scheme == .dark ? 0.16 : 0.10),
             in: RoundedRectangle(cornerRadius: 12, style: .continuous)

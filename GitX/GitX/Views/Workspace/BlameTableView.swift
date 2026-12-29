@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 
 struct BlameTableView: NSViewRepresentable {
+    @Environment(\.interfaceLayout) private var metrics
     let lines: [GitBlameLine]
     let selectedLineNumber: Int?
     let highlightedCommitHash: String?
@@ -80,7 +81,7 @@ struct BlameTableView: NSViewRepresentable {
 
         if coordinator.lastDataIdentity != dataIdentity {
             applyState(to: coordinator, tableView: tableView, reloadAll: true)
-        } else if coordinator.lastVisualIdentity != visualIdentity {
+        } else if coordinator.lastVisualIdentity != visualIdentity || !coordinator.typography.matches(metrics) {
             applyState(to: coordinator, tableView: tableView, reloadAll: false)
         }
 
@@ -89,8 +90,8 @@ struct BlameTableView: NSViewRepresentable {
             let targetIndex = lines.firstIndex { $0.finalLineNumber == targetLine } ?? max(0, targetLine - 1)
             if targetIndex >= 0 && targetIndex < lines.count {
                 tableView.scrollRowToVisible(targetIndex)
-                let visibleCenterOffset = max(0, (nsView.contentView.bounds.height - BlameMetrics.rowHeight) / 2)
-                let desiredY = max(0, CGFloat(targetIndex) * BlameMetrics.rowHeight - visibleCenterOffset)
+                let visibleCenterOffset = max(0, (nsView.contentView.bounds.height - coordinator.typography.rowHeight) / 2)
+                let desiredY = max(0, CGFloat(targetIndex) * coordinator.typography.rowHeight - visibleCenterOffset)
                 let maxY = max(0, tableView.bounds.height - nsView.contentView.bounds.height)
                 nsView.contentView.scroll(to: NSPoint(x: nsView.contentView.bounds.origin.x, y: min(desiredY, maxY)))
                 nsView.reflectScrolledClipView(nsView.contentView)
@@ -139,12 +140,14 @@ struct BlameTableView: NSViewRepresentable {
         coordinator.onCopyHash = onCopyHash
 
         if reloadAll {
-            let maxChars = lines.reduce(60) { max($0, min($1.content.count, BlameMetrics.maxDisplayLineLength + 16)) }
-            coordinator.contentWidth = BlameMetrics.codeStartX + CGFloat(maxChars) * BlameMetrics.charAdvance + 40
+            coordinator.maxChars = lines.reduce(60) { max($0, min($1.content.count, BlameMetrics.maxDisplayLineLength + 16)) }
+        }
+        if reloadAll || !coordinator.typography.matches(metrics) {
+            coordinator.typography = CodeTypography(metrics)
             coordinator.lastDataIdentity = computeDataIdentity()
             coordinator.lastVisualIdentity = computeVisualIdentity()
             coordinator.syncColumnWidth()
-            tableView.reloadData()
+            if reloadAll { tableView.reloadData() } else { tableView.refreshCodeTypography() }
         } else {
             coordinator.lastVisualIdentity = computeVisualIdentity()
             let visible = tableView.rows(in: tableView.visibleRect)
@@ -165,7 +168,11 @@ struct BlameTableView: NSViewRepresentable {
         var isDark: Bool = false
         var accentColor: NSColor = .systemBlue
         var language: AppLanguage = .zhHans
-        var contentWidth: CGFloat = 900
+        var typography = CodeTypography.standard
+        var maxChars = 60
+        var contentWidth: CGFloat {
+            BlameMetrics.codeStartX + CGFloat(maxChars) * typography.charAdvance + 40
+        }
         var lastDataIdentity: Int = 0
         var lastVisualIdentity: Int = 0
         var lastScrollToken: Int = -1
@@ -210,7 +217,7 @@ struct BlameTableView: NSViewRepresentable {
         }
 
         func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
-            BlameMetrics.rowHeight
+            typography.rowHeight
         }
 
         func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
@@ -222,6 +229,7 @@ struct BlameTableView: NSViewRepresentable {
                     return v
                 }()
             let line = lines[row]
+            cell.typography = typography
             cell.configure(
                 line: line,
                 isSelected: selectedLineNumber == line.finalLineNumber,
@@ -277,22 +285,15 @@ struct BlameTableView: NSViewRepresentable {
 }
 
 private enum BlameMetrics {
-    static let rowHeight: CGFloat = 22
     static let heatWidth: CGFloat = 3
     static let metaEndX: CGFloat = 238
     static let lineNumEndX: CGFloat = 286
     static let codeStartX: CGFloat = 296
     static let maxDisplayLineLength = 1500
 
-    static let monoFont = NSFont.monospacedSystemFont(ofSize: 12.0, weight: .regular)
     static let hashFont = NSFont.monospacedSystemFont(ofSize: 10.5, weight: .semibold)
     static let authorFont = NSFont.systemFont(ofSize: 11.0, weight: .medium)
     static let dateFont = NSFont.monospacedDigitSystemFont(ofSize: 10.0, weight: .regular)
-    static let lineNumberFont = NSFont.monospacedSystemFont(ofSize: 11.0, weight: .regular)
-    static let charAdvance: CGFloat = {
-        let sample = "MMMMMMMMMM" as NSString
-        return sample.size(withAttributes: [.font: monoFont]).width / 10.0
-    }()
 
     static let dateFormatter: DateFormatter = {
         let fmt = DateFormatter()
@@ -329,6 +330,7 @@ private final class BlameNSTableView: NSTableView {
 }
 
 private final class BlameLineCellView: NSTableCellView {
+    var typography = CodeTypography.standard
     private var line: GitBlameLine?
     private var isSelected: Bool = false
     private var isCommitHighlighted: Bool = false
@@ -447,7 +449,7 @@ private final class BlameLineCellView: NSTableCellView {
 
         // Line number
         let numAttrs: [NSAttributedString.Key: Any] = [
-            .font: BlameMetrics.lineNumberFont,
+            .font: typography.numberFont,
             .foregroundColor: isSelected ? NSColor.labelColor : NSColor.tertiaryLabelColor
         ]
         let numStr = "\(line.finalLineNumber)" as NSString
@@ -468,7 +470,7 @@ private final class BlameLineCellView: NSTableCellView {
         let attrString = NSMutableAttributedString(
             string: displayText,
             attributes: [
-                .font: BlameMetrics.monoFont,
+                .font: typography.font,
                 .foregroundColor: NSColor.labelColor
             ]
         )
@@ -487,7 +489,7 @@ private final class BlameLineCellView: NSTableCellView {
             }
         }
 
-        let textY = (bounds.height - BlameMetrics.monoFont.capHeight) / 2 - 3
+        let textY = (bounds.height - typography.font.capHeight) / 2 - 3
         attrString.draw(at: NSPoint(x: BlameMetrics.codeStartX, y: max(0, textY)))
     }
 }

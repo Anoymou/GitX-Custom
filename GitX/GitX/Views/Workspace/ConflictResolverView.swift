@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ConflictResolverView: View {
+    @Environment(\.interfaceLayout) private var metrics
     @Bindable var model: RepositoryWorkspaceModel
     let file: GitFileChange
 
@@ -166,9 +167,9 @@ struct ConflictResolverView: View {
 
             VStack(spacing: 6) {
                 Text(title)
-                    .font(.system(size: 16, weight: .bold, design: .rounded))
+                    .font(.system(size: metrics.title(16), weight: .bold, design: .rounded))
                 Text(subtitle)
-                    .font(.system(size: 12.5))
+                    .font(.system(size: metrics.detail(12.5)))
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 420)
@@ -217,9 +218,9 @@ struct ConflictResolverView: View {
 
             VStack(spacing: 5) {
                 Text(lang.t("未检测到残留冲突标记", "No Conflict Markers Found"))
-                    .font(.system(size: 16, weight: .bold, design: .rounded))
+                    .font(.system(size: metrics.title(16), weight: .bold, design: .rounded))
                 Text(lang.t("文件似乎已在外部编辑器中清理完成，点击下方按钮将其暂存并标记为已解决。", "This file looks clean. Stage it to mark the conflict resolved."))
-                    .font(.system(size: 12.5))
+                    .font(.system(size: metrics.detail(12.5)))
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 420)
@@ -335,13 +336,13 @@ struct ConflictResolverView: View {
                 .foregroundStyle(.tertiary)
                 .frame(width: 36, alignment: .trailing)
             Text(text.isEmpty ? " " : text)
-                .font(.system(size: 12, design: .monospaced))
+                .font(.system(size: metrics.codeSize, design: .monospaced))
                 .foregroundStyle(.primary)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 8)
-        .padding(.vertical, 1.5)
+        .padding(.vertical, metrics.codeGap(1.5))
         .background(tint ?? Color.clear)
     }
 
@@ -608,7 +609,7 @@ struct ConflictResolverView: View {
         let hasMarkers = ConflictParser.containsConflictMarkers(editingDraft)
         return VStack(alignment: .leading, spacing: 8) {
             TextEditor(text: $editingDraft)
-                .font(.system(size: 12, design: .monospaced))
+                .font(.system(size: metrics.codeSize, design: .monospaced))
                 .scrollContentBackground(.hidden)
                 .padding(8)
                 .frame(minHeight: 96, maxHeight: 240)

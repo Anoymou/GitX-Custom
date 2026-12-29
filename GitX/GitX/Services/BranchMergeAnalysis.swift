@@ -91,8 +91,14 @@ struct BranchMergeAnalysis: Sendable {
                 // A single rewritten commit alone cannot distinguish Squash from Rebase.
                 method = .unspecified
             }
+            let isMerged: Bool
+            if tip == pr.head {
+                isMerged = true
+            } else {
+                isMerged = await contains(base.tipOID, tip)
+            }
             result[name] = BranchMerge(
-                state: tip == pr.head ? .merged : .advanced,
+                state: isMerged ? .merged : .advanced,
                 method: method, target: pr.target, record: pr, commitCount: count
             )
         }

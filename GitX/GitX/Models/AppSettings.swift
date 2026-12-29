@@ -146,6 +146,7 @@ struct AppSettings: Codable, Equatable, Sendable {
     var fixedRepoAccentIndex: Int = GitXTheme.defaultFixedAccentIndex
     var aiConfig: AIConfig = AIConfig()
     var aiProfiles: [AIProfile] = []
+    var interfaceLayout = InterfaceLayout()
     var showCompactDashboard: Bool = false
     var autoRefreshEnabled: Bool = true
     var mergeDisplay = MergeDisplayOptions()
@@ -158,6 +159,12 @@ struct AppSettings: Codable, Equatable, Sendable {
     var aiCommitLanguage: AppLanguage?
     var changesViewMode: ChangesViewMode = .changelists
     var useChangesTreeView: Bool = false
+    var showGlobalOverview: Bool = true
+    var showGlobalStats: Bool = true
+
+    var hasAnyGlobalNavigationEntry: Bool {
+        showGlobalOverview || showGlobalStats
+    }
 
     var effectiveCommitLanguage: AppLanguage { aiCommitLanguage ?? language }
 
@@ -194,7 +201,9 @@ struct AppSettings: Codable, Equatable, Sendable {
         skippedUpdateVersion: String? = nil,
         language: AppLanguage? = nil,
         changesViewMode: ChangesViewMode = .changelists,
-        useChangesTreeView: Bool = false
+        useChangesTreeView: Bool = false,
+        showGlobalOverview: Bool = true,
+        showGlobalStats: Bool = true
     ) {
         self.themeMode = themeMode
         self.repoAccentMode = repoAccentMode
@@ -209,6 +218,8 @@ struct AppSettings: Codable, Equatable, Sendable {
         syncCommitPrompt()
         self.changesViewMode = changesViewMode
         self.useChangesTreeView = useChangesTreeView
+        self.showGlobalOverview = showGlobalOverview
+        self.showGlobalStats = showGlobalStats
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -217,6 +228,7 @@ struct AppSettings: Codable, Equatable, Sendable {
         case fixedRepoAccentIndex
         case aiConfig
         case aiProfiles
+        case interfaceLayout
         case showCompactDashboard
         case autoRefreshEnabled
         case mergeDisplay
@@ -228,6 +240,8 @@ struct AppSettings: Codable, Equatable, Sendable {
         case aiCommitLanguage
         case changesViewMode
         case useChangesTreeView
+        case showGlobalOverview
+        case showGlobalStats
     }
 
     init(from decoder: Decoder) throws {
@@ -242,6 +256,7 @@ struct AppSettings: Codable, Equatable, Sendable {
         followsSystemLanguage = try container.decodeIfPresent(Bool.self, forKey: .followsSystemLanguage) ?? false
         aiCommitLanguage = try container.decodeIfPresent(AppLanguage.self, forKey: .aiCommitLanguage)
         self.aiProfiles = try container.decodeIfPresent([AIProfile].self, forKey: .aiProfiles) ?? []
+        interfaceLayout = (try? container.decode(InterfaceLayout.self, forKey: .interfaceLayout)) ?? InterfaceLayout()
         self.showCompactDashboard = try container.decodeIfPresent(Bool.self, forKey: .showCompactDashboard) ?? false
         self.autoRefreshEnabled = try container.decodeIfPresent(Bool.self, forKey: .autoRefreshEnabled) ?? true
         mergeDisplay = try container.decodeIfPresent(MergeDisplayOptions.self, forKey: .mergeDisplay) ?? MergeDisplayOptions()
@@ -252,5 +267,7 @@ struct AppSettings: Codable, Equatable, Sendable {
         syncCommitPrompt()
         self.changesViewMode = try container.decodeIfPresent(ChangesViewMode.self, forKey: .changesViewMode) ?? .changelists
         self.useChangesTreeView = try container.decodeIfPresent(Bool.self, forKey: .useChangesTreeView) ?? false
+        self.showGlobalOverview = try container.decodeIfPresent(Bool.self, forKey: .showGlobalOverview) ?? true
+        self.showGlobalStats = try container.decodeIfPresent(Bool.self, forKey: .showGlobalStats) ?? true
     }
 }

@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 
 struct RepoRefDrawerView: View {
+    @Environment(\.interfaceLayout) private var metrics
     @Bindable var model: RepositoryWorkspaceModel
     @Environment(AppStore.self) private var store
     @Environment(\.colorScheme) private var scheme
@@ -16,7 +17,7 @@ struct RepoRefDrawerView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: metrics.section(10)) {
                 // Local Branches
                 drawerSection(
                     title: lang.t("本地分支", "Local Branches"),
@@ -48,10 +49,10 @@ struct RepoRefDrawerView: View {
                 } content: {
                     if model.worktrees.isEmpty {
                         Text(lang.t("暂无工作树", "No worktrees"))
-                            .font(.system(size: 10.5))
+                            .font(.system(size: metrics.detail(10.5)))
                             .foregroundStyle(.tertiary)
                             .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
+                            .padding(.vertical, metrics.row(4))
                     } else {
                         ForEach(model.worktrees) { worktree in
                             worktreeRow(worktree)
@@ -72,10 +73,10 @@ struct RepoRefDrawerView: View {
                 } content: {
                     if model.stashes.isEmpty {
                         Text(lang.t("暂无贮藏", "No stashes"))
-                            .font(.system(size: 10.5))
+                            .font(.system(size: metrics.detail(10.5)))
                             .foregroundStyle(.tertiary)
                             .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
+                            .padding(.vertical, metrics.row(4))
                     } else {
                         ForEach(model.stashes) { stash in
                             stashRow(stash)
@@ -112,10 +113,10 @@ struct RepoRefDrawerView: View {
                 } content: {
                     if model.tags.isEmpty {
                         Text(lang.t("暂无标签", "No tags"))
-                            .font(.system(size: 10.5))
+                            .font(.system(size: metrics.detail(10.5)))
                             .foregroundStyle(.tertiary)
                             .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
+                            .padding(.vertical, metrics.row(4))
                     } else {
                         ForEach(model.tags.prefix(30)) { tag in
                             tagRow(tag)
@@ -150,7 +151,7 @@ struct RepoRefDrawerView: View {
         onAdd: (() -> Void)? = nil,
         @ViewBuilder content: () -> Content
     ) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: metrics.row(3)) {
             HStack(spacing: 5) {
                 Button {
                     withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
@@ -166,7 +167,7 @@ struct RepoRefDrawerView: View {
                             .font(.system(size: 10.5, weight: .semibold))
                             .foregroundStyle(tint)
                         Text(title)
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.system(size: metrics.title(11), weight: .semibold))
                             .foregroundStyle(.secondary)
                         Text("\(count)")
                             .font(.system(size: 9.5, weight: .semibold, design: .rounded))
@@ -188,10 +189,10 @@ struct RepoRefDrawerView: View {
                 }
             }
             .padding(.horizontal, 4)
-            .padding(.vertical, 2)
+            .padding(.vertical, metrics.row(2))
 
             if isExpanded.wrappedValue {
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: metrics.row(1)) {
                     content()
                 }
             }
@@ -208,7 +209,7 @@ struct RepoRefDrawerView: View {
                     .foregroundStyle(branch.isCurrent ? Color(hex: 0x10B981) : (branch.isRemote ? Color(hex: 0x3B82F6) : Color.secondary))
                     .frame(width: 13)
                 Text(branch.name)
-                    .font(.system(size: 12, weight: branch.isCurrent ? .bold : .regular))
+                    .font(.system(size: metrics.body(12), weight: branch.isCurrent ? .bold : .regular))
                     .foregroundStyle(branch.isCurrent ? Color.primary : Color.primary.opacity(0.84))
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -235,7 +236,7 @@ struct RepoRefDrawerView: View {
                 }
             }
             .padding(.horizontal, 8)
-            .padding(.vertical, 5.5)
+            .padding(.vertical, metrics.row(5.5))
         }
         .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         .onTapGesture(count: 2) {
@@ -368,7 +369,7 @@ struct RepoRefDrawerView: View {
                     .foregroundStyle(rowTint)
                     .frame(width: 13)
                 Text(worktree.displayTitle)
-                    .font(.system(size: 11.5, weight: worktree.isCurrent ? .bold : .regular))
+                    .font(.system(size: metrics.body(11.5), weight: worktree.isCurrent ? .bold : .regular))
                     .foregroundStyle(worktree.isPrunable ? Color(hex: 0xD97706) : (worktree.isCurrent ? Color.primary : Color.primary.opacity(0.84)))
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -387,7 +388,7 @@ struct RepoRefDrawerView: View {
                 }
             }
             .padding(.horizontal, 8)
-            .padding(.vertical, 5.5)
+            .padding(.vertical, metrics.row(5.5))
         }
         .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         .help(worktree.abbreviatedPath)
@@ -492,13 +493,13 @@ struct RepoRefDrawerView: View {
                     .foregroundStyle(Color(hex: 0x8B5CF6))
                     .frame(width: 13)
                 Text(stash.message)
-                    .font(.system(size: 11.5))
+                    .font(.system(size: metrics.body(11.5)))
                     .foregroundStyle(Color.primary.opacity(0.84))
                     .lineLimit(1)
                 Spacer(minLength: 2)
             }
             .padding(.horizontal, 8)
-            .padding(.vertical, 5.5)
+            .padding(.vertical, metrics.row(5.5))
         }
         .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         .onTapGesture {
@@ -526,13 +527,13 @@ struct RepoRefDrawerView: View {
                     .foregroundStyle(Color(hex: 0xF59E0B))
                     .frame(width: 13)
                 Text(tag.name)
-                    .font(.system(size: 11.5))
+                    .font(.system(size: metrics.body(11.5)))
                     .foregroundStyle(Color.primary.opacity(0.84))
                     .lineLimit(1)
                 Spacer(minLength: 2)
             }
             .padding(.horizontal, 8)
-            .padding(.vertical, 5.5)
+            .padding(.vertical, metrics.row(5.5))
         }
         .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         .glassActions {

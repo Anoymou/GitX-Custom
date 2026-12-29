@@ -360,6 +360,7 @@ private final class FileInspectorViewModel {
 }
 
 struct FileInspectorSheet: View {
+    @Environment(\.interfaceLayout) private var metrics
     @Bindable var model: RepositoryWorkspaceModel
     let request: FileInspectorRequest
 
@@ -403,15 +404,15 @@ struct FileInspectorSheet: View {
                     accentIndex: accentIndex
                 )
 
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: metrics.detailGap(2)) {
                     HStack(spacing: 7) {
                         Text(activeDisplayFileName)
-                            .font(.system(size: 15, weight: .bold, design: .rounded))
+                            .font(.system(size: metrics.title(15), weight: .bold, design: .rounded))
                             .lineLimit(1)
                         StatusBadgePill(text: activeVersionBadge, tint: accent)
                     }
                     Text(activeDisplayPath)
-                        .font(.system(size: 11, design: .monospaced))
+                        .font(.system(size: metrics.detail(11), design: .monospaced))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -472,7 +473,7 @@ struct FileInspectorSheet: View {
     // MARK: - History Tab
 
     private func historyBody(accent: Color) -> some View {
-        VStack(spacing: 10) {
+        VStack(spacing: metrics.section(10)) {
             // Toolbar
             HStack(spacing: 10) {
                 HStack(spacing: 6) {
@@ -481,7 +482,7 @@ struct FileInspectorSheet: View {
                         .foregroundStyle(.secondary)
                     TextField(lang.t("按提交说明过滤历史...", "Filter history by commit message..."), text: $vm.historySearchQuery)
                         .textFieldStyle(.plain)
-                        .font(.system(size: 12))
+                        .font(.system(size: metrics.body(12)))
                         .frame(minWidth: 180, maxWidth: 280)
                         .onSubmit {
                             Task { await vm.loadHistory(reset: true) }
@@ -558,13 +559,13 @@ struct FileInspectorSheet: View {
                                 .font(.system(size: 26))
                                 .foregroundStyle(.tertiary)
                             Text(lang.t("没有找到该文件的提交历史", "No commit history found for this file"))
-                                .font(.system(size: 12.5))
+                                .font(.system(size: metrics.body(12.5)))
                                 .foregroundStyle(.secondary)
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
                         ScrollView {
-                            LazyVStack(spacing: 2) {
+                            LazyVStack(spacing: metrics.historyGap(2)) {
                                 ForEach(vm.entries) { entry in
                                     historyEntryRow(entry, accent: accent)
                                 }
@@ -593,7 +594,7 @@ struct FileInspectorSheet: View {
                 .glassCard(cornerRadius: 16, padding: 0)
             } second: {
                 // Right: Selected commit detail
-                VStack(spacing: 10) {
+                VStack(spacing: metrics.section(10)) {
                     if let entry = vm.selectedEntry {
                         HStack(spacing: 8) {
                             GlassPillSegmentedControl(
@@ -720,7 +721,7 @@ struct FileInspectorSheet: View {
                                             .font(.system(size: 26))
                                             .foregroundStyle(.tertiary)
                                         Text(lang.t("此提交已删除该文件", "File was deleted in this commit"))
-                                            .font(.system(size: 12.5))
+                                            .font(.system(size: metrics.body(12.5)))
                                             .foregroundStyle(.secondary)
                                     }
                                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -760,7 +761,7 @@ struct FileInspectorSheet: View {
                                 .font(.system(size: 28))
                                 .foregroundStyle(.tertiary)
                             Text(lang.t("在左侧选择一条提交记录", "Select a commit on the left"))
-                                .font(.system(size: 12.5))
+                                .font(.system(size: metrics.body(12.5)))
                                 .foregroundStyle(.secondary)
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -784,7 +785,7 @@ struct FileInspectorSheet: View {
             }
         }()
 
-        return VStack(alignment: .leading, spacing: 4) {
+        return VStack(alignment: .leading, spacing: metrics.detailGap(4)) {
             HStack(spacing: 6) {
                 Text(entry.changeStatus)
                     .font(.system(size: 9.5, weight: .bold, design: .monospaced))
@@ -793,7 +794,7 @@ struct FileInspectorSheet: View {
                     .background(statusColor, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
 
                 Text(entry.commit.subject)
-                    .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
+                    .font(.system(size: metrics.subjectSize, weight: isSelected ? .semibold : .medium))
                     .lineLimit(1)
 
                 Spacer(minLength: 4)
@@ -801,7 +802,7 @@ struct FileInspectorSheet: View {
 
             if let prev = entry.previousPath, prev != entry.filePath {
                 Text("\(prev) → \(entry.filePath)")
-                    .font(.system(size: 10, design: .monospaced))
+                    .font(.system(size: metrics.detail(10), design: .monospaced))
                     .foregroundStyle(Color(hex: 0x8B5CF6))
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -809,20 +810,20 @@ struct FileInspectorSheet: View {
 
             HStack(spacing: 6) {
                 Text(entry.commit.shortHash)
-                    .font(.system(size: 10.5, design: .monospaced))
+                    .font(.system(size: metrics.detail(10.5), design: .monospaced))
                     .foregroundStyle(accent)
                 Text(entry.commit.authorName)
-                    .font(.system(size: 10.5))
+                    .font(.system(size: metrics.detail(10.5)))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                 Spacer(minLength: 4)
                 Text(DateDisplay.compactDateTimeString(from: entry.commit.authorDate, language: lang))
-                    .font(.system(size: 10))
+                    .font(.system(size: metrics.detail(10)))
                     .foregroundStyle(.tertiary)
             }
         }
         .padding(.horizontal, 9)
-        .padding(.vertical, 7)
+        .padding(.vertical, metrics.historyGap(7))
         .background(
             RoundedRectangle(cornerRadius: 9, style: .continuous)
                 .fill(isSelected ? accent.opacity(scheme == .dark ? 0.22 : 0.13) : Color.clear)
@@ -842,7 +843,7 @@ struct FileInspectorSheet: View {
     // MARK: - Blame Tab
 
     private func blameBody(accent: Color) -> some View {
-        VStack(spacing: 10) {
+        VStack(spacing: metrics.section(10)) {
             // Toolbar
             HStack(spacing: 10) {
                 if !vm.blameBackStack.isEmpty {
@@ -877,7 +878,7 @@ struct FileInspectorSheet: View {
                         .foregroundStyle(.secondary)
                     TextField(lang.t("搜索代码、作者或提交说明...", "Search code, author, or summary..."), text: $vm.blameSearchQuery)
                         .textFieldStyle(.plain)
-                        .font(.system(size: 12))
+                        .font(.system(size: metrics.body(12)))
                         .frame(minWidth: 190, maxWidth: 300)
                         .onSubmit {
                             vm.jumpBlameMatch(delta: 1)
@@ -932,7 +933,7 @@ struct FileInspectorSheet: View {
                             .font(.system(size: 28))
                             .foregroundStyle(.tertiary)
                         Text(lang.t("没有可追溯的内容（可能是空文件或二进制文件）", "No blame data available (file may be empty or binary)"))
-                            .font(.system(size: 12.5))
+                            .font(.system(size: metrics.body(12.5)))
                             .foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -969,7 +970,7 @@ struct FileInspectorSheet: View {
             // Bottom selected line detail bar
             if let line = vm.selectedBlameLine {
                 HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: metrics.detailGap(3)) {
                         HStack(spacing: 7) {
                             Text(line.shortHash)
                                 .font(.system(size: 11, weight: .bold, design: .monospaced))
@@ -981,25 +982,25 @@ struct FileInspectorSheet: View {
                                     in: Capsule()
                                 )
                             Text(line.summary)
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.system(size: metrics.subjectSize, weight: .semibold))
                                 .lineLimit(1)
                         }
                         HStack(spacing: 8) {
                             Text(lang.t("第 \(line.finalLineNumber) 行", "Line \(line.finalLineNumber)"))
-                                .font(.system(size: 10.5, design: .monospaced))
+                                .font(.system(size: metrics.detail(10.5), design: .monospaced))
                                 .foregroundStyle(.secondary)
                             Text(line.authorEmail.isEmpty ? line.authorName : "\(line.authorName) <\(line.authorEmail)>")
-                                .font(.system(size: 10.5))
+                                .font(.system(size: metrics.detail(10.5)))
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                             if !line.isUncommitted {
                                 Text(DateDisplay.compactDateTimeString(from: line.authorDate, language: lang))
-                                    .font(.system(size: 10.5))
+                                    .font(.system(size: metrics.detail(10.5)))
                                     .foregroundStyle(.tertiary)
                             }
                             if line.filePathAtCommit != vm.blameFilePath {
                                 Text(lang.t("原路径：\(line.filePathAtCommit)", "Original: \(line.filePathAtCommit)"))
-                                    .font(.system(size: 10, design: .monospaced))
+                                    .font(.system(size: metrics.detail(10), design: .monospaced))
                                     .foregroundStyle(Color(hex: 0x8B5CF6))
                                     .lineLimit(1)
                                     .truncationMode(.middle)
@@ -1039,7 +1040,7 @@ struct FileInspectorSheet: View {
             } else {
                 HStack {
                     Text(lang.t("点击任意代码行以高亮同一提交，并查看提交详情或追溯前一次修改", "Click any line to highlight its commit, inspect details, or blame the previous revision"))
-                        .font(.system(size: 11.5))
+                        .font(.system(size: metrics.detail(11.5)))
                         .foregroundStyle(.tertiary)
                     Spacer()
                 }

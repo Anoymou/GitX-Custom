@@ -100,9 +100,22 @@ final class AppStore {
         let restoredPinned = Set((catalog.pinnedTabRepoIds ?? []).filter { validIds.contains($0) && restoredOpen.contains($0) })
         let orderedOpen = restoredOpen.filter { restoredPinned.contains($0) } + restoredOpen.filter { !restoredPinned.contains($0) }
 
+        let initialDestination: NavigationDestination = {
+            if loadedSettings.showGlobalOverview {
+                return .dashboard
+            }
+            if let firstOpen = orderedOpen.first {
+                return .repository(firstOpen)
+            }
+            if loadedSettings.showGlobalStats {
+                return .globalStats
+            }
+            return .empty
+        }()
+
         self.primarySession = WindowSession(
             isPrimary: true,
-            selectedDestination: .dashboard,
+            selectedDestination: initialDestination,
             openTabRepoIds: orderedOpen,
             pinnedTabRepoIds: restoredPinned,
             recentRepoIds: orderedOpen,
@@ -196,6 +209,71 @@ final class AppStore {
 
     var previousRepositoryName: String? {
         activeSession.previousRepositoryName(in: repositories)
+    }
+
+    var defaultNonRepositoryDestination: NavigationDestination {
+        if settings.showGlobalOverview { return .dashboard }
+        if settings.showGlobalStats { return .globalStats }
+        return .empty
+    }
+
+    func isDestinationVisible(_ destination: NavigationDestination) -> Bool {
+        switch destination {
+        case .dashboard: return settings.showGlobalOverview
+        case .globalStats: return settings.showGlobalStats
+        case .repository, .empty: return true
+        }
+    }
+
+    func navigateTo(_ destination: NavigationDestination, in targetSession: WindowSession? = nil) {
+        let session = targetSession ?? activeSession
+        guard isDestinationVisible(destination) else { return }
+        session.selectedDestination = destination
+    }
+
+    func setShowGlobalOverview(_ visible: Bool) {
+        guard settings.showGlobalOverview != visible else { return }
+        settings.showGlobalOverview = visible
+        saveSettings()
+        reconcileDestinationsAfterVisibilityChange()
+        if visible && !topLevelRepositories.isEmpty && globalStats == nil {
+            Task { await loadGlobalStats() }
+        }
+    }
+
+    func setShowGlobalStats(_ visible: Bool) {
+        guard settings.showGlobalStats != visible else { return }
+        settings.showGlobalStats = visible
+        saveSettings()
+        reconcileDestinationsAfterVisibilityChange()
+        if visible && !topLevelRepositories.isEmpty && globalStats == nil {
+            Task { await loadGlobalStats() }
+        }
+    }
+
+    private func fallbackDestinationWhenHidingGlobalPage(in session: WindowSession) -> NavigationDestination {
+        let validIds = Set(repositories.map(\.id))
+        let openSet = Set(session.openTabRepoIds)
+        if let recentOpen = session.recentRepoIds.first(where: { openSet.contains($0) && validIds.contains($0) }) {
+            return .repository(recentOpen)
+        }
+        if let firstOpen = session.openTabRepoIds.first(where: { validIds.contains($0) }) {
+            return .repository(firstOpen)
+        }
+        if let firstRemembered = topLevelRepositories.first?.id ?? repositories.first?.id {
+            return .repository(firstRemembered)
+        }
+        return defaultNonRepositoryDestination
+    }
+
+    private func reconcileDestinationsAfterVisibilityChange() {
+        for session in windowSessions.values {
+            if !isDestinationVisible(session.selectedDestination) {
+                session.selectedDestination = fallbackDestinationWhenHidingGlobalPage(in: session)
+            } else if session.selectedDestination == .empty && settings.hasAnyGlobalNavigationEntry {
+                session.selectedDestination = defaultNonRepositoryDestination
+            }
+        }
     }
 
     // MARK: - Window Registry & Lifecycle
@@ -364,7 +442,7 @@ final class AppStore {
                 let nextIdx = min(idx, session.openTabRepoIds.count - 1)
                 session.selectedDestination = .repository(session.openTabRepoIds[nextIdx])
             } else {
-                session.selectedDestination = .dashboard
+                session.selectedDestination = defaultNonRepositoryDestination
             }
         }
 
@@ -403,7 +481,7 @@ final class AppStore {
         if session.openTabRepoIds.isEmpty && !session.isPrimary {
             closeWindow(for: session.id)
         } else if case let .repository(activeId) = session.selectedDestination, !session.openTabRepoIds.contains(activeId) {
-            session.selectedDestination = session.openTabRepoIds.first.map { .repository($0) } ?? .dashboard
+            session.selectedDestination = session.openTabRepoIds.first.map { .repository($0) } ?? defaultNonRepositoryDestination
         }
         for id in toClose {
             evictWorkspaceIfUnused(id)
@@ -503,7 +581,7 @@ final class AppStore {
             if sourceSession.openTabRepoIds.isEmpty && !sourceSession.isPrimary {
                 closeWindow(for: sourceSession.id)
             } else if case let .repository(activeId) = sourceSession.selectedDestination, activeId == repoId {
-                sourceSession.selectedDestination = sourceSession.openTabRepoIds.first.map { .repository($0) } ?? .dashboard
+                sourceSession.selectedDestination = sourceSession.openTabRepoIds.first.map { .repository($0) } ?? defaultNonRepositoryDestination
             }
             if sourceSession.isPrimary {
                 saveCatalog()
@@ -535,7 +613,7 @@ final class AppStore {
         sourceSession.pinnedTabRepoIds.remove(repoId)
         sourceSession.recentRepoIds.removeAll { $0 == repoId }
         if case let .repository(activeId) = sourceSession.selectedDestination, activeId == repoId {
-            sourceSession.selectedDestination = sourceSession.openTabRepoIds.first.map { .repository($0) } ?? .dashboard
+            sourceSession.selectedDestination = sourceSession.openTabRepoIds.first.map { .repository($0) } ?? defaultNonRepositoryDestination
         }
         if sourceSession.isPrimary {
             saveCatalog()
@@ -559,7 +637,7 @@ final class AppStore {
         let hasRepo = repoId.flatMap { id in repositories.contains(where: { $0.id == id }) ? id : nil }
         let newSession = WindowSession(
             isPrimary: false,
-            selectedDestination: hasRepo.map { .repository($0) } ?? .dashboard,
+            selectedDestination: hasRepo.map { .repository($0) } ?? defaultNonRepositoryDestination,
             openTabRepoIds: hasRepo.map { [$0] } ?? [],
             pinnedTabRepoIds: [],
             recentRepoIds: hasRepo.map { [$0] } ?? [],
@@ -787,6 +865,11 @@ final class AppStore {
         ))
     }
 
+    func setInterfaceLayout(_ layout: InterfaceLayout, persist: Bool = true) {
+        if settings.interfaceLayout != layout { settings.interfaceLayout = layout }
+        if persist { persistence.saveSettings(settings) }
+    }
+
     func saveSettings() {
         persistence.saveSettings(settings)
         syncWatchersWithSettings()
@@ -823,7 +906,7 @@ final class AppStore {
     func bootstrap() async {
         applyAppearance()
         await refreshAllStatuses()
-        if !topLevelRepositories.isEmpty && globalStats == nil {
+        if settings.hasAnyGlobalNavigationEntry && !topLevelRepositories.isEmpty && globalStats == nil {
             await loadGlobalStats()
         }
         if settings.autoCheckUpdates,
@@ -1002,7 +1085,7 @@ final class AppStore {
             session.pinnedTabRepoIds.subtract(missingIds)
             session.recentRepoIds.removeAll { missingIds.contains($0) }
             if case let .repository(activeId) = session.selectedDestination, missingIds.contains(activeId) {
-                session.selectedDestination = session.openTabRepoIds.first.map { .repository($0) } ?? .dashboard
+                session.selectedDestination = session.openTabRepoIds.first.map { .repository($0) } ?? defaultNonRepositoryDestination
             }
         }
         saveCatalog()
@@ -1240,7 +1323,7 @@ final class AppStore {
                 } else if !session.isPrimary {
                     closeWindow(for: session.id)
                 } else {
-                    session.selectedDestination = .dashboard
+                    session.selectedDestination = defaultNonRepositoryDestination
                 }
             }
         }
@@ -1281,7 +1364,7 @@ final class AppStore {
             session.pinnedTabRepoIds.subtract(idsToRemove)
             session.recentRepoIds.removeAll { idsToRemove.contains($0) }
             if case let .repository(activeId) = session.selectedDestination, idsToRemove.contains(activeId) {
-                session.selectedDestination = session.openTabRepoIds.first.map { .repository($0) } ?? .dashboard
+                session.selectedDestination = session.openTabRepoIds.first.map { .repository($0) } ?? defaultNonRepositoryDestination
             }
         }
         saveCatalog()
@@ -1354,11 +1437,34 @@ final class AppStore {
         setRepositoryIcon(for: repoId, from: url)
     }
 
-    func renameGroup(_ groupId: UUID, to newName: String) {
+    func hasGroup(named rawName: String, excluding groupId: UUID? = nil) -> Bool {
+        let trimmed = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        return groups.contains {
+            $0.id != groupId && $0.name.caseInsensitiveCompare(trimmed) == .orderedSame
+        }
+    }
+
+    @discardableResult
+    func renameGroup(_ groupId: UUID, to newName: String) -> Bool {
         let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, let idx = groups.firstIndex(where: { $0.id == groupId }) else { return }
+        guard !trimmed.isEmpty, let idx = groups.firstIndex(where: { $0.id == groupId }) else {
+            return false
+        }
+        if groups[idx].name == trimmed {
+            return true
+        }
+        if hasGroup(named: trimmed, excluding: groupId) {
+            showToast(
+                L10n.t("已存在同名分组「\(trimmed)」", "A group named \"\(trimmed)\" already exists"),
+                isError: true
+            )
+            return false
+        }
         groups[idx].name = trimmed
         saveCatalog()
+        showToast(L10n.t("已将分组重命名为「\(trimmed)」", "Renamed group to \"\(trimmed)\""))
+        return true
     }
 
     func moveRepository(_ repoId: UUID, toGroup groupId: UUID?) {

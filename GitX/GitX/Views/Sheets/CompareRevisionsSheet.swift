@@ -215,6 +215,7 @@ private final class CompareRevisionsViewModel {
 }
 
 struct CompareRevisionsSheet: View {
+    @Environment(\.interfaceLayout) private var metrics
     @Bindable var model: RepositoryWorkspaceModel
     let request: CompareRequest
 
@@ -456,7 +457,7 @@ struct CompareRevisionsSheet: View {
         let filesCount = vm.summary?.files.count ?? 0
         let commitsCount = vm.summary?.commitsAhead.count ?? 0
 
-        return VStack(spacing: 8) {
+        return VStack(spacing: metrics.section(8)) {
             if !vm.hasWorkingTreeEndpoint {
                 GlassPillSegmentedControl(
                     options: CompareRevisionsViewModel.LeftPaneTab.allCases,
@@ -483,7 +484,7 @@ struct CompareRevisionsSheet: View {
                             .foregroundStyle(.secondary)
                         TextField(lang.t("过滤差异文件...", "Filter changed files..."), text: $vm.fileFilterText)
                             .textFieldStyle(.plain)
-                            .font(.system(size: 11.5))
+                            .font(.system(size: metrics.body(11.5)))
                         if !vm.fileFilterText.isEmpty {
                             Button {
                                 vm.fileFilterText = ""
@@ -523,13 +524,13 @@ struct CompareRevisionsSheet: View {
                         Text(filesCount == 0
                              ? lang.t("两个版本之间没有代码差异", "No differences between these revisions")
                              : lang.t("没有匹配筛选条件的文件", "No files match the filter"))
-                            .font(.system(size: 12))
+                            .font(.system(size: metrics.body(12)))
                             .foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 2) {
+                        LazyVStack(alignment: .leading, spacing: metrics.row(2)) {
                             if vm.useTreeView {
                                 ForEach(vm.treeRows) { row in
                                     if row.isDirectory {
@@ -542,16 +543,16 @@ struct CompareRevisionsSheet: View {
                                                 .font(.system(size: 10.5))
                                                 .foregroundStyle(accent.opacity(0.8))
                                             Text(row.name)
-                                                .font(.system(size: 11.5, weight: .medium))
+                                                .font(.system(size: metrics.body(11.5), weight: .medium))
                                                 .lineLimit(1)
                                             Text("\(row.fileCount)")
-                                                .font(.system(size: 9.5, design: .rounded))
+                                                .font(.system(size: metrics.detail(9.5), design: .rounded))
                                                 .foregroundStyle(.tertiary)
                                             Spacer(minLength: 2)
                                         }
                                         .padding(.leading, CGFloat(row.depth * 13 + 6))
                                         .padding(.trailing, 8)
-                                        .padding(.vertical, 4)
+                                        .padding(.vertical, metrics.row(4))
                                         .contentShape(Rectangle())
                                         .onTapGesture {
                                             withAnimation(.easeOut(duration: 0.12)) {
@@ -584,34 +585,34 @@ struct CompareRevisionsSheet: View {
                             .font(.system(size: 26))
                             .foregroundStyle(.tertiary)
                         Text(lang.t("目标版本相对基准版本没有新增提交", "No commits on target ahead of base"))
-                            .font(.system(size: 12))
+                            .font(.system(size: metrics.body(12)))
                             .foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     ScrollView {
-                        LazyVStack(spacing: 3) {
+                        LazyVStack(spacing: metrics.historyGap(3)) {
                             ForEach(ahead) { commit in
-                                VStack(alignment: .leading, spacing: 3) {
+                                VStack(alignment: .leading, spacing: metrics.detailGap(3)) {
                                     Text(commit.subject)
-                                        .font(.system(size: 12, weight: .medium))
+                                        .font(.system(size: metrics.subjectSize, weight: .medium))
                                         .lineLimit(1)
                                     HStack(spacing: 6) {
                                         Text(commit.shortHash)
-                                            .font(.system(size: 10.5, design: .monospaced))
+                                            .font(.system(size: metrics.detail(10.5), design: .monospaced))
                                             .foregroundStyle(accent)
                                         Text(commit.authorName)
-                                            .font(.system(size: 10.5))
+                                            .font(.system(size: metrics.detail(10.5)))
                                             .foregroundStyle(.secondary)
                                             .lineLimit(1)
                                         Spacer()
                                         Text(DateDisplay.compactDateTimeString(from: commit.authorDate, language: lang))
-                                            .font(.system(size: 10))
+                                            .font(.system(size: metrics.detail(10)))
                                             .foregroundStyle(.tertiary)
                                     }
                                 }
                                 .padding(.horizontal, 10)
-                                .padding(.vertical, 7)
+                                .padding(.vertical, metrics.historyGap(7))
                                 .background(GitXTheme.subtleFill(scheme: scheme).opacity(0.6), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                                 .contentShape(Rectangle())
                                 .onTapGesture {
@@ -647,15 +648,15 @@ struct CompareRevisionsSheet: View {
                 .frame(width: 15, height: 15)
                 .background(statusColor, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
 
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: metrics.detailGap(1)) {
                 HStack(spacing: 4) {
                     Text(file.fileName)
-                        .font(.system(size: 11.5, weight: isSelected ? .semibold : .regular))
+                        .font(.system(size: metrics.body(11.5), weight: isSelected ? .semibold : .regular))
                         .lineLimit(1)
                         .layoutPriority(1)
                     if showDir && !file.directoryPath.isEmpty {
                         Text(file.directoryPath)
-                            .font(.system(size: 10))
+                            .font(.system(size: metrics.detail(10)))
                             .foregroundStyle(.tertiary)
                             .lineLimit(1)
                             .truncationMode(.middle)
@@ -663,7 +664,7 @@ struct CompareRevisionsSheet: View {
                 }
                 if let old = file.oldPath, old != file.path {
                     Text("← \(old)")
-                        .font(.system(size: 9.5, design: .monospaced))
+                        .font(.system(size: metrics.detail(9.5), design: .monospaced))
                         .foregroundStyle(Color(hex: 0x8B5CF6))
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -680,12 +681,12 @@ struct CompareRevisionsSheet: View {
                 HStack(spacing: 4) {
                     if file.additions > 0 {
                         Text("+\(file.additions)")
-                            .font(.system(size: 10, design: .monospaced))
+                            .font(.system(size: metrics.detail(10), design: .monospaced))
                             .foregroundStyle(Color(hex: 0x10B981))
                     }
                     if file.deletions > 0 {
                         Text("-\(file.deletions)")
-                            .font(.system(size: 10, design: .monospaced))
+                            .font(.system(size: metrics.detail(10), design: .monospaced))
                             .foregroundStyle(Color(hex: 0xEF4444))
                     }
                 }
@@ -693,7 +694,7 @@ struct CompareRevisionsSheet: View {
         }
         .padding(.leading, 8 + indent)
         .padding(.trailing, 8)
-        .padding(.vertical, 5.5)
+        .padding(.vertical, metrics.row(5.5))
         .background(
             isSelected ? accent.opacity(scheme == .dark ? 0.22 : 0.14) : Color.clear,
             in: RoundedRectangle(cornerRadius: 7, style: .continuous)

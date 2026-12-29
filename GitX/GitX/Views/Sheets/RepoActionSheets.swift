@@ -60,6 +60,96 @@ struct NewGroupSheet: View {
     }
 }
 
+struct RenameGroupSheet: View {
+    let group: RepositoryGroup
+    @Environment(AppStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.appLanguage) private var lang
+    @State private var name: String
+    @FocusState private var isNameFocused: Bool
+
+    init(group: RepositoryGroup) {
+        self.group = group
+        _name = State(initialValue: group.name)
+    }
+
+    private var trimmedName: String {
+        name.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var isDuplicateName: Bool {
+        store.hasGroup(named: trimmedName, excluding: group.id)
+    }
+
+    private var canSubmit: Bool {
+        !trimmedName.isEmpty && !isDuplicateName
+    }
+
+    var body: some View {
+        GlassSheetContainer(accentIndex: 6) {
+            HStack(spacing: 12) {
+                GlassSheetBadgeIcon(symbol: "pencil", accentIndex: 6)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(lang.t("重命名分组", "Rename Group"))
+                        .font(.system(size: 16.5, weight: .bold, design: .rounded))
+                    Text(lang.t("修改侧边栏分组名称，组内仓库保持不变", "Update the sidebar group name without affecting its repositories"))
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+        } content: {
+            VStack(alignment: .leading, spacing: 12) {
+                GlassFieldRow(label: lang.t("分组名称", "Group Name")) {
+                    TextField(lang.t("输入新的分组名称", "Enter new group name"), text: $name)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 13))
+                        .glassInputField(minHeight: 36)
+                        .focused($isNameFocused)
+                        .onSubmit {
+                            renameIfValid()
+                        }
+                }
+
+                if isDuplicateName {
+                    HStack(spacing: 6) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.system(size: 11))
+                        Text(lang.t("已存在同名分组，请使用其他名称", "A group with this name already exists"))
+                            .font(.system(size: 11))
+                    }
+                    .foregroundStyle(.red)
+                }
+            }
+            .glassCard(cornerRadius: 16, padding: 16)
+        } footer: {
+            HStack(spacing: 10) {
+                Spacer()
+                Button(lang.t("取消", "Cancel")) { dismiss() }
+                    .buttonStyle(GlassSecondaryButtonStyle(size: .regular))
+                    .keyboardShortcut(.cancelAction)
+                Button(lang.t("保存", "Save")) {
+                    renameIfValid()
+                }
+                .buttonStyle(GlassPrimaryButtonStyle(accentIndex: 6, size: .regular))
+                .disabled(!canSubmit)
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+        .frame(width: 420)
+        .onAppear {
+            isNameFocused = true
+        }
+    }
+
+    private func renameIfValid() {
+        guard canSubmit else { return }
+        if store.renameGroup(group.id, to: trimmedName) {
+            dismiss()
+        }
+    }
+}
+
 struct SaveStashSheet: View {
     @Bindable var model: RepositoryWorkspaceModel
     @Environment(\.dismiss) private var dismiss
