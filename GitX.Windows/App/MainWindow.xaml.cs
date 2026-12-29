@@ -317,6 +317,7 @@ public sealed partial class MainWindow : Window
         UpdateDiffStyleButtons();
         ToolTipService.SetToolTip(RefreshButton, T("刷新 (F5)", "Refresh (F5)"));
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(RefreshButton, T("刷新", "Refresh"));
+        ToolTipService.SetToolTip(RepoBranchButton, T("切换或搜索分支", "Switch or search branches"));
 
         TabBranchesBtn.Content = T("分支贮藏", "Branches");
         TabStatsBtn.Content = T("仓库统计", "Stats");
@@ -767,6 +768,7 @@ public sealed partial class MainWindow : Window
         Tabs.IsHitTestVisible = enabled;
         SidebarGroups.IsHitTestVisible = enabled;
         RefreshButton.IsEnabled = enabled && repo != null;
+        RepoBranchButton.IsEnabled = enabled && repo != null;
         PullButton.IsEnabled = PushButton.IsEnabled = FetchButton.IsEnabled = StashButton.IsEnabled = enabled && repo != null;
         BranchButton.IsEnabled = CompareQuickButton.IsEnabled = ReflogQuickButton.IsEnabled = MoreToolsButton.IsEnabled = enabled && repo != null;
         Message.IsEnabled = History.IsEnabled = enabled;
