@@ -187,6 +187,7 @@ public sealed partial class MainWindow : Window
     {
         preview?.Cancel();
         preview = null;
+        changeRows.Clear();
         ChangesListHost.Children.Clear();
         ClearChangePreview();
     }
@@ -776,19 +777,32 @@ public sealed partial class MainWindow : Window
         UpdateActions();
     }
 
+    private void InterruptWorkspaceRefresh()
+    {
+        if (workspaceRefresh != null)
+        {
+            refreshQueue.Interrupt();
+            // A new checkbox click can interrupt a late index notification.
+            // Retry that check without promoting it to a full workspace load.
+            QueueRefresh(indexOnly: checkingIndex);
+            workspaceRefresh.Cancel();
+        }
+    }
+
     private async Task Execute(Func<Task> action)
     {
         if (busy) return;
         busy = true;
-        if (workspaceRefresh != null)
-        {
-            refreshQueue.Interrupt();
-            QueueRefresh();
-            workspaceRefresh.Cancel();
-        }
+        InterruptWorkspaceRefresh();
         SetControlsEnabled(false);
         Spinner.IsActive = true;
-        try { await action(); }
+        try
+        {
+            // Commits, tab switches and other commands must observe the queued index writes.
+            if (stageTask != null) await stageTask;
+            lifetime.Token.ThrowIfCancellationRequested();
+            await action();
+        }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
         catch (Exception ex) { Notice.Text = ex.Message; }
         finally
@@ -800,14 +814,14 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private async Task Load(Repository candidate, CancellationToken? refreshToken = null)
+    private async Task Load(Repository candidate, CancellationToken? refreshToken = null, Snapshot? knownStatus = null)
     {
         var token = refreshToken ?? lifetime.Token;
         bool refreshing = refreshToken.HasValue;
         bool switching = repo?.Root != candidate.Root;
         if (switching) historyLimit = 200;
         var operationTask = candidate.Operation(token);
-        var statusTask = candidate.Status(token);
+        var statusTask = knownStatus == null ? candidate.Status(token) : Task.FromResult(knownStatus);
         var historyTask = candidate.History(token, historyLimit);
         await Task.WhenAll(operationTask, statusTask, historyTask);
         var status = await statusTask;
@@ -824,6 +838,7 @@ public sealed partial class MainWindow : Window
         rebasePausedForEdit = pausedForEdit;
         if (switching)
         {
+            stageError = null;
             ResetMergeInsights();
             statsRequest?.Cancel();
             RepoStatsHost.Children.Clear();
@@ -934,8 +949,9 @@ public sealed partial class MainWindow : Window
             RepoStatusText.Text = T("✓ 工作区干净", "✓ Clean");
             summary = T($"工作区干净   ·   最近 {commits.Length} 条提交", $"Clean working tree   ·   {commits.Length} recent commits");
         }
-        // A theme or language change should only replace the previous default summary.
-        if (!appearanceOnly || Notice.Text == workspaceSummary) Notice.Text = branchError ?? summary;
+        // A follow-up refresh must not immediately erase an index write error.
+        if ((!appearanceOnly || Notice.Text == workspaceSummary) && (stageError == null || Notice.Text != stageError))
+            Notice.Text = branchError ?? summary;
         workspaceSummary = summary;
         UpdateOperationBanner(status, rebasePausedForEdit);
     }
@@ -1289,7 +1305,12 @@ public sealed partial class MainWindow : Window
                 var lines = await repo.Preview(change, request.Token);
                 request.Token.ThrowIfCancellationRequested();
                 PreviewHint.Text = lines.Length == 0 ? T("没有可预览的差异", "No diff available") : "";
-                if (refreshing && currentChangeDiffLines.SequenceEqual(lines)) return;
+                if (refreshing && currentChangeDiffLines.SequenceEqual(lines)
+                    && (currentUnifiedChange == change || changesViewMode != "staging"))
+                {
+                    currentUnifiedChange = change;
+                    return;
+                }
                 selectedDiffLineKeys.Clear();
                 currentChangeDiffLines = lines;
                 RenderCurrentChangeDiffSurface();
@@ -1429,7 +1450,7 @@ public sealed partial class MainWindow : Window
         var change = selectedChange;
         ClearMessageBtn.IsEnabled = !busy && !string.IsNullOrEmpty(Message.Text);
         StageButton.Content = change?.Staged == true ? T("取消暂存", "Unstage") : T("暂存", "Stage");
-        StageButton.IsEnabled = !busy && change is { Conflict: false };
+        StageButton.IsEnabled = change != null && CanStartStage(change);
         AmendCheck.IsEnabled = !busy && !snapshot.Unborn;
         CommitPushCheck.IsEnabled = !busy;
         bool amend = AmendCheck.IsChecked == true && !snapshot.Unborn;
@@ -1440,20 +1461,15 @@ public sealed partial class MainWindow : Window
             : amend
                 ? T($"修订提交 ({count})", $"Amend ({count})")
                 : T($"提交 ({count})", $"Commit ({count})");
-        CommitButton.IsEnabled = !blocked && !busy && (count > 0 || amend) && !string.IsNullOrWhiteSpace(Message.Text)
+        CommitButton.IsEnabled = !blocked && !busy && stageTask == null && (count > 0 || amend) && !string.IsNullOrWhiteSpace(Message.Text)
             && !snapshot.Changes.Any(c => c.Conflict);
         UpdateFilteredCommitNotice();
     }
 
-    private async void StageClicked(object sender, RoutedEventArgs args)
+    private void StageClicked(object sender, RoutedEventArgs args)
     {
-        if (repo == null || selectedChange == null) return;
-        var target = selectedChange;
-        await Execute(async () =>
-        {
-            await repo.ToggleStage(target);
-            await Load(repo);
-        });
+        if (selectedChange is { } change && CanStartStage(change))
+            QueueStage(change, !change.Staged);
     }
 
     private async void CommitClicked(object sender, RoutedEventArgs args)

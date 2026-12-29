@@ -19,6 +19,7 @@ public sealed partial class MainWindow
     private bool currentUnifiedInteractive;
     private Change? currentUnifiedChange;
     private Action? refreshSideBySideHighlights;
+    private ScrollViewer? changeSplitScroll;
 
     private bool IsSideBySideDiff => string.Equals(State.DiffStyle, "sideBySide", StringComparison.OrdinalIgnoreCase);
 
@@ -195,6 +196,7 @@ public sealed partial class MainWindow
             currentUnifiedInteractive = false;
             currentUnifiedChange = null;
             refreshSideBySideHighlights = null;
+            changeSplitScroll = null;
             Lines.ItemsSource = null;
             SideBySideDiffHost.Children.Clear();
             SideBySideDiffHost.Visibility = Visibility.Collapsed;
@@ -227,6 +229,7 @@ public sealed partial class MainWindow
         else
         {
             refreshSideBySideHighlights = null;
+            changeSplitScroll = null;
             EnsureUnifiedDiffEvents();
             SideBySideDiffHost.Visibility = Visibility.Collapsed;
             SideBySideDiffHost.Children.Clear();
@@ -609,6 +612,24 @@ public sealed partial class MainWindow
         leftScroll.ViewChanged += (_, _) => SyncFrom(leftScroll, syncX: true);
         gutterScroll.ViewChanged += (_, _) => SyncFrom(gutterScroll, syncX: false);
         rightScroll.ViewChanged += (_, _) => SyncFrom(rightScroll, syncX: true);
+
+        // A same-file refresh replaces all three panes. Restore the primary pane
+        // once it has a viewport and let the usual synchronization move the others.
+        if (activeChange != null)
+        {
+            if (changeSplitScroll is { } previous)
+            {
+                double x = previous.HorizontalOffset, y = previous.VerticalOffset;
+                void RestoreOffset(object sender, SizeChangedEventArgs args)
+                {
+                    if (args.NewSize.Height <= 0) return;
+                    rightScroll.SizeChanged -= RestoreOffset;
+                    rightScroll.ChangeView(x, y, null, true);
+                }
+                if (x > 0 || y > 0) rightScroll.SizeChanged += RestoreOffset;
+            }
+            changeSplitScroll = rightScroll;
+        }
 
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });

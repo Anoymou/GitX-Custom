@@ -152,9 +152,9 @@ public sealed partial class MainWindow
         {
             menu.Items.Add(new MenuFlyoutSeparator());
             if (canStage)
-                Entry(menu, T("暂存全部文件", "Stage all files"), () => StageChangesBatchAsync(snapshot.Changes, true));
+                AddMenuItem(menu, T("暂存全部文件", "Stage all files"), StageBatchAction(true));
             if (canUnstage)
-                Entry(menu, T("取消暂存全部文件", "Unstage all files"), () => StageChangesBatchAsync(snapshot.Changes, false));
+                AddMenuItem(menu, T("取消暂存全部文件", "Unstage all files"), StageBatchAction(false));
         }
         menu.Items.Add(new MenuFlyoutSeparator());
         AddRefreshItem(menu);
@@ -166,11 +166,12 @@ public sealed partial class MainWindow
         if (repo == null || snapshot == null) return;
         if (!isProtected && items.Length > 0)
         {
+            var filter = Filter.Text.Trim();
             Entry(menu, T("只提交此变更列表…", "Commit this changelist…"), () => CommitSpecificListAsync(key));
             if (items.Any(c => !c.Conflict && !c.Staged))
-                Entry(menu, T("暂存此组全部文件", "Stage all in list"), () => StageChangesBatchAsync(items, true));
+                AddMenuItem(menu, T("暂存此组全部文件", "Stage all in list"), StageBatchAction(true, filter, key));
             if (items.Any(c => !c.Conflict && c.Staged))
-                Entry(menu, T("取消暂存此组全部文件", "Unstage all in list"), () => StageChangesBatchAsync(items, false));
+                AddMenuItem(menu, T("取消暂存此组全部文件", "Unstage all in list"), StageBatchAction(false, filter, key));
         }
         if (items.Length > 0)
             Entry(menu, T("导出此组补丁…", "Export list patch…"), () => ExportListPatchAsync(key));
@@ -211,11 +212,20 @@ public sealed partial class MainWindow
         }
         else
         {
-            Entry(menu, c.Staged ? T("取消暂存", "Unstage") : T("暂存文件", "Stage file"), async () =>
+            // This command shares the checkbox queue. Entry would set busy and wait on
+            // an older request before executing the menu's captured change.
+            var owner = repo;
+            var stage = new MenuFlyoutItem
             {
-                await repo.ToggleStage(c);
-                await Load(repo);
-            });
+                Text = c.Staged ? T("取消暂存", "Unstage") : T("暂存文件", "Stage file"),
+                IsEnabled = CanStartStage(c)
+            };
+            stage.Click += (_, _) =>
+            {
+                if (repo != owner || !CanStartStage(c)) return;
+                QueueStage(c, !c.Staged);
+            };
+            menu.Items.Add(stage);
         }
 
         var moveSub = new MenuFlyoutSubItem { Text = T("移动到变更分组", "Move to changelist") };

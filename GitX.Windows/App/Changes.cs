@@ -65,8 +65,21 @@ public sealed partial class MainWindow
         });
     }
 
+    private readonly Dictionary<Change, Action<Change>> changeRows = [];
+
+    private void SelectChange(Change change)
+    {
+        if (selectedChange == change) return;
+        var previous = selectedChange;
+        selectedChange = change;
+        if (previous != null) changeRows.GetValueOrDefault(previous)?.Invoke(previous);
+        changeRows.GetValueOrDefault(change)?.Invoke(change);
+        ShowSelection();
+    }
+
     private void RenderChangesList()
     {
+        changeRows.Clear();
         ChangesListHost.Children.Clear();
         if (repo == null || snapshot == null)
         {
@@ -81,6 +94,7 @@ public sealed partial class MainWindow
         if (selectedChange != null)
         {
             selectedChange = filtered.FirstOrDefault(c => c == selectedChange)
+                ?? filtered.FirstOrDefault(c => c.Path == selectedChange.Path && c.Staged == selectedChange.Staged)
                 ?? filtered.FirstOrDefault(c => c.Path == selectedChange.Path)
                 ?? filtered.FirstOrDefault();
         }
@@ -91,8 +105,8 @@ public sealed partial class MainWindow
 
         if (changesViewMode == "staging")
         {
-            var allUnstaged = snapshot.Changes.Where(c => !c.Staged).ToArray();
-            if (filtered.Length == 0 && allUnstaged.Length == 0)
+            var hasUnstaged = snapshot.Changes.Any(c => !c.Staged);
+            if (filtered.Length == 0 && !hasUnstaged)
             {
                 EmptyList.Visibility = Visibility.Visible;
                 EmptyList.Text = q.Length > 0 ? T("没有匹配项", "No matches") : T("工作区干净", "Working tree clean");
@@ -114,10 +128,11 @@ public sealed partial class MainWindow
                 T("已暂存的更改", "Staged Changes"), GitXPalette.ChangeColor('A', dark), staged,
                 isCustomList: false, isProtected: false, isStagingMode: true,
                 staged.Length > 0 ? T("全部取消", "Unstage all") : null,
-                staged.Length > 0 ? () => StageChangesBatchAsync(staged, false) : null));
+                staged.Length > 0 ? StageBatchAction(false, filter: q) : null));
 
             MenuFlyout? stageMenu = null;
-            if (allUnstaged.Length > 0)
+            var stageAll = hasUnstaged ? StageBatchAction(true) : null;
+            if (stageAll != null)
             {
                 stageMenu = LazyMenu(m =>
                 {
@@ -127,16 +142,14 @@ public sealed partial class MainWindow
                         ? T($"仅暂存已跟踪文件 ({review.TotalToStageCount})…", $"Stage tracked only ({review.TotalToStageCount})…")
                         : T("仅暂存已跟踪文件…", "Stage tracked only…");
                     Entry(m, trackedLabel, StageTrackedAsync);
-                    Entry(m, T("全部暂存", "Stage all"), () => StageChangesBatchAsync(allUnstaged, true));
+                    AddMenuItem(m, T("全部暂存", "Stage all"), stageAll);
                 });
             }
 
             ChangesListHost.Children.Add(BuildChangeGroupCard("__staging_unstaged__",
                 T("未暂存的更改", "Unstaged Changes"), GitXPalette.ChangeColor('M', dark), unstaged,
                 isCustomList: false, isProtected: false, isStagingMode: true,
-                allUnstaged.Length > 0 ? T("全部暂存", "Stage all") : null,
-                allUnstaged.Length > 0 ? () => StageChangesBatchAsync(allUnstaged, true) : null,
-                stageMenu));
+                hasUnstaged ? T("全部暂存", "Stage all") : null, stageAll, stageMenu));
             UpdateFilteredCommitNotice();
             return;
         }
@@ -245,8 +258,8 @@ public sealed partial class MainWindow
             }
             else
             {
-                foreach (var c in items)
-                    itemsHost.Children.Add(BuildChangeRow(c));
+                for (int i = 0; i < items.Length; i++)
+                    itemsHost.Children.Add(BuildChangeRow(items, i));
             }
         }
         if (!collapsed) PopulateItems();
@@ -257,6 +270,7 @@ public sealed partial class MainWindow
             bool nowCollapsed = ActiveProject.CollapsedLists.Contains(key);
             if (nowCollapsed)
             {
+                foreach (var item in items) changeRows.Remove(item);
                 itemsHost.Visibility = Visibility.Collapsed;
                 itemsHost.Children.Clear();
             }
@@ -280,7 +294,7 @@ public sealed partial class MainWindow
                 Background = GitXPalette.CardBrush(dark), BorderThickness = new Thickness(0),
                 VerticalAlignment = VerticalAlignment.Center
             };
-            qBtn.Click += async (_, _) => await Execute(quickAction);
+            qBtn.Click += async (_, _) => await quickAction();
             Grid.SetColumn(qBtn, 1);
             headerGrid.Children.Add(qBtn);
         }
@@ -330,10 +344,10 @@ public sealed partial class MainWindow
         };
     }
 
-    private Button BuildChangeRow(Change c)
+    private Button BuildChangeRow(Change[] items, int index)
     {
+        var c = items[index];
         var dark = IsDark;
-        bool active = selectedChange == c || (selectedChange != null && selectedChange.Path == c.Path && selectedChange.Staged == c.Staged);
         var (fileName, dir) = SplitFilePath(c.Path);
 
         var row = new Grid { ColumnSpacing = 7 };
@@ -344,35 +358,22 @@ public sealed partial class MainWindow
 
         var stageCheck = new CheckBox
         {
-            IsChecked = c.Staged,
-            IsEnabled = !c.Conflict && (!ActiveProject.IsProtected(c) || c.Staged),
             MinWidth = 0, MinHeight = 0,
             Padding = new Thickness(0),
             Margin = new Thickness(0, 0, -2, 0),
             VerticalAlignment = VerticalAlignment.Center
         };
-        ToolTipService.SetToolTip(stageCheck, c.Staged ? T("取消暂存", "Unstage") : T("暂存", "Stage"));
-        stageCheck.Click += async (_, _) =>
-        {
-            if (repo == null) return;
-            await Execute(async () =>
-            {
-                await repo.ToggleStage(c);
-                await Load(repo);
-            });
-        };
+        stageCheck.Click += (_, _) => QueueStage(c, stageCheck.IsChecked == true);
         row.Children.Add(stageCheck);
 
         var badge = new Border
         {
             Width = 20, Height = 20, CornerRadius = new CornerRadius(5),
-            Background = GitXPalette.ChangeSoftBrush(c.Code, dark),
             VerticalAlignment = VerticalAlignment.Center,
             Child = new TextBlock
             {
-                Text = c.Code.ToString(), FontFamily = GitXPalette.MonoFont,
+                FontFamily = GitXPalette.MonoFont,
                 FontSize = 10.5, FontWeight = Microsoft.UI.Text.FontWeights.Bold,
-                Foreground = GitXPalette.ChangeBrush(c.Code, dark),
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
             }
         };
@@ -380,12 +381,13 @@ public sealed partial class MainWindow
         row.Children.Add(badge);
 
         var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = UI.DetailGap(1) };
-        info.Children.Add(new TextBlock
+        var name = new TextBlock
         {
             Text = c.Code == 'R' && c.Original != null ? $"{SplitFilePath(c.Original).FileName} → {fileName}" : fileName,
-            FontSize = UI.Body(12), FontWeight = active ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
+            FontSize = UI.Body(12),
             Foreground = GitXPalette.TextPrimary(dark), TextTrimming = TextTrimming.CharacterEllipsis
-        });
+        };
+        info.Children.Add(name);
         if (dir.Length > 0)
         {
             info.Children.Add(new TextBlock
@@ -397,40 +399,52 @@ public sealed partial class MainWindow
         Grid.SetColumn(info, 2);
         row.Children.Add(info);
 
-        var (statusLabel, statusFg, statusBg) = c.Conflict
-            ? (T("冲突", "Conflict"), Color.FromArgb(255, 0xEF, 0x44, 0x44), Color.FromArgb(30, 0xEF, 0x44, 0x44))
-            : c.Staged
-                ? (T("已暂存", "Staged"), GitXPalette.ChangeColor('A', dark), Color.FromArgb(26, 0x10, 0xB9, 0x81))
-                : c.Code == '?'
-                    ? (T("未跟踪", "New"), GitXPalette.TextSecondary(dark).Color, GitXPalette.CardBrush(dark).Color)
-                    : (T("未暂存", "Unstaged"), GitXPalette.TextSecondary(dark).Color, GitXPalette.CardBrush(dark).Color);
-        var pill = GitXPalette.CreatePillBadge(statusLabel, statusFg, statusBg, 9.5);
-        Grid.SetColumn(pill, 3);
-        row.Children.Add(pill);
-
         var btn = new Button
         {
             Content = row, HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Padding = new Thickness(6, Math.Max(2, UI.Row(5)), 6, Math.Max(2, UI.Row(5))), CornerRadius = new CornerRadius(7),
-            BorderThickness = new Thickness(active ? 1 : 0),
-            BorderBrush = active ? GitXPalette.AccentBrush(dark) : null,
-            Background = active ? GitXPalette.AccentSoftBrush(dark) : GitXPalette.TransparentBrush
+            BorderThickness = new Thickness(1)
         };
         ToolTipService.SetToolTip(btn, c.Label);
-        btn.Click += (_, _) =>
-        {
-            selectedChange = c;
-            RenderChangesList();
-            ShowSelection();
-        };
-
+        btn.Click += (_, _) => SelectChange(c);
         btn.ContextFlyout = LazyMenu(fileMenu =>
         {
-            selectedChange = c;
-            ShowSelection();
+            SelectChange(c);
             BuildFileContextMenu(fileMenu, c);
         });
+
+        Border? pill = null;
+        void Bind(Change next)
+        {
+            bool active = selectedChange == next;
+            name.FontWeight = active ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
+            btn.BorderBrush = active ? GitXPalette.AccentBrush(dark) : GitXPalette.TransparentBrush;
+            btn.Background = active ? GitXPalette.AccentSoftBrush(dark) : GitXPalette.TransparentBrush;
+            stageCheck.IsChecked = stageQueue.IsChecked(next);
+            stageCheck.IsEnabled = CanStageChange(next);
+            if (pill != null && c == next) return;
+
+            // The group menu and the row's event handlers must see the same index entry.
+            c = items[index] = next;
+            ToolTipService.SetToolTip(stageCheck, c.Staged ? T("取消暂存", "Unstage") : T("暂存", "Stage"));
+            badge.Background = GitXPalette.ChangeSoftBrush(c.Code, dark);
+            var code = (TextBlock)badge.Child;
+            code.Text = c.Code.ToString();
+            code.Foreground = GitXPalette.ChangeBrush(c.Code, dark);
+            var (label, fg, bg) = c.Conflict
+                ? (T("冲突", "Conflict"), Color.FromArgb(255, 0xEF, 0x44, 0x44), Color.FromArgb(30, 0xEF, 0x44, 0x44))
+                : c.Staged
+                    ? (T("已暂存", "Staged"), GitXPalette.ChangeColor('A', dark), Color.FromArgb(26, 0x10, 0xB9, 0x81))
+                    : (c.Code == '?' ? T("未跟踪", "New") : T("未暂存", "Unstaged"),
+                        GitXPalette.TextSecondary(dark).Color, GitXPalette.CardBrush(dark).Color);
+            if (pill != null) row.Children.Remove(pill);
+            pill = GitXPalette.CreatePillBadge(label, fg, bg, 9.5);
+            Grid.SetColumn(pill, 3);
+            row.Children.Add(pill);
+        }
+        changeRows[c] = Bind;
+        Bind(c);
         return btn;
     }
 
@@ -492,14 +506,85 @@ public sealed partial class MainWindow
         return Task.CompletedTask;
     }
 
-    private async Task StageChangesBatchAsync(IEnumerable<Change> items, bool targetStaged)
+    private Func<Task> StageBatchAction(bool targetStaged, string? filter = null, string? group = null)
     {
-        var targets = items
-            .Where(c => !c.Conflict && c.Staged != targetStaged && (!targetStaged || !ActiveProject.IsProtected(c)))
-            .ToArray();
-        if (targets.Length == 0) return;
-        await repo!.StageBatch(targets, targetStaged, lifetime.Token);
-        await Load(repo);
+        var owner = repo;
+        bool InScope(Change c) => (group == null || ActiveProject.GroupOf(c) == group)
+            && (filter == null || FilteredCommit.MatchesFilter(c, filter, ListName(ActiveProject.GroupOf(c))));
+
+        return () =>
+        {
+            if (busy || owner == null || repo != owner || snapshot == null) return Task.CompletedTask;
+            var before = snapshot;
+            var drain = stageTask;
+            var pending = drain == null ? [] : before.Changes.Where(c => stageQueue.IsPending(c.Path)).ToArray();
+            return Execute(() => Apply(before, pending, drain));
+        };
+
+        async Task Apply(Snapshot before, Change[] pending, Task<string?>? drain)
+        {
+            // Execute has drained the checkbox queue. Resolve the command against its readback.
+            if (owner == null || repo != owner || snapshot == null) return;
+            if (drain != null && await drain is { } error)
+            {
+                Notice.Text = stageError = error;
+                return;
+            }
+            if ((filter != null && filter != Filter.Text.Trim())
+                || !SameBatchScope(before, snapshot, pending, InScope))
+            {
+                Notice.Text = stageError = T("文件状态已变化，请核对后重试。", "File status changed. Review the changes and try again.");
+                return;
+            }
+
+            var targets = snapshot.Changes.Where(c => !c.Conflict && c.Staged != targetStaged && InScope(c)
+                && (!targetStaged || !ActiveProject.IsProtected(c))).ToArray();
+            if (targetStaged && pending.Length > 0)
+            {
+                // A restored rename is now two rows. Keep its protection on both paths.
+                var blocked = pending.Where(c => c.Code == 'R' && c.Original != null && ActiveProject.IsProtected(c))
+                    .SelectMany(c => new[] { c.Path, c.Original! }).ToHashSet(StringComparer.Ordinal);
+                if (blocked.Count > 0) targets = targets.Where(c => !blocked.Contains(c.Path)).ToArray();
+            }
+            if (targets.Length == 0) return;
+            try
+            {
+                stageError = null;
+                await RunGit(() => owner.StageBatch(targets, targetStaged, lifetime.Token, requireCurrent: true));
+            }
+            catch (Exception ex) when (!lifetime.IsCancellationRequested) { stageError = ex.Message; throw; }
+        }
+    }
+
+    private static bool SameBatchScope(Snapshot before, Snapshot after, Change[] pending, Func<Change, bool> inScope)
+    {
+        if (ReferenceEquals(before, after)) return true;
+        if (before.Head != after.Head || before.Branch != after.Branch) return false;
+        var paths = pending.Select(c => c.Path).ToHashSet(StringComparer.Ordinal);
+        foreach (var c in pending)
+        {
+            if (c.Code != 'R' || c.Original == null) continue;
+            if (CrossesScope(c, after)) return false;
+            paths.Add(c.Original);
+        }
+
+        // Git can combine a queued add with a staged deletion, or vice versa. The other
+        // half must already be in the index. Never cross a filter or group boundary.
+        foreach (var c in after.Changes)
+        {
+            if (c is not { Code: 'R', Original: { } old, Staged: true }
+                || (!paths.Contains(old) && !paths.Contains(c.Path))) continue;
+            if (CrossesScope(c, before)) return false;
+            if (!paths.Contains(old) && !before.Changes.Any(b => b.Path == old && b.Staged && b.Code == 'D')) return false;
+            if (!paths.Contains(c.Path) && !before.Changes.Contains(c with { Code = 'A', Original = null })) return false;
+            paths.Add(old);
+            paths.Add(c.Path);
+        }
+        return before.Changes.Where(c => !paths.Contains(c.Path))
+            .SequenceEqual(after.Changes.Where(c => !paths.Contains(c.Path)));
+
+        bool CrossesScope(Change rename, Snapshot other) => other.Changes.Any(c =>
+            (c.Path == rename.Path || c.Path == rename.Original) && inScope(c) != inScope(rename));
     }
 
     private async Task Assign()
