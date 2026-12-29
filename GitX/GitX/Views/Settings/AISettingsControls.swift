@@ -3,6 +3,7 @@ import SwiftUI
 private let aiAccent = GitXTheme.accentColor(for: 5)
 
 struct AIProfileRow: View {
+    @Environment(\.interfaceLayout) private var metrics
     @Environment(AppStore.self) private var store
     @Environment(\.appLanguage) private var lang
     @State private var choosing = false
@@ -50,7 +51,7 @@ struct AIProfileRow: View {
 
     private var profileList: some View {
         ScrollView {
-            LazyVStack(spacing: 3) {
+            LazyVStack(spacing: metrics.row(3)) {
                 ForEach(store.settings.aiProfiles) { profile in
                     HStack(spacing: 4) {
                         AIChoiceRow(title: profile.name, detail: profile.model, selected: current?.id == profile.id) {
@@ -67,21 +68,21 @@ struct AIProfileRow: View {
                 }
             }
         }
-        .frame(width: 316, height: min(CGFloat(store.settings.aiProfiles.count) * 49, 245))
+        .frame(width: 316, height: CGFloat(min(store.settings.aiProfiles.count, 5)) * (46 + metrics.row(3)))
         .padding(9)
     }
 
     private var nameEditor: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: metrics.row(12)) {
             Text(lang.t("保存 AI 配置", "Save AI Profile"))
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: metrics.title(13), weight: .semibold))
             TextField(lang.t("配置名称", "Profile name"), text: $name)
                 .textFieldStyle(.plain)
                 .modifier(GlassMenuSearchField(focused: false))
             Text(replacing
                  ? lang.t("已有同名配置，更新后将替换原配置。", "Updating will replace the existing profile with this name.")
                  : lang.t("保存服务地址、API Key 和当前模型。", "Save the endpoint, API key and selected model."))
-                .font(.system(size: 11))
+                .font(.system(size: metrics.detail(11)))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
@@ -150,6 +151,7 @@ struct AIModelRow: View {
 }
 
 struct AIModelPicker: View {
+    @Environment(\.interfaceLayout) private var metrics
     let models: [String]
     let loading: Bool
     let selection: String
@@ -164,7 +166,7 @@ struct AIModelPicker: View {
 
     var body: some View {
         let matches = models.filter { query.isEmpty || $0.localizedCaseInsensitiveContains(query) }
-        VStack(alignment: .leading, spacing: 9) {
+        VStack(alignment: .leading, spacing: metrics.row(9)) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 12, weight: .medium))
@@ -194,14 +196,14 @@ struct AIModelPicker: View {
             if !matches.isEmpty {
                 ScrollViewReader { proxy in
                     ScrollView {
-                        LazyVStack(spacing: 2) {
+                        LazyVStack(spacing: metrics.row(2)) {
                             ForEach(matches, id: \.self) { model in
                                 option(model)
                             }
                         }
                     }
                     .scrollContentBackground(.hidden)
-                    .frame(height: min(238, CGFloat(matches.count) * 34) - 2)
+                    .frame(height: CGFloat(min(matches.count, 7)) * (32 + metrics.row(2)) - metrics.row(2))
                     .onAppear { proxy.scrollTo(selection, anchor: .center) }
                     .onChange(of: search) { _, _ in
                         if let first = matches.first { proxy.scrollTo(first, anchor: .top) }
@@ -210,7 +212,7 @@ struct AIModelPicker: View {
             } else if query.isEmpty {
                 Text(loading ? lang.t("正在加载模型…", "Loading models…")
                      : lang.t("暂无可选模型，可在上方输入模型 ID。", "No models available. Enter a model ID above."))
-                    .font(.system(size: 11.5)).foregroundStyle(.secondary).padding(7)
+                    .font(.system(size: metrics.detail(11.5))).foregroundStyle(.secondary).padding(7)
             }
             if !query.isEmpty && !models.contains(query) {
                 option(query, label: lang.t("使用「\(query)」", "Use “\(query)”"))
@@ -227,7 +229,7 @@ struct AIModelPicker: View {
         return Button { select(model) } label: {
             HStack(spacing: 8) {
                 Text(verbatim: label ?? model)
-                    .font(.system(size: 12.5, weight: selected ? .semibold : .regular))
+                    .font(.system(size: metrics.body(12.5), weight: selected ? .semibold : .regular))
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Spacer(minLength: 4)
@@ -251,16 +253,18 @@ struct AIModelPicker: View {
 }
 
 private struct AIFieldLabel: View {
+    @Environment(\.interfaceLayout) private var metrics
     let title: String
     var body: some View {
         Text(title)
-            .font(.system(size: 12, weight: .medium))
+            .font(.system(size: metrics.body(12), weight: .medium))
             .foregroundStyle(.secondary)
             .frame(width: 86, alignment: .leading)
     }
 }
 
 private struct AIChoiceButton: View {
+    @Environment(\.interfaceLayout) private var metrics
     let icon: String
     let value: String?
     let placeholder: String
@@ -280,7 +284,7 @@ private struct AIChoiceButton: View {
                     .rotationEffect(.degrees(presented ? 180 : 0))
                     .foregroundStyle(presented || hovered ? aiAccent : Color.secondary)
             }
-            .font(.system(size: 12, weight: .medium))
+            .font(.system(size: metrics.body(12), weight: .medium))
             .padding(.horizontal, 10)
             .frame(maxWidth: .infinity, minHeight: 31)
             .glassFieldSurface(border: presented || hovered ? aiAccent.opacity(0.55) : nil)
@@ -294,6 +298,7 @@ private struct AIChoiceButton: View {
 }
 
 private struct AIChoiceRow: View {
+    @Environment(\.interfaceLayout) private var metrics
     let title: String
     var detail: String? = nil
     let selected: Bool
@@ -303,10 +308,10 @@ private struct AIChoiceRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: title).font(.system(size: 12, weight: selected ? .semibold : .medium))
+                VStack(alignment: .leading, spacing: metrics.detailGap(2)) {
+                    Text(verbatim: title).font(.system(size: metrics.body(12), weight: selected ? .semibold : .medium))
                     if let detail {
-                        Text(verbatim: detail).font(.system(size: 11)).foregroundStyle(.secondary)
+                        Text(verbatim: detail).font(.system(size: metrics.detail(11))).foregroundStyle(.secondary)
                     }
                 }
                 .lineLimit(1).truncationMode(.middle)

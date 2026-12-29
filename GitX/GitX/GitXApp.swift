@@ -23,6 +23,7 @@ struct GitXApp: App {
                         .environment(store)
                         .environment(store.primarySession)
                         .environment(\.appLanguage, store.settings.language)
+                        .environment(\.interfaceLayout, store.settings.interfaceLayout)
                         .environment(\.locale, store.settings.language.locale)
                         .preferredColorScheme(store.settings.themeMode.colorScheme)
                 } else {
@@ -44,6 +45,7 @@ struct GitXApp: App {
                 SecondaryWindowRoot(sessionId: sessionId)
                     .environment(store)
                     .environment(\.appLanguage, store.settings.language)
+                    .environment(\.interfaceLayout, store.settings.interfaceLayout)
                     .environment(\.locale, store.settings.language.locale)
                     .preferredColorScheme(store.settings.themeMode.colorScheme)
                     .frame(minWidth: 900, minHeight: 620)
@@ -57,6 +59,7 @@ struct GitXApp: App {
                 SettingsView()
                     .environment(store)
                     .environment(\.appLanguage, store.settings.language)
+                    .environment(\.interfaceLayout, store.settings.interfaceLayout)
                     .environment(\.locale, store.settings.language.locale)
                     .preferredColorScheme(store.settings.themeMode.colorScheme)
             }

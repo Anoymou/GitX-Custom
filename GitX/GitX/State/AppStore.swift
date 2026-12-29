@@ -865,6 +865,11 @@ final class AppStore {
         ))
     }
 
+    func setInterfaceLayout(_ layout: InterfaceLayout, persist: Bool = true) {
+        if settings.interfaceLayout != layout { settings.interfaceLayout = layout }
+        if persist { persistence.saveSettings(settings) }
+    }
+
     func saveSettings() {
         persistence.saveSettings(settings)
         syncWatchersWithSettings()
