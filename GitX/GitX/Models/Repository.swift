@@ -230,4 +230,5 @@ enum NavigationDestination: Hashable, Sendable {
     case dashboard
     case globalStats
     case repository(UUID)
+    case empty
 }

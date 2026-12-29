@@ -79,16 +79,30 @@ struct MainView: View {
                             Group {
                                 switch session.selectedDestination {
                                 case .dashboard:
-                                    GlobalDashboardView(scrollTracker: overviewScroll)
+                                    if store.settings.showGlobalOverview {
+                                        GlobalDashboardView(scrollTracker: overviewScroll)
+                                    } else {
+                                        EmptyWorkspaceWelcomeView(session: session)
+                                    }
                                 case .globalStats:
-                                    StatsDashboardView(mode: .global, scrollTracker: statsScroll)
+                                    if store.settings.showGlobalStats {
+                                        StatsDashboardView(mode: .global, scrollTracker: statsScroll)
+                                    } else {
+                                        EmptyWorkspaceWelcomeView(session: session)
+                                    }
                                 case let .repository(id):
                                     if let repo = store.repositories.first(where: { $0.id == id }) {
                                         RepositoryWorkspaceView(model: store.workspaceModel(for: repo))
                                             .id(repo.id)
-                                    } else {
+                                    } else if store.settings.showGlobalOverview {
                                         GlobalDashboardView(scrollTracker: overviewScroll)
+                                    } else if store.settings.showGlobalStats {
+                                        StatsDashboardView(mode: .global, scrollTracker: statsScroll)
+                                    } else {
+                                        EmptyWorkspaceWelcomeView(session: session)
                                     }
+                                case .empty:
+                                    EmptyWorkspaceWelcomeView(session: session)
                                 }
                             }
                             .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
@@ -138,12 +152,15 @@ struct MainView: View {
                             }
 
                             // OfferLoop-style floating glass dock only on global overview / stats views
-                            if session.selectedDestination == .dashboard || session.selectedDestination == .globalStats {
+                            if (session.selectedDestination == .dashboard && store.settings.showGlobalOverview)
+                                || (session.selectedDestination == .globalStats && store.settings.showGlobalStats) {
                                 VStack {
                                     Spacer()
                                     FloatingGlassDock(
                                         selection: $bindableSession.selectedDestination,
-                                        scrollTracker: session.selectedDestination == .globalStats ? statsScroll : overviewScroll
+                                        scrollTracker: session.selectedDestination == .globalStats ? statsScroll : overviewScroll,
+                                        showOverview: store.settings.showGlobalOverview,
+                                        showStats: store.settings.showGlobalStats
                                     ) {
                                         store.addLocalRepositoryPanel()
                                     }
@@ -284,5 +301,93 @@ private struct WindowAccessor: NSViewRepresentable {
                 store.registerWindow(window, for: sessionId)
             }
         }
+    }
+}
+
+private struct EmptyWorkspaceWelcomeView: View {
+    let session: WindowSession
+    @Environment(AppStore.self) private var store
+    @Environment(\.appLanguage) private var lang
+
+    var body: some View {
+        let hasRepositories = !store.topLevelRepositories.isEmpty
+        VStack(spacing: 16) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(GitXTheme.accentGradient(for: 1))
+                    .frame(width: 56, height: 56)
+                Image(systemName: "arrow.triangle.branch")
+                    .font(.system(size: 24, weight: .bold))
+                    .foregroundStyle(.white)
+            }
+
+            VStack(spacing: 6) {
+                Text(hasRepositories
+                     ? lang.t("选择一个仓库开始工作", "Select a Repository to Begin")
+                     : lang.t("欢迎使用 GitX", "Welcome to GitX"))
+                    .font(.system(size: 19, weight: .bold, design: .rounded))
+                    .foregroundStyle(.primary)
+
+                Text(hasRepositories
+                     ? lang.t("从左侧栏打开已添加的仓库，或添加一个新的本地仓库。", "Open an existing repository from the sidebar, or add a new local repository.")
+                     : lang.t("添加本地 Git 仓库、从 URL 克隆，或扫描本地文件夹即可开始。", "Add a local Git repository, clone from URL, or scan a folder to get started."))
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 400)
+            }
+
+            HStack(spacing: 10) {
+                Button {
+                    store.addLocalRepositoryPanel()
+                } label: {
+                    Label(lang.t("添加本地仓库", "Add Local Repo"), systemImage: "folder.badge.plus")
+                }
+                .buttonStyle(GlassPrimaryButtonStyle(accentIndex: 1, size: .large))
+
+                Button {
+                    store.showCloneSheet = true
+                } label: {
+                    Label(lang.t("克隆仓库", "Clone"), systemImage: "arrow.down.circle")
+                }
+                .buttonStyle(GlassSecondaryButtonStyle(size: .large))
+
+                Button {
+                    store.showScanSheet = true
+                } label: {
+                    Label(lang.t("扫描文件夹", "Scan Folder"), systemImage: "doc.text.magnifyingglass")
+                }
+                .buttonStyle(GlassSecondaryButtonStyle(size: .large))
+            }
+
+            if !hasRepositories && SourcetreeImporter.canImport() {
+                Button {
+                    store.showSourcetreeImportSheet = true
+                } label: {
+                    Label(lang.t("一键导入 Sourcetree 仓库", "Import Sourcetree Repos"), systemImage: "square.and.arrow.down.on.square")
+                }
+                .buttonStyle(GlassSecondaryButtonStyle(size: .regular))
+            } else if hasRepositories && !session.isSidebarVisible {
+                Button {
+                    withAnimation(.spring(response: 0.26, dampingFraction: 0.86)) {
+                        session.isSidebarVisible = true
+                    }
+                } label: {
+                    Label(lang.t("展开侧边栏", "Show Sidebar"), systemImage: "sidebar.left")
+                }
+                .buttonStyle(GlassSecondaryButtonStyle(size: .regular))
+            }
+
+            if hasRepositories {
+                Text(lang.t("提示：按 ⌘K 可快速切换仓库", "Tip: Press ⌘K to quickly switch repositories"))
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.tertiary)
+                    .padding(.top, 2)
+            }
+        }
+        .frame(maxWidth: 520)
+        .glassCard(cornerRadius: 22, padding: 28, shadowStyle: .lightweight())
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(24)
     }
 }

@@ -53,6 +53,8 @@ final class WindowSession: Identifiable {
             return L10n.t("数据统计", "Statistics")
         case let .repository(repoId):
             return repositories.first(where: { $0.id == repoId })?.name ?? L10n.t("仓库窗口", "Repository")
+        case .empty:
+            return "GitX"
         }
     }
 

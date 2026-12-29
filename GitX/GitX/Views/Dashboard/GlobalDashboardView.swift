@@ -121,23 +121,25 @@ struct GlobalDashboardView: View {
                             }
                         }
                         Spacer()
-                        Button {
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
-                                session.selectedDestination = .globalStats
+                        if store.settings.showGlobalStats {
+                            Button {
+                                withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                                    store.navigateTo(.globalStats, in: session)
+                                }
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Text(lang.t("查看完整统计", "Full Stats"))
+                                        .font(.system(size: 11.5, weight: .semibold))
+                                    Image(systemName: "arrow.right")
+                                        .font(.system(size: 10, weight: .bold))
+                                }
+                                .foregroundStyle(Color(hex: 0x1E8E62))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(Color(hex: 0x39B87A).opacity(0.12), in: Capsule())
                             }
-                        } label: {
-                            HStack(spacing: 4) {
-                                Text(lang.t("查看完整统计", "Full Stats"))
-                                    .font(.system(size: 11.5, weight: .semibold))
-                                Image(systemName: "arrow.right")
-                                    .font(.system(size: 10, weight: .bold))
-                            }
-                            .foregroundStyle(Color(hex: 0x1E8E62))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(Color(hex: 0x39B87A).opacity(0.12), in: Capsule())
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
 
                     if store.isLoadingGlobalStats && store.globalStats == nil {

@@ -141,31 +141,37 @@ struct SidebarView: View {
             .padding(.horizontal, 12)
             .padding(.bottom, 10)
 
-            // Pinned quick-navigation cards (always visible above scroll area)
-            let dirtyCount = store.dirtyCount
-            HStack(spacing: 8) {
-                quickNavCard(
-                    title: lang.t("全局总览", "Overview"),
-                    icon: "square.grid.2x2.fill",
-                    tint: Color(hex: 0x4A8EF7),
-                    badge: dirtyCount > 0 ? "\(dirtyCount)" : nil,
-                    isSelected: session.selectedDestination == .dashboard
-                ) {
-                    session.selectedDestination = .dashboard
-                }
+            // Pinned quick-navigation cards (always visible above scroll area when enabled)
+            if store.settings.hasAnyGlobalNavigationEntry {
+                let dirtyCount = store.dirtyCount
+                HStack(spacing: 8) {
+                    if store.settings.showGlobalOverview {
+                        quickNavCard(
+                            title: lang.t("全局总览", "Overview"),
+                            icon: "square.grid.2x2.fill",
+                            tint: Color(hex: 0x4A8EF7),
+                            badge: dirtyCount > 0 ? "\(dirtyCount)" : nil,
+                            isSelected: session.selectedDestination == .dashboard
+                        ) {
+                            store.navigateTo(.dashboard, in: session)
+                        }
+                    }
 
-                quickNavCard(
-                    title: lang.t("数据统计", "Stats"),
-                    icon: "chart.bar.xaxis",
-                    tint: Color(hex: 0x39B87A),
-                    badge: (store.globalStats?.todayCommits ?? 0) > 0 ? "+\(store.globalStats!.todayCommits)" : nil,
-                    isSelected: session.selectedDestination == .globalStats
-                ) {
-                    session.selectedDestination = .globalStats
+                    if store.settings.showGlobalStats {
+                        quickNavCard(
+                            title: lang.t("数据统计", "Stats"),
+                            icon: "chart.bar.xaxis",
+                            tint: Color(hex: 0x39B87A),
+                            badge: (store.globalStats?.todayCommits ?? 0) > 0 ? "+\(store.globalStats!.todayCommits)" : nil,
+                            isSelected: session.selectedDestination == .globalStats
+                        ) {
+                            store.navigateTo(.globalStats, in: session)
+                        }
+                    }
                 }
+                .padding(.horizontal, 12)
+                .padding(.bottom, 10)
             }
-            .padding(.horizontal, 12)
-            .padding(.bottom, 10)
 
             Rectangle()
                 .fill(GitXTheme.cardBorder(scheme: scheme))

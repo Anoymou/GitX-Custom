@@ -324,6 +324,60 @@ struct SettingsView: View {
 
                 cardDivider
 
+                // Show Global Overview Row
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(lang.t("显示「全局总览」", "Show Overview"))
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(.primary)
+                        Text(lang.t("在侧边栏顶部显示全局总览入口", "Show the Overview entry at the top of the sidebar"))
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                    }
+
+                    Spacer(minLength: 8)
+
+                    Toggle(
+                        "",
+                        isOn: Binding(
+                            get: { store.settings.showGlobalOverview },
+                            set: { store.setShowGlobalOverview($0) }
+                        )
+                    )
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .tint(Color(hex: 0x4A8EF7))
+                }
+
+                cardDivider
+
+                // Show Global Statistics Row
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(lang.t("显示「数据统计」", "Show Statistics"))
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(.primary)
+                        Text(lang.t("在侧边栏顶部显示跨仓库数据统计入口", "Show the cross-repo Statistics entry at the top of the sidebar"))
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                    }
+
+                    Spacer(minLength: 8)
+
+                    Toggle(
+                        "",
+                        isOn: Binding(
+                            get: { store.settings.showGlobalStats },
+                            set: { store.setShowGlobalStats($0) }
+                        )
+                    )
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .tint(Color(hex: 0x4A8EF7))
+                }
+
+                cardDivider
+
                 // Auto Refresh Row
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {

@@ -115,15 +115,19 @@ struct GitXApp: App {
             }
             .keyboardShortcut("k", modifiers: .command)
 
-            Button(lang.t("全局总览", "Overview")) {
-                store.activeSession.selectedDestination = .dashboard
+            if store.settings.showGlobalOverview {
+                Button(lang.t("全局总览", "Overview")) {
+                    store.navigateTo(.dashboard)
+                }
+                .keyboardShortcut("1", modifiers: .command)
             }
-            .keyboardShortcut("1", modifiers: .command)
 
-            Button(lang.t("数据统计", "Statistics")) {
-                store.activeSession.selectedDestination = .globalStats
+            if store.settings.showGlobalStats {
+                Button(lang.t("数据统计", "Statistics")) {
+                    store.navigateTo(.globalStats)
+                }
+                .keyboardShortcut("2", modifiers: .command)
             }
-            .keyboardShortcut("2", modifiers: .command)
 
             Divider()
 

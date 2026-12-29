@@ -873,6 +873,8 @@ private struct DockBackground<S: Shape>: View {
 struct FloatingGlassDock: View {
     @Binding var selection: NavigationDestination
     let scrollTracker: ScrollActivityTracker
+    var showOverview: Bool = true
+    var showStats: Bool = true
     var onAddRepo: () -> Void
     @Namespace private var dockNamespace
     @Environment(\.colorScheme) private var scheme
@@ -896,50 +898,61 @@ struct FloatingGlassDock: View {
         }
     }
 
+    private var visibleTabs: [DockTab] {
+        DockTab.allCases.filter { tab in
+            switch tab {
+            case .dashboard: return showOverview
+            case .stats: return showStats
+            }
+        }
+    }
+
     var body: some View {
         HStack(spacing: 6) {
-            HStack(spacing: 4) {
-                ForEach(DockTab.allCases) { tab in
-                    let isActive = (tab == .dashboard && selection == .dashboard)
-                        || (tab == .stats && selection == .globalStats)
-                    Button {
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                            selection = tab == .dashboard ? .dashboard : .globalStats
-                        }
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: tab.icon)
-                                .font(.system(size: 12.5, weight: .semibold))
-                            Text(tab.title(in: lang))
-                                .font(.system(size: 12.5, weight: isActive ? .semibold : .medium))
-                        }
-                        .foregroundStyle(isActive ? (scheme == .dark ? Color(hex: 0x93C5FD) : Color(hex: 0x1D4ED8)) : Color.primary.opacity(0.78))
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background {
-                            if isActive {
-                                Capsule(style: .continuous)
-                                    .fill(scheme == .dark ? Color(hex: 0x2563EB).opacity(0.28) : Color(hex: 0xE8F1FF))
-                                    .overlay {
-                                        Capsule(style: .continuous)
-                                            .strokeBorder(Color(hex: 0x4A8EF7).opacity(scheme == .dark ? 0.48 : 0.28), lineWidth: 1)
-                                    }
-                                    .matchedGeometryEffect(id: "dock-active", in: dockNamespace)
+            if !visibleTabs.isEmpty {
+                HStack(spacing: 4) {
+                    ForEach(visibleTabs) { tab in
+                        let isActive = (tab == .dashboard && selection == .dashboard)
+                            || (tab == .stats && selection == .globalStats)
+                        Button {
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                                selection = tab == .dashboard ? .dashboard : .globalStats
                             }
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: tab.icon)
+                                    .font(.system(size: 12.5, weight: .semibold))
+                                Text(tab.title(in: lang))
+                                    .font(.system(size: 12.5, weight: isActive ? .semibold : .medium))
+                            }
+                            .foregroundStyle(isActive ? (scheme == .dark ? Color(hex: 0x93C5FD) : Color(hex: 0x1D4ED8)) : Color.primary.opacity(0.78))
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .background {
+                                if isActive {
+                                    Capsule(style: .continuous)
+                                        .fill(scheme == .dark ? Color(hex: 0x2563EB).opacity(0.28) : Color(hex: 0xE8F1FF))
+                                        .overlay {
+                                            Capsule(style: .continuous)
+                                                .strokeBorder(Color(hex: 0x4A8EF7).opacity(scheme == .dark ? 0.48 : 0.28), lineWidth: 1)
+                                        }
+                                        .matchedGeometryEffect(id: "dock-active", in: dockNamespace)
+                                }
+                            }
+                            .contentShape(Capsule())
                         }
-                        .contentShape(Capsule())
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
-            }
-            .padding(5)
-            .background {
-                DockBackground(shape: Capsule(style: .continuous), tracker: scrollTracker)
-                    .shadow(color: Color.black.opacity(scheme == .dark ? 0.36 : 0.12), radius: 14, x: 0, y: 6)
-            }
-            .overlay {
-                Capsule(style: .continuous)
-                    .strokeBorder(scheme == .dark ? Color.white.opacity(0.15) : Color.black.opacity(0.08), lineWidth: 1)
+                .padding(5)
+                .background {
+                    DockBackground(shape: Capsule(style: .continuous), tracker: scrollTracker)
+                        .shadow(color: Color.black.opacity(scheme == .dark ? 0.36 : 0.12), radius: 14, x: 0, y: 6)
+                }
+                .overlay {
+                    Capsule(style: .continuous)
+                        .strokeBorder(scheme == .dark ? Color.white.opacity(0.15) : Color.black.opacity(0.08), lineWidth: 1)
+                }
             }
 
             Button(action: onAddRepo) {

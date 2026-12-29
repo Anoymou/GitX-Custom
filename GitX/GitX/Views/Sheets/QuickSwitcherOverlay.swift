@@ -54,25 +54,31 @@ struct QuickSwitcherOverlay: View {
 
                 ScrollView {
                     LazyVStack(spacing: 4) {
-                        QuickSwitcherHoverRow {
-                            session.selectedDestination = .dashboard
-                            close()
-                        } content: {
-                            switcherActionRow(title: lang.t("全局总览", "Overview"), subtitle: lang.t("所有仓库状态与批量操作", "All repository statuses and batch actions"), icon: "square.grid.2x2.fill", tint: Color(hex: 0x4A8EF7))
+                        if store.settings.showGlobalOverview {
+                            QuickSwitcherHoverRow {
+                                store.navigateTo(.dashboard, in: session)
+                                close()
+                            } content: {
+                                switcherActionRow(title: lang.t("全局总览", "Overview"), subtitle: lang.t("所有仓库状态与批量操作", "All repository statuses and batch actions"), icon: "square.grid.2x2.fill", tint: Color(hex: 0x4A8EF7))
+                            }
                         }
 
-                        QuickSwitcherHoverRow {
-                            session.selectedDestination = .globalStats
-                            close()
-                        } content: {
-                            switcherActionRow(title: lang.t("数据统计", "Statistics"), subtitle: lang.t("跨仓库年度热力图与趋势", "Cross-repo yearly heatmap and trends"), icon: "chart.bar.xaxis", tint: Color(hex: 0x39B87A))
+                        if store.settings.showGlobalStats {
+                            QuickSwitcherHoverRow {
+                                store.navigateTo(.globalStats, in: session)
+                                close()
+                            } content: {
+                                switcherActionRow(title: lang.t("数据统计", "Statistics"), subtitle: lang.t("跨仓库年度热力图与趋势", "Cross-repo yearly heatmap and trends"), icon: "chart.bar.xaxis", tint: Color(hex: 0x39B87A))
+                            }
                         }
 
                         let results = matches
                         if !results.isEmpty {
-                            GlassHairlineDivider()
-                                .padding(.vertical, 5)
-                                .padding(.horizontal, 8)
+                            if store.settings.hasAnyGlobalNavigationEntry {
+                                GlassHairlineDivider()
+                                    .padding(.vertical, 5)
+                                    .padding(.horizontal, 8)
+                            }
                             ForEach(results) { repo in
                                 let summary = store.statusSummaries[repo.id]
                                 QuickSwitcherHoverRow {
