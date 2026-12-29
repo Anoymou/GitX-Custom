@@ -80,6 +80,7 @@ Each screenshot captures one reading. Memory use varies with repository size, th
 GitX covers everyday and advanced macOS Git workflows across **6 core pillars**:
 
 ### 1. Repository Management, Multi-Tab & Multi-Window
+- **Text & Spacing (macOS, unreleased)** — Choose Small, Medium, Default or Large in Settings → Text & Spacing. Adjust commit subjects and row spacing independently of titles, body text, descriptions and code. Switch back to Custom to restore your adjustments.
 - **Global Overview (`⌘1`)**: Cross-repo KPI banner, compact contribution heatmap, status filters (All / Dirty / Unpushed / Missing), card grid / compact list toggle, one-click **Fetch All** (`⇧⌘F`), and missing-repo cleanup.
 - **Effortless Migration & Organization**: One-click import from Sourcetree's `browser.plist`, batch folder scanning, URL cloning, drag-and-drop sidebar groups, pinned repos, custom repo icons, and the `⌘K` Quick Switcher.
 - **HTTPS sign-in** — Clone, fetch, pull and push use your configured Git credential helpers first. If credentials are missing, enter a username and password or personal access token in GitX. Saving is optional.

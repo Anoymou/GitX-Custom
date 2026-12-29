@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Text & Spacing (macOS)** — Switch between four presets or tune ten font and spacing settings with a live preview. The default preserves existing sizes. GitX remembers custom values across restarts and preset changes.
+
 - **Stage tracked files only (macOS & Windows)** — Add a "Stage Tracked Only" option beside "Stage All" (`git add -u`) that reviews tracked modifications and deletions while excluding untracked, conflicted, and protected changelist paths. Reuses the shared file scope review dialog and recomputes filtered-commit hidden warnings right after staging.
 
 - **Merged branch detection (macOS & Windows)** — Show Git reachability and verified GitHub PRs, distinguish later changes, and connect rewritten commits with optional dashed lines. Public lookups can be disabled independently of local checks.
