@@ -65,8 +65,21 @@ public sealed partial class MainWindow
         });
     }
 
+    private readonly Dictionary<Change, Action<Change>> changeRows = [];
+
+    private void SelectChange(Change change)
+    {
+        if (selectedChange == change) return;
+        var previous = selectedChange;
+        selectedChange = change;
+        if (previous != null) changeRows.GetValueOrDefault(previous)?.Invoke(previous);
+        changeRows.GetValueOrDefault(change)?.Invoke(change);
+        ShowSelection();
+    }
+
     private void RenderChangesList()
     {
+        changeRows.Clear();
         ChangesListHost.Children.Clear();
         if (repo == null || snapshot == null)
         {
@@ -245,8 +258,8 @@ public sealed partial class MainWindow
             }
             else
             {
-                foreach (var c in items)
-                    itemsHost.Children.Add(BuildChangeRow(c));
+                for (int i = 0; i < items.Length; i++)
+                    itemsHost.Children.Add(BuildChangeRow(items, i));
             }
         }
         if (!collapsed) PopulateItems();
@@ -257,6 +270,7 @@ public sealed partial class MainWindow
             bool nowCollapsed = ActiveProject.CollapsedLists.Contains(key);
             if (nowCollapsed)
             {
+                foreach (var item in items) changeRows.Remove(item);
                 itemsHost.Visibility = Visibility.Collapsed;
                 itemsHost.Children.Clear();
             }
@@ -330,10 +344,10 @@ public sealed partial class MainWindow
         };
     }
 
-    private Button BuildChangeRow(Change c)
+    private Button BuildChangeRow(Change[] items, int index)
     {
+        var c = items[index];
         var dark = IsDark;
-        bool active = selectedChange == c || (selectedChange != null && selectedChange.Path == c.Path && selectedChange.Staged == c.Staged);
         var (fileName, dir) = SplitFilePath(c.Path);
 
         var row = new Grid { ColumnSpacing = 7 };
@@ -344,35 +358,22 @@ public sealed partial class MainWindow
 
         var stageCheck = new CheckBox
         {
-            IsChecked = c.Staged,
-            IsEnabled = !c.Conflict && (!ActiveProject.IsProtected(c) || c.Staged),
             MinWidth = 0, MinHeight = 0,
             Padding = new Thickness(0),
             Margin = new Thickness(0, 0, -2, 0),
             VerticalAlignment = VerticalAlignment.Center
         };
-        ToolTipService.SetToolTip(stageCheck, c.Staged ? T("取消暂存", "Unstage") : T("暂存", "Stage"));
-        stageCheck.Click += async (_, _) =>
-        {
-            if (repo == null) return;
-            await Execute(async () =>
-            {
-                await repo.ToggleStage(c);
-                await Load(repo);
-            });
-        };
+        stageCheck.Click += (_, _) => QueueStage(c, stageCheck.IsChecked == true);
         row.Children.Add(stageCheck);
 
         var badge = new Border
         {
             Width = 20, Height = 20, CornerRadius = new CornerRadius(5),
-            Background = GitXPalette.ChangeSoftBrush(c.Code, dark),
             VerticalAlignment = VerticalAlignment.Center,
             Child = new TextBlock
             {
-                Text = c.Code.ToString(), FontFamily = GitXPalette.MonoFont,
+                FontFamily = GitXPalette.MonoFont,
                 FontSize = 10.5, FontWeight = Microsoft.UI.Text.FontWeights.Bold,
-                Foreground = GitXPalette.ChangeBrush(c.Code, dark),
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
             }
         };
@@ -380,12 +381,13 @@ public sealed partial class MainWindow
         row.Children.Add(badge);
 
         var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 0 };
-        info.Children.Add(new TextBlock
+        var name = new TextBlock
         {
             Text = c.Code == 'R' && c.Original != null ? $"{SplitFilePath(c.Original).FileName} → {fileName}" : fileName,
-            FontSize = 12, FontWeight = active ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
+            FontSize = 12,
             Foreground = GitXPalette.TextPrimary(dark), TextTrimming = TextTrimming.CharacterEllipsis
-        });
+        };
+        info.Children.Add(name);
         if (dir.Length > 0)
         {
             info.Children.Add(new TextBlock
@@ -397,40 +399,52 @@ public sealed partial class MainWindow
         Grid.SetColumn(info, 2);
         row.Children.Add(info);
 
-        var (statusLabel, statusFg, statusBg) = c.Conflict
-            ? (T("冲突", "Conflict"), Color.FromArgb(255, 0xEF, 0x44, 0x44), Color.FromArgb(30, 0xEF, 0x44, 0x44))
-            : c.Staged
-                ? (T("已暂存", "Staged"), GitXPalette.ChangeColor('A', dark), Color.FromArgb(26, 0x10, 0xB9, 0x81))
-                : c.Code == '?'
-                    ? (T("未跟踪", "New"), GitXPalette.TextSecondary(dark).Color, GitXPalette.CardBrush(dark).Color)
-                    : (T("未暂存", "Unstaged"), GitXPalette.TextSecondary(dark).Color, GitXPalette.CardBrush(dark).Color);
-        var pill = GitXPalette.CreatePillBadge(statusLabel, statusFg, statusBg, 9.5);
-        Grid.SetColumn(pill, 3);
-        row.Children.Add(pill);
-
         var btn = new Button
         {
             Content = row, HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Padding = new Thickness(6, 5, 6, 5), CornerRadius = new CornerRadius(7),
-            BorderThickness = new Thickness(active ? 1 : 0),
-            BorderBrush = active ? GitXPalette.AccentBrush(dark) : null,
-            Background = active ? GitXPalette.AccentSoftBrush(dark) : GitXPalette.TransparentBrush
+            BorderThickness = new Thickness(1)
         };
         ToolTipService.SetToolTip(btn, c.Label);
-        btn.Click += (_, _) =>
-        {
-            selectedChange = c;
-            RenderChangesList();
-            ShowSelection();
-        };
-
+        btn.Click += (_, _) => SelectChange(c);
         btn.ContextFlyout = LazyMenu(fileMenu =>
         {
-            selectedChange = c;
-            ShowSelection();
+            SelectChange(c);
             BuildFileContextMenu(fileMenu, c);
         });
+
+        Border? pill = null;
+        void Bind(Change next)
+        {
+            bool active = selectedChange == next;
+            name.FontWeight = active ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
+            btn.BorderBrush = active ? GitXPalette.AccentBrush(dark) : GitXPalette.TransparentBrush;
+            btn.Background = active ? GitXPalette.AccentSoftBrush(dark) : GitXPalette.TransparentBrush;
+            stageCheck.IsChecked = stageQueue.IsChecked(next);
+            stageCheck.IsEnabled = CanStageChange(next);
+            if (pill != null && c == next) return;
+
+            // The group menu and the row's event handlers must see the same index entry.
+            c = items[index] = next;
+            ToolTipService.SetToolTip(stageCheck, c.Staged ? T("取消暂存", "Unstage") : T("暂存", "Stage"));
+            badge.Background = GitXPalette.ChangeSoftBrush(c.Code, dark);
+            var code = (TextBlock)badge.Child;
+            code.Text = c.Code.ToString();
+            code.Foreground = GitXPalette.ChangeBrush(c.Code, dark);
+            var (label, fg, bg) = c.Conflict
+                ? (T("冲突", "Conflict"), Color.FromArgb(255, 0xEF, 0x44, 0x44), Color.FromArgb(30, 0xEF, 0x44, 0x44))
+                : c.Staged
+                    ? (T("已暂存", "Staged"), GitXPalette.ChangeColor('A', dark), Color.FromArgb(26, 0x10, 0xB9, 0x81))
+                    : (c.Code == '?' ? T("未跟踪", "New") : T("未暂存", "Unstaged"),
+                        GitXPalette.TextSecondary(dark).Color, GitXPalette.CardBrush(dark).Color);
+            if (pill != null) row.Children.Remove(pill);
+            pill = GitXPalette.CreatePillBadge(label, fg, bg, 9.5);
+            Grid.SetColumn(pill, 3);
+            row.Children.Add(pill);
+        }
+        changeRows[c] = Bind;
+        Bind(c);
         return btn;
     }
 

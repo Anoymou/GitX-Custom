@@ -129,6 +129,7 @@ try
     await Git("merge", "-q", "--no-ff", "-m", "merge", "feature");
     var merged = await repo.History(token);
     Check(merged[0].Outgoing.Length == 2 && merged.Any(row => row.Lane == 1), "merged history lanes");
+    StageQueueTests.Run(Check);
     await RefreshTests.Run(repo, merged, Check);
     Check((await repo.Preview(merged[0], token)).Any(l => l.Text == "feature"), "merge first-parent preview");
     var conflict = Snapshot.Parse("u UU N... 100644 100644 100644 100644 aaa bbb ccc a b.txt\0").Changes.Single();
@@ -711,6 +712,16 @@ try
         var stagedBatch = (await repo.Status(token)).Changes
             .Where(c => c.Path is "batch-one.txt" or "batch two.txt").ToArray();
         bool allStaged = stagedBatch.Length == 2 && stagedBatch.All(c => c.Staged);
+        bool rejectedStale = false;
+        try
+        {
+            await repo.StageBatch([stagedBatch[0], stagedBatch[1] with { IndexEntry = "stale" }],
+                false, token, requireCurrent: true);
+        }
+        catch (InvalidOperationException) { rejectedStale = true; }
+        var afterStale = await repo.Status(token);
+        Check(rejectedStale && stagedBatch.All(afterStale.Changes.Contains),
+            "a stale checkbox batch is rejected before changing any index entries");
         await repo.StageBatch(stagedBatch, false, token);
         var unstagedBatch = (await repo.Status(token)).Changes
             .Where(c => c.Path is "batch-one.txt" or "batch two.txt").ToArray();

@@ -211,11 +211,20 @@ public sealed partial class MainWindow
         }
         else
         {
-            Entry(menu, c.Staged ? T("取消暂存", "Unstage") : T("暂存文件", "Stage file"), async () =>
+            // This command shares the checkbox queue. Entry would set busy and wait on
+            // an older request before executing the menu's captured change.
+            var owner = repo;
+            var stage = new MenuFlyoutItem
             {
-                await repo.ToggleStage(c);
-                await Load(repo);
-            });
+                Text = c.Staged ? T("取消暂存", "Unstage") : T("暂存文件", "Stage file"),
+                IsEnabled = CanStartStage(c)
+            };
+            stage.Click += (_, _) =>
+            {
+                if (repo != owner || !CanStartStage(c)) return;
+                QueueStage(c, !c.Staged);
+            };
+            menu.Items.Add(stage);
         }
 
         var moveSub = new MenuFlyoutSubItem { Text = T("移动到变更分组", "Move to changelist") };

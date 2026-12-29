@@ -4,6 +4,18 @@ internal static class RefreshTests
 {
     public static async Task Run(Repository repo, Commit[] history, Action<bool, string> check)
     {
+        var staged = new Change("a", null, 'M', true, "100644:one");
+        var initial = new Snapshot("main", "head", [staged]);
+        check(WorkspaceRefresh.SameStatus(initial, new("main", "head", [staged with { }])),
+            "a delayed index notification with the same content needs no workspace load");
+        check(!WorkspaceRefresh.SameStatus(initial, initial with { Changes = [staged with { IndexEntry = "100644:two" }] })
+            && !WorkspaceRefresh.SameStatus(initial, initial with { Changes = [staged, new("a", null, 'M', false)] }),
+            "external staged content and partial changes invalidate the index snapshot");
+        check(!WorkspaceRefresh.SameStatus(null, initial)
+            && !WorkspaceRefresh.SameStatus(initial, initial with { Head = "next" })
+            && !WorkspaceRefresh.SameStatus(initial, initial with { Branch = "next" }),
+            "a different HEAD or branch requires a workspace load");
+
         var requests = new WorkspaceRefreshQueue();
         check(requests.TryStart(repo, manual: true, busy: false), "F5 starts when idle");
         check(!requests.TryStart(repo, manual: true, busy: false)

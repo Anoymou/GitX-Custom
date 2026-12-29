@@ -41,6 +41,10 @@ public sealed class WorkspaceRefreshQueue
 
 public static class WorkspaceRefresh
 {
+    public static bool SameStatus(Snapshot? current, Snapshot next) =>
+        current != null && current.Branch == next.Branch && current.Head == next.Head
+        && current.Changes.SequenceEqual(next.Changes);
+
     // Bridge reads allocate fresh arrays, even when all rows are unchanged.
     public static bool SameHistory(Commit[] current, Commit[] next)
     {

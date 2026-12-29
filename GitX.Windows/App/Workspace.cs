@@ -21,6 +21,7 @@ public sealed partial class MainWindow
     private readonly List<FileSystemWatcher> watchers = [];
     private readonly List<(string Title, MenuFlyout Flyout)> collectedMenus = [];
     private readonly DispatcherTimer debounce = new() { Interval = TimeSpan.FromMilliseconds(600) };
+    private bool indexOnlyRefresh;
     private CancellationTokenSource? workspaceRefresh;
     private readonly WorkspaceRefreshQueue refreshQueue = new();
     private Project ActiveProject => State.Remember(repo!.Root);
@@ -46,9 +47,9 @@ public sealed partial class MainWindow
         Shortcut(VirtualKey.N, () => NewWindow());
         debounce.Tick += async (_, _) =>
         {
-            if (busy || workspaceRefresh != null) return;
+            if (busy || stageTask != null || workspaceRefresh != null) return;
             debounce.Stop();
-            if (State.AutoRefresh) await RefreshWorkspace(manual: false);
+            if (State.AutoRefresh) await RefreshWorkspace(manual: false, indexOnly: indexOnlyRefresh);
         };
         Activated += (_, e) =>
         {
@@ -311,6 +312,7 @@ public sealed partial class MainWindow
                 commits = [];
                 History.ItemsSource = Lines.ItemsSource = CommitDiffLines.ItemsSource = null;
                 selectedChange = null;
+                changeRows.Clear();
                 ChangesListHost.Children.Clear();
                 BranchDrawerHost.Children.Clear();
                 CommitFilesList.Items.Clear();
@@ -441,9 +443,13 @@ public sealed partial class MainWindow
         watchers.Clear();
     }
 
-    private void QueueRefresh()
+    private void QueueRefresh() => QueueRefresh(indexOnly: false);
+
+    private void QueueRefresh(bool indexOnly)
     {
         if (lifetime.IsCancellationRequested || !State.AutoRefresh) return;
+        // A working-tree event or activation always wins over an index-only notification.
+        indexOnlyRefresh = indexOnly && (!debounce.IsEnabled || indexOnlyRefresh);
         debounce.Stop();
         debounce.Start();
     }
@@ -451,17 +457,30 @@ public sealed partial class MainWindow
     // Either the foreground command or the cancelled read can finish first.
     private void ResumeManualRefresh()
     {
-        if (refreshQueue.TakePending(repo, busy)) _ = RefreshWorkspace();
+        if (refreshQueue.TakePending(repo, busy || stageTask != null)) _ = RefreshWorkspace();
     }
 
-    private async Task RefreshWorkspace(bool manual = true)
+    private async Task RefreshWorkspace(bool manual = true, bool indexOnly = false)
     {
         if (repo == null || topMode != "workspace" || lifetime.IsCancellationRequested) return;
-        if (!refreshQueue.TryStart(repo, manual, busy)) return;
+        if (!refreshQueue.TryStart(repo, manual, busy || stageTask != null)) return;
         if (manual) debounce.Stop();
         using var request = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         workspaceRefresh = request;
-        try { await Load(repo, request.Token); }
+        var owner = repo;
+        try
+        {
+            // An index notification can arrive after our own write has been read back.
+            // Check the actual status without discarding concurrent external updates.
+            Snapshot? status = null;
+            if (indexOnly)
+            {
+                status = await owner.Status(request.Token);
+                request.Token.ThrowIfCancellationRequested();
+                if (repo != owner || WorkspaceRefresh.SameStatus(snapshot, status)) return;
+            }
+            await Load(owner, request.Token, status);
+        }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }
         catch (Exception ex) { if (!request.IsCancellationRequested) Notice.Text = ex.Message; }
         finally
@@ -479,15 +498,25 @@ public sealed partial class MainWindow
         try
         {
             var queue = DispatcherQueue;
-            foreach (string path in await candidate.WatchPaths(lifetime.Token))
+            var paths = await candidate.WatchPaths(lifetime.Token);
+            var gitDirs = paths.Select(p => p == candidate.Root ? Path.Combine(p, ".git") : p)
+                .Where(Directory.Exists).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var indexes = gitDirs.Select(dir => Path.Combine(dir, "index")).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (string path in paths)
             {
                 var watcher = new FileSystemWatcher(path) { IncludeSubdirectories = true };
                 watchers.Add(watcher);
                 void Changed(object sender, FileSystemEventArgs args)
                 {
+                    // A checkbox write reads the index back. Windows also reports the parent
+                    // directory's timestamp when Git replaces index.lock with index.
+                    bool indexOnly = indexes.Contains(args.FullPath);
+                    if (indexOnly && writingIndex) return;
+                    if (args.ChangeType == WatcherChangeTypes.Changed && gitDirs.Contains(args.FullPath)) return;
                     var file = args.FullPath.Replace('\\', '/');
-                    if (file.EndsWith(".lock") || file.Contains("/.git/objects/") || file.Contains("/.git/logs/")) return;
-                    queue.TryEnqueue(QueueRefresh);
+                    if (file.EndsWith(".lock") || file.Contains("/.git/objects/") || file.Contains("/.git/logs/")
+                        || file.EndsWith("/.git/objects") || file.EndsWith("/.git/logs")) return;
+                    queue.TryEnqueue(() => QueueRefresh(indexOnly));
                 }
                 watcher.Created += Changed;
                 watcher.Deleted += Changed;

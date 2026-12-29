@@ -178,7 +178,8 @@ public sealed partial class Repository
         await Git(args.ToArray(), CancellationToken.None);
     }
 
-    public async Task StageBatch(IEnumerable<Change> changes, bool targetStaged, CancellationToken token = default)
+    public async Task StageBatch(IEnumerable<Change> changes, bool targetStaged, CancellationToken token = default,
+        bool requireCurrent = false)
     {
         var requested = changes.Where(c => !c.Conflict && c.Staged != targetStaged).ToArray();
         if (requested.Length == 0) return;
@@ -188,7 +189,12 @@ public sealed partial class Repository
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var change in requested)
         {
-            if (!currentSet.Contains(change)) continue;
+            if (!currentSet.Contains(change))
+            {
+                if (requireCurrent)
+                    throw new InvalidOperationException("文件状态已变化或有冲突，请刷新。 / Refresh the workspace or resolve conflicts.");
+                continue;
+            }
             if (seen.Add(change.Path)) paths.Add(change.Path);
             if (change.Code == 'R' && change.Original != null && seen.Add(change.Original))
                 paths.Add(change.Original);
