@@ -71,7 +71,7 @@ struct MainView: View {
                     }
 
                     VStack(spacing: 0) {
-                        if !session.openTabRepoIds.isEmpty {
+                        if showsRepoTabBar {
                             ActiveRepoTabBar()
                         }
 
@@ -106,7 +106,7 @@ struct MainView: View {
                                 }
                             }
                             .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
-                            .padding(.top, (!session.isSidebarVisible && session.openTabRepoIds.isEmpty) ? 28 : 0)
+                            .padding(.top, (!session.isSidebarVisible && !showsRepoTabBar) ? 28 : 0)
 
                             if !session.isSidebarVisible {
                                 VStack {
@@ -123,7 +123,7 @@ struct MainView: View {
                                             }
                                         }
                                         .padding(.leading, 78)
-                                        .padding(.top, session.openTabRepoIds.isEmpty ? 9 : -39)
+                                        .padding(.top, showsRepoTabBar ? -39 : 9)
 
                                         GlassCircleIconButton(
                                             symbol: "gearshape",
@@ -135,9 +135,9 @@ struct MainView: View {
                                             openWindow(id: "settings-window")
                                             NSApp.activate(ignoringOtherApps: true)
                                         }
-                                        .padding(.top, session.openTabRepoIds.isEmpty ? 9 : -39)
+                                        .padding(.top, showsRepoTabBar ? -39 : 9)
 
-                                        if session.openTabRepoIds.isEmpty {
+                                        if !showsRepoTabBar {
                                             TitlebarDragZoomArea()
                                                 .frame(height: 34)
                                                 .frame(maxWidth: .infinity)
@@ -250,6 +250,13 @@ struct MainView: View {
                 store.unregisterSecondarySession(session.id)
             }
         }
+    }
+
+    private var showsRepoTabBar: Bool {
+        WorkspaceLayoutMetrics.shouldShowRepoTabBar(
+            settingEnabled: store.settings.showRepoTabBar,
+            openTabCount: session.openTabRepoIds.count
+        )
     }
 
     private var activeAccentIndex: Int {
