@@ -385,6 +385,33 @@ struct SettingsView: View {
 
                 cardDivider
 
+                // Show Repository Tab Bar Row
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: metrics.detailGap(2)) {
+                        Text(lang.t("显示顶部仓库标签栏", "Show Repository Tab Bar"))
+                            .font(.system(size: metrics.body(13), weight: .medium))
+                            .foregroundStyle(.primary)
+                        Text(lang.t("在窗口顶部显示已打开的仓库标签与快速切换入口", "Show open repository tabs and quick switch pill at the top of the window"))
+                            .font(.system(size: metrics.detail(11)))
+                            .foregroundStyle(.secondary)
+                    }
+
+                    Spacer(minLength: 8)
+
+                    Toggle(
+                        "",
+                        isOn: Binding(
+                            get: { store.settings.showRepoTabBar },
+                            set: { store.setShowRepoTabBar($0) }
+                        )
+                    )
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .tint(Color(hex: 0x4A8EF7))
+                }
+
+                cardDivider
+
                 // Auto Refresh Row
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: metrics.detailGap(2)) {

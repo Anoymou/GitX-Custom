@@ -251,6 +251,15 @@ final class AppStore {
         }
     }
 
+    func setShowRepoTabBar(_ visible: Bool) {
+        guard settings.showRepoTabBar != visible else { return }
+        settings.showRepoTabBar = visible
+        if !visible {
+            activeTabDrag = nil
+        }
+        saveSettings()
+    }
+
     private func fallbackDestinationWhenHidingGlobalPage(in session: WindowSession) -> NavigationDestination {
         let validIds = Set(repositories.map(\.id))
         let openSet = Set(session.openTabRepoIds)

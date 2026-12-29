@@ -79,6 +79,11 @@ enum WorkspaceLayoutMetrics {
         return .minimal
     }
 
+    /// Determines whether the top active-repository tab bar should be rendered.
+    static func shouldShowRepoTabBar(settingEnabled: Bool, openTabCount: Int) -> Bool {
+        settingEnabled && openTabCount > 0
+    }
+
     /// Returns true when the History view should use compact filter pills and narrower table columns.
     static func isHistoryCompact(for historyWidth: CGFloat) -> Bool {
         historyWidth > 0 && historyWidth < 680
