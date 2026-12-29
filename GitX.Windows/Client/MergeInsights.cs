@@ -574,8 +574,10 @@ public sealed partial class Repository
                 method = BranchMergeMethod.Unspecified;
             }
 
+            var isMerged = string.Equals(branch.Hash, pr.Head, StringComparison.Ordinal)
+                || await IsAncestorOrEqual(baseBranch.Hash, branch.Hash, token).ConfigureAwait(false);
             result[name] = new BranchMerge(
-                string.Equals(branch.Hash, pr.Head, StringComparison.Ordinal) ? BranchMergeState.Merged : BranchMergeState.Advanced,
+                isMerged ? BranchMergeState.Merged : BranchMergeState.Advanced,
                 method, pr.Target, pr, count);
         }
         return result;
