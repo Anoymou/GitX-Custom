@@ -20,6 +20,7 @@ public sealed partial class MainWindow
     private Dictionary<string, BranchMerge> mergeByBranch = new(StringComparer.Ordinal);
     private VirtualMergeLayout mergeLayout = VirtualMergeLayout.Empty;
     private bool mergeInsightsLoading;
+    private bool mergeRefreshPending;
     private bool mergeInsightsOffline;
     private bool revealHiddenMergedBranches;
     private int mergeInsightsGeneration;
@@ -34,8 +35,8 @@ public sealed partial class MainWindow
     private void ResetMergeInsights()
     {
         mergeInsightsCts?.Cancel();
-        mergeInsightsCts?.Dispose();
         mergeInsightsCts = null;
+        mergeRefreshPending = false;
         mergeInsightsGeneration++;
         mergeByBranch = new Dictionary<string, BranchMerge>(StringComparer.Ordinal);
         mergeLayout = VirtualMergeLayout.Empty;
@@ -50,11 +51,16 @@ public sealed partial class MainWindow
     private async Task LoadMergeInsightsAsync(Repository currentRepo, bool forceRefresh = false,
         BranchSnapshot? branches = null, bool background = false)
     {
+        if (currentRepo != repo || lifetime.IsCancellationRequested) return;
+        // Let a foreground analysis finish, then read the latest refs once.
+        if (background && mergeInsightsLoading)
+        {
+            mergeRefreshPending = true;
+            return;
+        }
+        mergeRefreshPending = false;
         mergeInsightsCts?.Cancel();
-        mergeInsightsCts?.Dispose();
-        var cts = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
-        mergeInsightsCts = cts;
-        var ct = cts.Token;
+        mergeInsightsCts = null;
         int token = ++mergeInsightsGeneration;
 
         if (!State.MergeDisplay.Enabled)
@@ -66,6 +72,9 @@ public sealed partial class MainWindow
             return;
         }
 
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        mergeInsightsCts = cts;
+        var ct = cts.Token;
         bool wasOffline = mergeInsightsOffline;
         bool wasLoading = mergeInsightsLoading;
         mergeInsightsLoading = !background;
@@ -114,9 +123,12 @@ public sealed partial class MainWindow
         {
             if (mergeInsightsGeneration == token)
             {
+                mergeInsightsCts = null;
                 mergeInsightsLoading = false;
                 if (repo == currentRepo && (!background || wasOffline != mergeInsightsOffline))
                     DrawBranchesView();
+                if (mergeRefreshPending && !ct.IsCancellationRequested && repo == currentRepo)
+                    _ = LoadMergeInsightsAsync(currentRepo, background: true);
             }
         }
     }

@@ -26,7 +26,8 @@ public sealed partial class MainWindow
         if (snapshot != null) RenderChangesList();
         preview?.Cancel();
         preview = null;
-        DiffScroll.ChangeView(0, 0, null, true);
+        ClearChangePreview();
+        DiffScroll.Visibility = Visibility.Visible;
         PreviewTitle.Text = title;
         PreviewHint.Text = lines.Length == 0 ? T("没有可预览的差异", "No diff available") : "";
         Lines.ItemsSource = lines.Select(line => new LineItem(line)).ToArray();

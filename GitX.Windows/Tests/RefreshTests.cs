@@ -4,6 +4,37 @@ internal static class RefreshTests
 {
     public static async Task Run(Repository repo, Commit[] history, Action<bool, string> check)
     {
+        var requests = new WorkspaceRefreshQueue();
+        check(requests.TryStart(repo, manual: true, busy: false), "F5 starts when idle");
+        check(!requests.TryStart(repo, manual: true, busy: false)
+            && !requests.TryStart(repo, manual: true, busy: false),
+            "repeated F5 requests do not start concurrent reads");
+        requests.Finish();
+        check(requests.TakePending(repo, busy: false) && !requests.TakePending(repo, busy: false),
+            "repeated F5 requests coalesce into exactly one follow-up");
+
+        requests.TryStart(repo, manual: true, busy: false);
+        requests.Interrupt();
+        check(!requests.TakePending(repo, busy: false), "command finishing first waits for the interrupted read");
+        requests.Finish();
+        check(!requests.TakePending(repo, busy: true) && requests.TakePending(repo, busy: false),
+            "manual retry waits for foreground work even with automatic refresh off");
+
+        requests.TryStart(repo, manual: false, busy: false);
+        requests.Interrupt();
+        requests.Finish();
+        check(!requests.TakePending(repo, busy: false), "an automatic read cannot schedule a manual retry");
+        requests.TryStart(repo, manual: false, busy: false);
+        requests.TryStart(repo, manual: true, busy: false);
+        requests.Interrupt();
+        requests.Finish();
+        check(requests.TakePending(repo, busy: false), "F5 survives interruption of an automatic read");
+
+        var reopened = await Repository.Open(repo.Root, default);
+        requests.TryStart(repo, manual: true, busy: true);
+        check(!requests.TakePending(reopened, busy: false) && !requests.TakePending(repo, busy: false),
+            "a queued F5 cannot cross a repository switch, even at the same path");
+
         var reread = await repo.History(default);
         check(WorkspaceRefresh.SameHistory(history, reread), "a fresh read of the same graph keeps the history view");
         check(!WorkspaceRefresh.SameHistory(history, reread[1..]), "a changed history length refreshes the graph");

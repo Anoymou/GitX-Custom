@@ -47,26 +47,33 @@ public sealed partial class MainWindow
     private BranchSnapshot? branchSnapshot;
     private int branchRequest;
 
-    private async Task<BranchSnapshot?> RefreshBranchViews(CancellationToken? refreshToken = null)
+    private async Task<BranchSnapshot?> RefreshBranchViews()
+    {
+        var (data, error) = await RefreshBranchViews(null);
+        if (error != null) Notice.Text = error;
+        return data;
+    }
+
+    private async Task<(BranchSnapshot? Data, string? Error)> RefreshBranchViews(CancellationToken? refreshToken)
     {
         var currentRepo = repo;
-        if (currentRepo == null || (!branchDrawerVisible && workspaceTab != "branches")) return null;
+        if (currentRepo == null || (!branchDrawerVisible && workspaceTab != "branches")) return default;
         var token = refreshToken ?? lifetime.Token;
-        if (token.IsCancellationRequested) return null;
+        if (token.IsCancellationRequested) return default;
         int request = ++branchRequest;
+        bool IsCurrent() => !token.IsCancellationRequested && repo == currentRepo
+            && request == branchRequest && topMode == "workspace";
         BranchSnapshot data;
         try
         {
             data = await currentRepo.ReadBranchSnapshot(token);
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { return null; }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { return default; }
         catch (Exception ex)
         {
-            if (!token.IsCancellationRequested && repo == currentRepo && request == branchRequest) Notice.Text = ex.Message;
-            return null;
+            return IsCurrent() ? (null, ex.Message) : default;
         }
-        if (token.IsCancellationRequested || repo != currentRepo || request != branchRequest || topMode != "workspace")
-            return null;
+        if (!IsCurrent()) return default;
         bool unchanged = refreshToken.HasValue && data.HasSameContent(branchSnapshot);
         cachedBranchCatalog = data.Catalog;
         cachedWorktrees = data.Trees;
@@ -76,7 +83,7 @@ public sealed partial class MainWindow
             DrawBranchDrawer(currentRepo, data);
         if (workspaceTab == "branches" && (!unchanged || BranchesHost.Children.Count == 0))
             DrawBranchesView();
-        return data;
+        return (data, null);
     }
 
     private void DrawBranchDrawer(Repository currentRepo, BranchSnapshot data)

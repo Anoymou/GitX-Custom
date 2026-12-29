@@ -1,5 +1,44 @@
 namespace GitX.Client;
 
+// Accessed on the UI thread. A manual request belongs to the open repository
+// instance and must survive cancellation independently of the watcher setting.
+public sealed class WorkspaceRefreshQueue
+{
+    private Repository? activeManual;
+    private Repository? pending;
+    private bool running;
+
+    public bool TryStart(Repository target, bool manual, bool busy)
+    {
+        if (busy || running)
+        {
+            if (manual) pending = target;
+            return false;
+        }
+        running = true;
+        activeManual = manual ? target : null;
+        return true;
+    }
+
+    public void Interrupt() => pending ??= activeManual;
+
+    public void Clear() => pending = activeManual = null;
+
+    public void Finish()
+    {
+        activeManual = null;
+        running = false;
+    }
+
+    public bool TakePending(Repository? current, bool busy)
+    {
+        if (busy || running || pending == null) return false;
+        bool resume = pending == current;
+        pending = null;
+        return resume;
+    }
+}
+
 public static class WorkspaceRefresh
 {
     // Bridge reads allocate fresh arrays, even when all rows are unchanged.

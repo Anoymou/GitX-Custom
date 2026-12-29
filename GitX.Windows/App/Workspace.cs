@@ -22,6 +22,7 @@ public sealed partial class MainWindow
     private readonly List<(string Title, MenuFlyout Flyout)> collectedMenus = [];
     private readonly DispatcherTimer debounce = new() { Interval = TimeSpan.FromMilliseconds(600) };
     private CancellationTokenSource? workspaceRefresh;
+    private readonly WorkspaceRefreshQueue refreshQueue = new();
     private Project ActiveProject => State.Remember(repo!.Root);
 
     private void InitializeWorkspace()
@@ -47,7 +48,7 @@ public sealed partial class MainWindow
         {
             if (busy || workspaceRefresh != null) return;
             debounce.Stop();
-            if (State.AutoRefresh) await RefreshWorkspace();
+            if (State.AutoRefresh) await RefreshWorkspace(manual: false);
         };
         Activated += (_, e) =>
         {
@@ -447,16 +448,28 @@ public sealed partial class MainWindow
         debounce.Start();
     }
 
-    // A read-only refresh must not disable the UI or swallow a foreground command.
-    private async Task RefreshWorkspace()
+    // Either the foreground command or the cancelled read can finish first.
+    private void ResumeManualRefresh()
     {
-        if (busy || workspaceRefresh != null || repo == null || topMode != "workspace") return;
+        if (refreshQueue.TakePending(repo, busy)) _ = RefreshWorkspace();
+    }
+
+    private async Task RefreshWorkspace(bool manual = true)
+    {
+        if (repo == null || topMode != "workspace" || lifetime.IsCancellationRequested) return;
+        if (!refreshQueue.TryStart(repo, manual, busy)) return;
+        if (manual) debounce.Stop();
         using var request = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         workspaceRefresh = request;
         try { await Load(repo, request.Token); }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }
         catch (Exception ex) { if (!request.IsCancellationRequested) Notice.Text = ex.Message; }
-        finally { workspaceRefresh = null; }
+        finally
+        {
+            workspaceRefresh = null;
+            refreshQueue.Finish();
+            ResumeManualRefresh();
+        }
     }
 
     private async Task Watch(Repository candidate)

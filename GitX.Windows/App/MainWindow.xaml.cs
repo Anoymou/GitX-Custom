@@ -16,6 +16,8 @@ public sealed partial class MainWindow : Window
 {
     private Repository? repo;
     private Snapshot? snapshot;
+    private bool rebasePausedForEdit;
+    private string? workspaceSummary;
     private Commit[] commits = [];
     private CancellationTokenSource? preview;
     private CancellationTokenSource? commitPreview;
@@ -160,15 +162,19 @@ public sealed partial class MainWindow : Window
     {
         preview?.Cancel();
         preview = null;
+        ChangesListHost.Children.Clear();
+        ClearChangePreview();
+    }
+
+    private void ClearChangePreview()
+    {
         selectedDiffLineKeys.Clear();
         currentChangeDiffLines = [];
-        ChangesListHost.Children.Clear();
-        Lines.ItemsSource = null;
-        SideBySideDiffHost.Children.Clear();
-        SideBySideDiffHost.Visibility = Visibility.Collapsed;
+        DiffScroll.ChangeView(0, 0, null, true);
+        RenderCurrentChangeDiffSurface();
         ImageDiffHost.Child = null;
         ImageDiffHost.Visibility = Visibility.Collapsed;
-        LineSelectionBar.Visibility = Visibility.Collapsed;
+        DiffStyleToggle.Visibility = Visibility.Visible;
     }
 
     private void ClearHistoryVisuals()
@@ -350,7 +356,12 @@ public sealed partial class MainWindow : Window
     private void SetTopMode(string mode, bool refresh = true)
     {
         bool changed = topMode != mode;
-        if (mode != "workspace") workspaceRefresh?.Cancel();
+        if (changed) statsRequest?.Cancel();
+        if (mode != "workspace")
+        {
+            refreshQueue.Clear();
+            workspaceRefresh?.Cancel();
+        }
         topMode = mode;
         DashboardView.Visibility = mode == "dashboard" ? Visibility.Visible : Visibility.Collapsed;
         StatsView.Visibility = mode == "stats" ? Visibility.Visible : Visibility.Collapsed;
@@ -370,6 +381,7 @@ public sealed partial class MainWindow : Window
     private void SetWorkspaceTab(string tab, bool refresh = true)
     {
         bool changed = workspaceTab != tab;
+        if (changed && workspaceTab == "stats") statsRequest?.Cancel();
         if (workspaceTab == "history" && tab != "history" && History.SelectedItem is LogItem current)
             selectedCommitHash = current.Value.Hash;
         workspaceTab = tab;
@@ -500,27 +512,39 @@ public sealed partial class MainWindow : Window
         State.Theme = theme;
         if (Enum.TryParse<ElementTheme>(theme, out var et)) Shell.RequestedTheme = et;
         Save();
+        ApplyAppearance();
+    }
+
+    private void ApplyAppearance()
+    {
         ApplyTitleBarColors();
         UpdateAmbientCanvas();
-        UpdateNavButtonStyles();
-        UpdateFilteredCommitNotice();
-        RenderSidebar();
-        if (topMode == "workspace" && repo != null)
+        Localize();
+        if (tabs.Count > 0) DrawTabs();
+        if (topMode != "workspace" || repo == null) return;
+
+        // Appearance changes are independent of Git data and must not race a pending read.
+        if (snapshot != null) RenderWorkspaceStatus(snapshot, CountChangedFiles(snapshot), appearanceOnly: true);
+        if (branchDrawerVisible && branchSnapshot != null) DrawBranchDrawer(repo, branchSnapshot);
+        if (workspaceTab == "branches") DrawBranchesView();
+        else if (workspaceTab == "stats") _ = LoadStatsInto(RepoStatsHost, false);
+        else if (workspaceTab == "history")
         {
-            DrawTabs();
-            _ = RefreshBranchViews();
-            if (workspaceTab == "stats") _ = LoadStatsInto(RepoStatsHost, false);
-            else if (workspaceTab != "branches") Populate();
+            Populate(preserveDetails: true);
+            if (!commitTreeMode && CommitFilesList.Items.Count > 0)
+            {
+                int count = CommitFilesList.Items.Count;
+                CommitTabChangedBtn.Content = T($"本次变更 ({count})", $"Changed ({count})");
+                foreach (var item in CommitFilesList.Items.OfType<ListViewItem>())
+                    if (item.Tag is CompareFile file) item.Content = CommitFileRow(file);
+            }
+            if (CommitFilesList.SelectedItem != null && currentCommitDiffLines.Length > 0)
+                RenderCurrentCommitDiffSurface();
         }
-        else if (topMode == "dashboard")
+        else
         {
-            if (tabs.Count > 0) DrawTabs();
-            RenderDashboard();
-        }
-        else if (topMode == "stats")
-        {
-            if (tabs.Count > 0) DrawTabs();
-            _ = LoadStatsInto(StatsHost, true);
+            Populate(preserveDetails: true);
+            if (currentChangeDiffLines.Length > 0) RenderCurrentChangeDiffSurface();
         }
     }
 
@@ -657,12 +681,13 @@ public sealed partial class MainWindow : Window
     private async Task Execute(Func<Task> action)
     {
         if (busy) return;
+        busy = true;
         if (workspaceRefresh != null)
         {
-            workspaceRefresh.Cancel();
+            refreshQueue.Interrupt();
             QueueRefresh();
+            workspaceRefresh.Cancel();
         }
-        busy = true;
         SetControlsEnabled(false);
         Spinner.IsActive = true;
         try { await action(); }
@@ -673,6 +698,7 @@ public sealed partial class MainWindow : Window
             busy = false;
             Spinner.IsActive = false;
             SetControlsEnabled(true);
+            ResumeManualRefresh();
         }
     }
 
@@ -691,15 +717,18 @@ public sealed partial class MainWindow : Window
         var nextOperation = await operationTask;
         bool pausedForEdit = nextOperation == "rebase" && !status.Changes.Any(c => c.Conflict)
             && await candidate.IsRebasePausedForEditAsync(token);
-        var branches = refreshing ? await RefreshBranchViews(refreshToken) : null;
+        var (branches, branchError) = refreshing ? await RefreshBranchViews(refreshToken) : default;
         token.ThrowIfCancellationRequested();
         if (refreshing && (repo != candidate || topMode != "workspace")) return;
         bool sameHistory = refreshing && WorkspaceRefresh.SameHistory(commits, log);
         bool sameChanges = refreshing && snapshot != null && snapshot.Changes.SequenceEqual(status.Changes);
         operation = nextOperation;
+        rebasePausedForEdit = pausedForEdit;
         if (switching)
         {
             ResetMergeInsights();
+            statsRequest?.Cancel();
+            RepoStatsHost.Children.Clear();
             branchSnapshot = null;
             BranchDrawerHost.Children.Clear();
             BranchesHost.Children.Clear();
@@ -727,48 +756,14 @@ public sealed partial class MainWindow : Window
             RepoPath.Text = repo.Root;
         }
         RepoBranchText.Text = status.Branch;
-        var total = status.Changes.Select(c => c.Path).Distinct().Count();
+        var total = CountChangedFiles(status);
         var previousSummary = repoSummaries.GetValueOrDefault(repo.Root);
         var summary = new RepoSummary(repo.Root, true, status.Branch, total,
             status.Changes.Count(c => c.Conflict), previousSummary?.Ahead ?? 0, previousSummary?.Behind ?? 0,
             log.FirstOrDefault()?.Subject ?? "",
             log.FirstOrDefault()?.Timestamp ?? 0);
         repoSummaries[repo.Root] = summary;
-        TabChangesBtn.Content = T($"文件状态 ({total})", $"Changes ({total})");
-        TabHistoryBtn.Content = T($"提交历史 ({log.Length})", $"History ({log.Length})");
-        LoadMoreHistoryBtn.Visibility = log.Length >= historyLimit ? Visibility.Visible : Visibility.Collapsed;
-        var dark = IsDark;
-        if (operation != null || status.Changes.Any(c => c.Conflict))
-        {
-            int conflicts = status.Changes.Count(c => c.Conflict);
-            RepoStatusPill.Background = GitXPalette.ChangeSoftBrush(conflicts > 0 ? 'U' : 'M', dark);
-            RepoStatusText.Foreground = GitXPalette.ChangeBrush(conflicts > 0 ? 'U' : 'M', dark);
-            RepoStatusText.Text = conflicts > 0
-                ? $"{operation ?? "conflict"} · {conflicts} " + T("冲突", "conflicts")
-                : pausedForEdit
-                    ? T("变基 · 编辑暂停中", "Rebase · Edit")
-                    : $"{operation}";
-            Notice.Text = conflicts > 0
-                ? operation + T($"   {conflicts} 个冲突 · 可点击顶部横幅或冲突文件解决", $"   {conflicts} conflicts · Resolve from banner or file list")
-                : pausedForEdit
-                    ? T("变基已停在 Edit 提交处，修改并暂存后点击「继续变基」。", "Rebase paused for Edit. Click Continue Rebase when ready.")
-                    : T("冲突已全部解决，请点击顶部横幅继续完成操作。", "All conflicts resolved. Click Continue in the banner.");
-        }
-        else if (total > 0)
-        {
-            RepoStatusPill.Background = GitXPalette.GetBrush(Color.FromArgb(dark ? (byte)42 : (byte)28, 0xF0, 0x6A, 0x4E));
-            RepoStatusText.Foreground = GitXPalette.GetBrush(dark ? Color.FromArgb(255, 0xFB, 0x92, 0x3C) : Color.FromArgb(255, 0xD9, 0x4E, 0x3B));
-            RepoStatusText.Text = T($"{total} 处未提交改动", $"{total} uncommitted");
-            Notice.Text = T($"{total} 个变更文件   ·   最近 {log.Length} 条提交", $"{total} changed files   ·   {log.Length} recent commits");
-        }
-        else
-        {
-            RepoStatusPill.Background = GitXPalette.ChangeSoftBrush('A', dark);
-            RepoStatusText.Foreground = GitXPalette.ChangeBrush('A', dark);
-            RepoStatusText.Text = T("✓ 工作区干净", "✓ Clean");
-            Notice.Text = T($"工作区干净   ·   最近 {log.Length} 条提交", $"Clean working tree   ·   {log.Length} recent commits");
-        }
-        UpdateOperationBanner(status, pausedForEdit);
+        RenderWorkspaceStatus(status, total, branchError);
         if (!refreshing)
         {
             SetTopMode("workspace", refresh: false);
@@ -789,7 +784,7 @@ public sealed partial class MainWindow : Window
         if (!refreshing) branches = await RefreshBranchViews();
         if (workspaceTab == "stats")
         {
-            if (!sameHistory) await LoadStatsInto(RepoStatsHost, false);
+            if (!sameHistory || repoStatsDirty) await LoadStatsInto(RepoStatsHost, false, refreshToken);
         }
         else if (workspaceTab == "changes" && sameChanges)
         {
@@ -800,6 +795,51 @@ public sealed partial class MainWindow : Window
             Populate(preserveDetails: refreshing);
         if (!token.IsCancellationRequested && repo == candidate)
             _ = LoadMergeInsightsAsync(candidate, branches: branches, background: refreshing);
+    }
+
+    private static int CountChangedFiles(Snapshot status) => status.Changes.Select(c => c.Path).Distinct().Count();
+
+    private void RenderWorkspaceStatus(Snapshot status, int total, string? branchError = null, bool appearanceOnly = false)
+    {
+        TabChangesBtn.Content = T($"文件状态 ({total})", $"Changes ({total})");
+        TabHistoryBtn.Content = T($"提交历史 ({commits.Length})", $"History ({commits.Length})");
+        LoadMoreHistoryBtn.Visibility = commits.Length >= historyLimit ? Visibility.Visible : Visibility.Collapsed;
+        var dark = IsDark;
+        string summary;
+        if (operation != null || status.Changes.Any(c => c.Conflict))
+        {
+            int conflicts = status.Changes.Count(c => c.Conflict);
+            RepoStatusPill.Background = GitXPalette.ChangeSoftBrush(conflicts > 0 ? 'U' : 'M', dark);
+            RepoStatusText.Foreground = GitXPalette.ChangeBrush(conflicts > 0 ? 'U' : 'M', dark);
+            RepoStatusText.Text = conflicts > 0
+                ? $"{operation ?? "conflict"} · {conflicts} " + T("冲突", "conflicts")
+                : rebasePausedForEdit
+                    ? T("变基 · 编辑暂停中", "Rebase · Edit")
+                    : $"{operation}";
+            summary = conflicts > 0
+                ? operation + T($"   {conflicts} 个冲突 · 可点击顶部横幅或冲突文件解决", $"   {conflicts} conflicts · Resolve from banner or file list")
+                : rebasePausedForEdit
+                    ? T("变基已停在 Edit 提交处，修改并暂存后点击「继续变基」。", "Rebase paused for Edit. Click Continue Rebase when ready.")
+                    : T("冲突已全部解决，请点击顶部横幅继续完成操作。", "All conflicts resolved. Click Continue in the banner.");
+        }
+        else if (total > 0)
+        {
+            RepoStatusPill.Background = GitXPalette.GetBrush(Color.FromArgb(dark ? (byte)42 : (byte)28, 0xF0, 0x6A, 0x4E));
+            RepoStatusText.Foreground = GitXPalette.GetBrush(dark ? Color.FromArgb(255, 0xFB, 0x92, 0x3C) : Color.FromArgb(255, 0xD9, 0x4E, 0x3B));
+            RepoStatusText.Text = T($"{total} 处未提交改动", $"{total} uncommitted");
+            summary = T($"{total} 个变更文件   ·   最近 {commits.Length} 条提交", $"{total} changed files   ·   {commits.Length} recent commits");
+        }
+        else
+        {
+            RepoStatusPill.Background = GitXPalette.ChangeSoftBrush('A', dark);
+            RepoStatusText.Foreground = GitXPalette.ChangeBrush('A', dark);
+            RepoStatusText.Text = T("✓ 工作区干净", "✓ Clean");
+            summary = T($"工作区干净   ·   最近 {commits.Length} 条提交", $"Clean working tree   ·   {commits.Length} recent commits");
+        }
+        // A theme or language change should only replace the previous default summary.
+        if (!appearanceOnly || Notice.Text == workspaceSummary) Notice.Text = branchError ?? summary;
+        workspaceSummary = summary;
+        UpdateOperationBanner(status, rebasePausedForEdit);
     }
 
     private void FilterChanged(object sender, TextChangedEventArgs args)
@@ -818,9 +858,10 @@ public sealed partial class MainWindow : Window
         updating = true;
         if (workspaceTab == "changes")
         {
+            var previous = selectedChange;
             RenderChangesList();
             updating = false;
-            ShowSelection();
+            ShowSelection(refreshing: preserveDetails && previous != null && previous == selectedChange);
             return;
         }
         if (workspaceTab == "history")
@@ -946,6 +987,37 @@ public sealed partial class MainWindow : Window
         await LoadCommitFilesList();
     }
 
+    private Grid CommitFileRow(CompareFile f)
+    {
+        var dark = IsDark;
+        var row = new Grid { ColumnSpacing = 8, Padding = new Thickness(0, 2, 0, 2) };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var code = f.Status.Length > 0 ? f.Status[0] : 'M';
+        var badge = GitXPalette.CreatePillBadge(f.Status, GitXPalette.ChangeColor(code, dark),
+            Color.FromArgb(dark ? (byte)42 : (byte)28, GitXPalette.ChangeColor(code, dark).R,
+                GitXPalette.ChangeColor(code, dark).G, GitXPalette.ChangeColor(code, dark).B), 10);
+        Grid.SetColumn(badge, 0);
+        var label = new TextBlock
+        {
+            Text = f.OldPath != null ? $"{f.OldPath} → {f.Path}" : f.Path,
+            FontSize = 11.5, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center
+        };
+        Grid.SetColumn(label, 1);
+        var statText = f.IsBinary ? "Bin" : $"+{f.Additions} -{f.Deletions}";
+        var stat = new TextBlock
+        {
+            Text = statText, FontSize = 10.5, FontFamily = GitXPalette.MonoFont,
+            Foreground = GitXPalette.TextSecondary(dark), VerticalAlignment = VerticalAlignment.Center
+        };
+        Grid.SetColumn(stat, 2);
+        row.Children.Add(badge);
+        row.Children.Add(label);
+        row.Children.Add(stat);
+        return row;
+    }
+
     private async Task LoadCommitFilesList()
     {
         var commit = (History.SelectedItem as LogItem)?.Value;
@@ -981,36 +1053,8 @@ public sealed partial class MainWindow : Window
                 var files = await repo.CommitFiles(commit.Hash, req.Token);
                 req.Token.ThrowIfCancellationRequested();
                 CommitTabChangedBtn.Content = T($"本次变更 ({files.Length})", $"Changed ({files.Length})");
-                var dark = IsDark;
-                foreach (var f in files)
-                {
-                    var row = new Grid { ColumnSpacing = 8, Padding = new Thickness(0, 2, 0, 2) };
-                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                    var code = f.Status.Length > 0 ? f.Status[0] : 'M';
-                    var badge = GitXPalette.CreatePillBadge(f.Status, GitXPalette.ChangeColor(code, dark),
-                        Color.FromArgb(dark ? (byte)42 : (byte)28, GitXPalette.ChangeColor(code, dark).R,
-                            GitXPalette.ChangeColor(code, dark).G, GitXPalette.ChangeColor(code, dark).B), 10);
-                    Grid.SetColumn(badge, 0);
-                    var label = new TextBlock
-                    {
-                        Text = f.OldPath != null ? $"{f.OldPath} → {f.Path}" : f.Path,
-                        FontSize = 11.5, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center
-                    };
-                    Grid.SetColumn(label, 1);
-                    var statText = f.IsBinary ? "Bin" : $"+{f.Additions} -{f.Deletions}";
-                    var stat = new TextBlock
-                    {
-                        Text = statText, FontSize = 10.5, FontFamily = GitXPalette.MonoFont,
-                        Foreground = GitXPalette.TextSecondary(dark), VerticalAlignment = VerticalAlignment.Center
-                    };
-                    Grid.SetColumn(stat, 2);
-                    row.Children.Add(badge);
-                    row.Children.Add(label);
-                    row.Children.Add(stat);
-                    CommitFilesList.Items.Add(new ListViewItem { Content = row, Tag = f });
-                }
+                foreach (var file in files)
+                    CommitFilesList.Items.Add(new ListViewItem { Content = CommitFileRow(file), Tag = file });
                 if (files.Length > 0) CommitFilesList.SelectedIndex = 0;
                 else
                 {
@@ -1113,19 +1157,7 @@ public sealed partial class MainWindow : Window
         UpdateActions();
         preview?.Cancel();
         preview = null;
-        if (!refreshing)
-        {
-            selectedDiffLineKeys.Clear();
-            currentChangeDiffLines = [];
-            Lines.ItemsSource = null;
-            SideBySideDiffHost.Children.Clear();
-            SideBySideDiffHost.Visibility = Visibility.Collapsed;
-            ImageDiffHost.Child = null;
-            ImageDiffHost.Visibility = Visibility.Collapsed;
-            LineSelectionBar.Visibility = Visibility.Collapsed;
-            DiffStyleToggle.Visibility = Visibility.Visible;
-            DiffScroll.ChangeView(0, 0, null, true);
-        }
+        if (!refreshing) ClearChangePreview();
         var change = selectedChange;
         PreviewTitle.Text = change?.Label ?? T("差异预览", "Diff preview");
         PreviewHistoryBtn.IsEnabled = PreviewBlameBtn.IsEnabled = change != null && !change.Conflict;
@@ -1162,7 +1194,12 @@ public sealed partial class MainWindow : Window
             }
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }
-        catch (Exception ex) { if (!request.IsCancellationRequested) PreviewHint.Text = ex.Message; }
+        catch (Exception ex)
+        {
+            if (request.IsCancellationRequested || preview != request) return;
+            ClearChangePreview();
+            PreviewHint.Text = ex.Message;
+        }
         finally { if (preview == request) preview = null; }
     }
 
