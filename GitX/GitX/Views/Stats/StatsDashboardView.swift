@@ -7,6 +7,7 @@ enum StatsDashboardMode {
 }
 
 struct StatsDashboardView: View {
+    @Environment(\.interfaceLayout) private var metrics
     let mode: StatsDashboardMode
     let scrollTracker: ScrollActivityTracker
     var externalStats: StatsSnapshot? = nil
@@ -68,15 +69,15 @@ struct StatsDashboardView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: sectionSpacing) {
+            VStack(alignment: .leading, spacing: metrics.section(sectionSpacing)) {
                 GradientHeroBanner(accentIndex: accentIndex, cornerRadius: heroCornerRadius) {
                     HStack {
-                        VStack(alignment: .leading, spacing: 4) {
+                        VStack(alignment: .leading, spacing: metrics.detailGap(4)) {
                             Text(titleText)
-                                .font(.system(size: 24, weight: .bold, design: .rounded))
+                                .font(.system(size: metrics.title(24), weight: .bold, design: .rounded))
                                 .foregroundStyle(.white)
                             Text(subtitleText)
-                                .font(.system(size: 12.5, weight: .medium))
+                                .font(.system(size: metrics.detail(12.5), weight: .medium))
                                 .foregroundStyle(.white.opacity(0.84))
                         }
                         Spacer()
@@ -139,10 +140,10 @@ struct StatsDashboardView: View {
                 }
 
                 // Full-width Heatmap Card
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: metrics.section(12)) {
                     HStack {
                         Label(lang.t("年度提交热力图（52 周）", "Yearly Commit Heatmap (52 Weeks)"), systemImage: "square.grid.3x3.fill")
-                            .font(.system(size: 14.5, weight: .semibold))
+                            .font(.system(size: metrics.title(14.5), weight: .semibold))
                         Spacer()
                         if isLoading {
                             ProgressView().controlSize(.small)
@@ -155,7 +156,7 @@ struct StatsDashboardView: View {
                         }
                     } else if !isLoading {
                         Text(lang.t("暂无提交记录可展示", "No commits to display"))
-                            .font(.system(size: 13))
+                            .font(.system(size: metrics.body(13)))
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, minHeight: 110)
                     } else {
@@ -166,11 +167,11 @@ struct StatsDashboardView: View {
                     if let day = selectedDay {
                         Divider().padding(.vertical, 4)
                         HStack(alignment: .center, spacing: 12) {
-                            VStack(alignment: .leading, spacing: 3) {
+                            VStack(alignment: .leading, spacing: metrics.detailGap(3)) {
                                 Text(DateDisplay.fullDateString(from: day.date, language: lang))
-                                    .font(.system(size: 12.5, weight: .bold))
+                                    .font(.system(size: metrics.title(12.5), weight: .bold))
                                 Text(day.count == 0 ? lang.t("当天没有提交记录", "No commits on this day") : lang.t("共 \(day.count) 次提交", "\(day.count) commits"))
-                                    .font(.system(size: 11.5))
+                                    .font(.system(size: metrics.detail(11.5)))
                                     .foregroundStyle(.secondary)
                             }
                             Spacer()
@@ -191,9 +192,9 @@ struct StatsDashboardView: View {
                 if let stats {
                     HStack(alignment: .top, spacing: isSingleRepo ? 12 : 16) {
                         // Weekly Trend Chart (Swift Charts)
-                        VStack(alignment: .leading, spacing: 12) {
+                        VStack(alignment: .leading, spacing: metrics.section(12)) {
                             Label(lang.t("近 12 周提交趋势", "12-Week Commit Trend"), systemImage: "chart.bar.fill")
-                                .font(.system(size: 14, weight: .semibold))
+                                .font(.system(size: metrics.title(14), weight: .semibold))
                             Chart(stats.weeklyTrend) { point in
                                 BarMark(
                                     x: .value(lang.t("周", "Week"), point.label),
@@ -214,27 +215,27 @@ struct StatsDashboardView: View {
                         // Right Card: Global Repo Distribution OR Single Repo Authors
                         switch mode {
                         case .global:
-                            VStack(alignment: .leading, spacing: 12) {
+                            VStack(alignment: .leading, spacing: metrics.section(12)) {
                                 Label(lang.t("项目提交占比排行", "Repository Breakdown"), systemImage: "square.stack.3d.up.fill")
-                                    .font(.system(size: 14, weight: .semibold))
+                                    .font(.system(size: metrics.title(14), weight: .semibold))
                                 if stats.repoActivity.isEmpty {
                                     Text(lang.t("暂无活跃仓库数据", "No active repository data"))
-                                        .font(.system(size: 12.5))
+                                        .font(.system(size: metrics.body(12.5)))
                                         .foregroundStyle(.secondary)
                                         .frame(maxWidth: .infinity, minHeight: 160)
                                 } else {
-                                    VStack(spacing: 10) {
+                                    VStack(spacing: metrics.row(10)) {
                                         ForEach(stats.repoActivity.prefix(8)) { item in
                                             HStack(spacing: 10) {
                                                 RepoAvatarBadge(name: item.name, accentIndex: store.accentIndex(forRepositoryAccentIndex: item.accentIndex), size: 22, cornerRadius: 6, showShadow: false, imagePath: store.iconPath(forRepoId: item.id))
-                                                VStack(alignment: .leading, spacing: 3) {
+                                                VStack(alignment: .leading, spacing: metrics.detailGap(3)) {
                                                     HStack {
                                                         Text(item.name)
-                                                            .font(.system(size: 12, weight: .semibold))
+                                                            .font(.system(size: metrics.body(12), weight: .semibold))
                                                             .lineLimit(1)
                                                         Spacer()
                                                         Text(lang.t("\(item.commitCount) 次 (\(Int(item.share * 100))%)", "\(item.commitCount) (\(Int(item.share * 100))%)"))
-                                                            .font(.system(size: 11, weight: .medium, design: .rounded))
+                                                            .font(.system(size: metrics.detail(11), weight: .medium, design: .rounded))
                                                             .foregroundStyle(.secondary)
                                                     }
                                                     StatsProgressBar(
@@ -255,25 +256,25 @@ struct StatsDashboardView: View {
                             .frame(maxWidth: .infinity)
 
                         case .singleRepo:
-                            VStack(alignment: .leading, spacing: 12) {
+                            VStack(alignment: .leading, spacing: metrics.section(12)) {
                                 Label(lang.t("贡献者分布", "Contributors"), systemImage: "person.2.fill")
-                                    .font(.system(size: 14, weight: .semibold))
+                                    .font(.system(size: metrics.title(14), weight: .semibold))
                                 if stats.authors.isEmpty {
                                     Text(lang.t("暂无贡献者数据", "No contributor data"))
-                                        .font(.system(size: 12.5))
+                                        .font(.system(size: metrics.body(12.5)))
                                         .foregroundStyle(.secondary)
                                         .frame(maxWidth: .infinity, minHeight: 160)
                                 } else {
-                                    VStack(spacing: 10) {
+                                    VStack(spacing: metrics.row(10)) {
                                         ForEach(stats.authors) { author in
-                                            VStack(alignment: .leading, spacing: 3) {
+                                            VStack(alignment: .leading, spacing: metrics.detailGap(3)) {
                                                 HStack {
                                                     Text(author.name)
-                                                        .font(.system(size: 12, weight: .semibold))
+                                                        .font(.system(size: metrics.body(12), weight: .semibold))
                                                         .lineLimit(1)
                                                     Spacer()
                                                     Text(lang.t("\(author.commitCount) 次 (\(Int(author.share * 100))%)", "\(author.commitCount) (\(Int(author.share * 100))%)"))
-                                                        .font(.system(size: 11, design: .rounded))
+                                                        .font(.system(size: metrics.detail(11), design: .rounded))
                                                         .foregroundStyle(.secondary)
                                                 }
                                                 StatsProgressBar(
@@ -292,27 +293,27 @@ struct StatsDashboardView: View {
 
                     // Hot files card for single-repo view
                     if case .singleRepo = mode, !stats.hotFiles.isEmpty {
-                        VStack(alignment: .leading, spacing: 10) {
+                        VStack(alignment: .leading, spacing: metrics.section(10)) {
                             Label(lang.t("高频修改文件（热点排行）", "Frequently Changed Files (Hotspots)"), systemImage: "flame")
-                                .font(.system(size: 14, weight: .semibold))
+                                .font(.system(size: metrics.title(14), weight: .semibold))
                             let maxCount = max(1, stats.hotFiles.first?.changeCount ?? 1)
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 280), spacing: 10)], spacing: 8) {
                                 ForEach(stats.hotFiles) { file in
                                     HStack(spacing: 8) {
                                         Text(file.path)
-                                            .font(.system(size: 11.5, design: .monospaced))
+                                            .font(.system(size: metrics.body(11.5), design: .monospaced))
                                             .lineLimit(1)
                                             .truncationMode(.middle)
                                         Spacer()
                                         Text("\(file.changeCount)")
-                                            .font(.system(size: 11, weight: .bold, design: .rounded))
+                                            .font(.system(size: metrics.detail(11), weight: .bold, design: .rounded))
                                             .foregroundStyle(GitXTheme.accentColor(for: accentIndex))
                                             .padding(.horizontal, 7)
                                             .padding(.vertical, 2)
                                             .background(GitXTheme.accentColor(for: accentIndex).opacity(0.14), in: Capsule())
                                     }
                                     .padding(.horizontal, 10)
-                                    .padding(.vertical, 7)
+                                    .padding(.vertical, metrics.row(7))
                                     .background {
                                         HotFileProgressBackground(
                                             progress: CGFloat(file.changeCount) / CGFloat(maxCount),

@@ -215,6 +215,7 @@ struct ActiveRepoTabBar: View {
 }
 
 private struct PreviousRepoSwitchPill: View {
+    @Environment(\.interfaceLayout) private var metrics
     let previousRepo: SavedRepository?
     let onSwitch: () -> Void
 
@@ -241,7 +242,7 @@ private struct PreviousRepoSwitchPill: View {
                         imagePath: store.iconPath(for: previousRepo)
                     )
                     Text(previousRepo.name)
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: metrics.body(12), weight: .medium))
                         .foregroundStyle(isHovered ? Color.primary : Color.primary.opacity(0.82))
                         .lineLimit(1)
                         .frame(maxWidth: 148, alignment: .leading)
@@ -285,6 +286,7 @@ private struct PreviousRepoSwitchPill: View {
 }
 
 private struct ActiveRepoTabChip: View {
+    @Environment(\.interfaceLayout) private var metrics
     let repo: SavedRepository
     let summary: RepositoryStatusSummary?
     let isActive: Bool
@@ -336,7 +338,7 @@ private struct ActiveRepoTabChip: View {
                 }
 
                 Text(repo.name)
-                    .font(.system(size: 12.5, weight: isActive ? .semibold : .medium))
+                    .font(.system(size: metrics.body(12.5), weight: isActive ? .semibold : .medium))
                     .foregroundStyle(isActive ? .primary : .secondary)
                     .lineLimit(1)
 
@@ -587,6 +589,7 @@ private final class TabDragGhostModel {
 }
 
 private struct TabDragGhostView: View {
+    @Environment(\.interfaceLayout) private var metrics
     let model: TabDragGhostModel
     @Environment(\.colorScheme) private var scheme
 
@@ -597,7 +600,7 @@ private struct TabDragGhostView: View {
                 .frame(width: 14, height: 14)
 
             Text(model.title)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.system(size: metrics.body(12), weight: .semibold))
                 .foregroundStyle(.primary)
                 .lineLimit(1)
 

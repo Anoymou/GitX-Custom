@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct QuickSwitcherOverlay: View {
+    @Environment(\.interfaceLayout) private var metrics
     @Environment(AppStore.self) private var store
     @Environment(WindowSession.self) private var session
     @Environment(\.colorScheme) private var scheme
@@ -27,7 +28,7 @@ struct QuickSwitcherOverlay: View {
                         .foregroundStyle(.secondary)
                     TextField(lang.t("快速跳转到仓库...", "Jump to repository..."), text: $query)
                         .textFieldStyle(.plain)
-                        .font(.system(size: 15.5))
+                        .font(.system(size: metrics.title(15.5)))
                         .focused($searchFocused)
                         .onSubmit {
                             if let first = matches.first {
@@ -53,7 +54,7 @@ struct QuickSwitcherOverlay: View {
                 GlassHairlineDivider()
 
                 ScrollView {
-                    LazyVStack(spacing: 4) {
+                    LazyVStack(spacing: metrics.row(4)) {
                         if store.settings.showGlobalOverview {
                             QuickSwitcherHoverRow {
                                 store.navigateTo(.dashboard, in: session)
@@ -76,7 +77,7 @@ struct QuickSwitcherOverlay: View {
                         if !results.isEmpty {
                             if store.settings.hasAnyGlobalNavigationEntry {
                                 GlassHairlineDivider()
-                                    .padding(.vertical, 5)
+                                    .padding(.vertical, metrics.row(5))
                                     .padding(.horizontal, 8)
                             }
                             ForEach(results) { repo in
@@ -87,17 +88,17 @@ struct QuickSwitcherOverlay: View {
                                 } content: {
                                     HStack(spacing: 11) {
                                         RepoAvatarBadge(name: repo.name, accentIndex: store.accentIndex(for: repo), size: 28, cornerRadius: 7.5, imagePath: store.iconPath(for: repo))
-                                        VStack(alignment: .leading, spacing: 1.5) {
+                                        VStack(alignment: .leading, spacing: metrics.detailGap(1.5)) {
                                             HStack(spacing: 6) {
                                                 Text(repo.name)
-                                                    .font(.system(size: 13.5, weight: .semibold))
+                                                    .font(.system(size: metrics.body(13.5), weight: .semibold))
                                                     .foregroundStyle(.primary)
                                                 if repo.isLinkedWorktree {
                                                     StatusBadgePill(text: "Worktree", icon: "rectangle.stack", tint: Color(hex: 0x0EA5E9))
                                                 }
                                             }
                                             Text(repo.abbreviatedPath)
-                                                .font(.system(size: 11))
+                                                .font(.system(size: metrics.detail(11)))
                                                 .foregroundStyle(.tertiary)
                                                 .lineLimit(1)
                                         }
@@ -110,16 +111,16 @@ struct QuickSwitcherOverlay: View {
                                         }
                                     }
                                     .padding(.horizontal, 12)
-                                    .padding(.vertical, 8)
+                                    .padding(.vertical, metrics.row(8))
                                 }
                             }
                         } else {
                             Text(query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                                  ? lang.t("暂无仓库", "No repositories yet")
                                  : lang.t("没有匹配的仓库", "No matching repositories"))
-                                .font(.system(size: 12))
+                                .font(.system(size: metrics.body(12)))
                                 .foregroundStyle(.secondary)
-                                .padding(.vertical, 12)
+                                .padding(.vertical, metrics.row(12))
                         }
                     }
                     .padding(10)
@@ -154,18 +155,18 @@ struct QuickSwitcherOverlay: View {
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(tint)
             }
-            VStack(alignment: .leading, spacing: 1.5) {
+            VStack(alignment: .leading, spacing: metrics.detailGap(1.5)) {
                 Text(title)
-                    .font(.system(size: 13.5, weight: .semibold))
+                    .font(.system(size: metrics.body(13.5), weight: .semibold))
                     .foregroundStyle(.primary)
                 Text(subtitle)
-                    .font(.system(size: 11))
+                    .font(.system(size: metrics.detail(11)))
                     .foregroundStyle(.secondary)
             }
             Spacer()
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 7.5)
+        .padding(.vertical, metrics.row(7.5))
     }
 
     private func close() {

@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct HistoryView: View {
+    @Environment(\.interfaceLayout) private var metrics
     @Bindable var model: RepositoryWorkspaceModel
     var leadingInset: CGFloat = 16
     @Environment(\.colorScheme) private var scheme
@@ -9,7 +10,7 @@ struct HistoryView: View {
     @State private var hoveredInlineDropListId: UUID?
     @State private var hoveredInlineDropUnversioned = false
 
-    private let rowHeight: CGFloat = 34
+    private var rowHeight: CGFloat { metrics.historyRowHeight }
     private let laneSpacing: CGFloat = 14
 
     private enum BranchScopeOption: String, CaseIterable, Identifiable {
@@ -29,7 +30,7 @@ struct HistoryView: View {
             let historyWidth = max(1, historyGeo.size.width)
             let isCompact = WorkspaceLayoutMetrics.isHistoryCompact(for: historyWidth)
             let pillSize: GlassPillSize = isCompact ? .compact : .medium
-            let commitColWidth: CGFloat = isCompact ? 64 : 78
+            let commitColWidth: CGFloat = max(isCompact ? 64 : 78, metrics.detail(11) * 5.5)
             let authorColWidth: CGFloat = isCompact ? 82 : 110
             let dateColWidth: CGFloat = isCompact ? 64 : 84
 
@@ -119,7 +120,7 @@ struct HistoryView: View {
                                 .foregroundStyle(.secondary)
                             TextField(lang.t("搜索提交信息...", "Search commit messages..."), text: $model.historySearchQuery)
                                 .textFieldStyle(.plain)
-                                .font(.system(size: isCompact ? 11.5 : 12))
+                                .font(.system(size: metrics.body(isCompact ? 11.5 : 12)))
                                 .frame(minWidth: 72, idealWidth: isCompact ? 120 : 190, maxWidth: 230)
                                 .onSubmit {
                                     Task { await model.loadHistory(reset: true) }
@@ -142,7 +143,7 @@ struct HistoryView: View {
                         .overlay { Capsule().strokeBorder(GitXTheme.cardBorder(scheme: scheme), lineWidth: 1) }
                     }
                     .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
+                    .padding(.vertical, metrics.section(8))
 
                     GlassHairlineDivider()
 
@@ -161,9 +162,9 @@ struct HistoryView: View {
                             .frame(width: dateColWidth, alignment: .trailing)
                             .padding(.trailing, 14)
                     }
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: metrics.detail(11), weight: .semibold))
                     .foregroundStyle(.secondary)
-                    .padding(.vertical, 6)
+                    .padding(.vertical, metrics.row(6))
                     .background(GitXTheme.subtleFill(scheme: scheme).opacity(0.65))
 
                     GlassHairlineDivider()
@@ -172,12 +173,12 @@ struct HistoryView: View {
                         HStack(spacing: 6) {
                             Image(systemName: "scope")
                             Text(commit.shortHash).monospaced()
-                            Text(commit.subject).lineLimit(1)
+                            Text(commit.subject).font(.system(size: metrics.subject(11.5))).lineLimit(1)
                             Spacer(minLength: 4)
                             Text(lang.t("不在当前列表中", "Outside current list"))
                                 .foregroundStyle(.secondary)
                         }
-                        .font(.system(size: 11.5, weight: .medium))
+                        .font(.system(size: metrics.body(11.5), weight: .medium))
                         .padding(.horizontal, 12)
                         .frame(height: rowHeight)
                         .background(GitXTheme.accentColor(for: model.effectiveAccentIndex).opacity(0.12))
@@ -187,7 +188,7 @@ struct HistoryView: View {
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else if model.graphRows.isEmpty {
                         Text(lang.t("没有找到匹配的提交记录", "No matching commits found"))
-                            .font(.system(size: 12.5))
+                            .font(.system(size: metrics.body(12.5)))
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
@@ -220,9 +221,9 @@ struct HistoryView: View {
                                                 ProgressView().controlSize(.mini)
                                             }
                                             Text(lang.t("加载更多提交...", "Load More Commits..."))
-                                                .font(.system(size: 12, weight: .semibold))
+                                                .font(.system(size: metrics.body(12), weight: .semibold))
                                         }
-                                        .padding(.vertical, 10)
+                                        .padding(.vertical, metrics.row(10))
                                         .frame(maxWidth: .infinity)
                                     }
                                     .buttonStyle(.plain)
@@ -309,7 +310,7 @@ struct HistoryView: View {
                     }
                 }
                 Text(row.commit.subject)
-                    .font(.system(size: 12, weight: row.commit.refs.contains(where: { $0.kind == .head }) ? .bold : .regular))
+                    .font(.system(size: metrics.subjectSize, weight: row.commit.refs.contains(where: { $0.kind == .head }) ? .bold : .regular))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                 Spacer(minLength: 8)
@@ -317,18 +318,18 @@ struct HistoryView: View {
             .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
 
             Text(row.commit.shortHash)
-                .font(.system(size: 11, design: .monospaced))
+                .font(.system(size: metrics.detail(11), design: .monospaced))
                 .foregroundStyle(.secondary)
                 .frame(width: commitColWidth, alignment: .leading)
 
             Text(row.commit.authorName)
-                .font(.system(size: 11.5))
+                .font(.system(size: metrics.detail(11.5)))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .frame(width: authorColWidth, alignment: .leading)
 
             Text(model.relativeDate(for: row.commit))
-                .font(.system(size: 11))
+                .font(.system(size: metrics.detail(11)))
                 .foregroundStyle(.tertiary)
                 .lineLimit(1)
                 .frame(width: dateColWidth, alignment: .trailing)
@@ -505,7 +506,7 @@ struct HistoryView: View {
             HStack(spacing: 6) {
                 StatusBadgePill(text: lang.t("工作区", "Workspace"), icon: "pencil.line", tint: Color(hex: 0xF06A4E), filled: true)
                 Text(lang.t("未提交改动", "Uncommitted Changes"))
-                    .font(.system(size: 12, weight: .bold))
+                    .font(.system(size: metrics.subjectSize, weight: .bold))
                     .foregroundStyle(.primary)
                 if model.changesViewMode == .changelists {
                     if model.modifiedChangesCount > 0 {
@@ -539,18 +540,18 @@ struct HistoryView: View {
             .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
 
             Text("WIP")
-                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                .font(.system(size: metrics.detail(11), weight: .semibold, design: .monospaced))
                 .foregroundStyle(Color(hex: 0xF06A4E))
                 .frame(width: commitColWidth, alignment: .leading)
 
             Text(lang.t("当前本地", "Local"))
-                .font(.system(size: 11.5))
+                .font(.system(size: metrics.detail(11.5)))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .frame(width: authorColWidth, alignment: .leading)
 
             Text(lang.t("实时", "Live"))
-                .font(.system(size: 11, weight: .medium))
+                .font(.system(size: metrics.detail(11), weight: .medium))
                 .foregroundStyle(Color(hex: 0xF06A4E))
                 .lineLimit(1)
                 .frame(width: dateColWidth, alignment: .trailing)
@@ -571,7 +572,7 @@ struct HistoryView: View {
     }
 
     private func emptyDetailPane(_ placeholder: HistoryDetailPlaceholder) -> some View {
-        VStack(spacing: 12) {
+        VStack(spacing: metrics.section(12)) {
             switch placeholder {
             case .loading:
                 ProgressView(lang.t("正在加载提交历史...", "Loading commit history..."))
@@ -591,7 +592,7 @@ struct HistoryView: View {
                 .buttonStyle(GlassSecondaryButtonStyle(size: .medium))
             }
         }
-        .font(.system(size: 12.5))
+        .font(.system(size: metrics.body(12.5)))
         .foregroundStyle(.secondary)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .glassCard(cornerRadius: 16, padding: 12)
@@ -608,7 +609,7 @@ struct HistoryView: View {
             accentColor: GitXTheme.accentColor(for: model.effectiveAccentIndex)
         ) {
             // Left: Inline Uncommitted, Inline Two-Commit Compare, OR Commit Metadata + Changed Files
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: metrics.section(10)) {
                 if model.isSelectingUncommittedInHistory {
                     inlineUncommittedPane
                 } else if model.isComparingTwoCommits,
@@ -616,29 +617,29 @@ struct HistoryView: View {
                           let targetCommit = model.comparedCommitTarget {
                     inlineTwoCommitComparePane(base: baseCommit, target: targetCommit)
                 } else if let commit = model.selectedCommit {
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: metrics.detailGap(4)) {
                         Text(commit.subject)
-                            .font(.system(size: 13.5, weight: .bold))
+                            .font(.system(size: metrics.title(13.5), weight: .bold))
                             .lineLimit(2)
                         HStack(spacing: 8) {
                             Text(commit.shortHash)
-                                .font(.system(size: 10.5, design: .monospaced))
+                                .font(.system(size: metrics.detail(10.5), design: .monospaced))
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
                                 .background(GitXTheme.subtleFill(scheme: scheme), in: Capsule())
                             Text(commit.authorName)
-                                .font(.system(size: 11, weight: .medium))
+                                .font(.system(size: metrics.detail(11), weight: .medium))
                                 .foregroundStyle(.secondary)
                             Text(DateDisplay.compactDateTimeString(from: commit.authorDate, language: lang))
-                                .font(.system(size: 10.5))
+                                .font(.system(size: metrics.detail(10.5)))
                                 .foregroundStyle(.tertiary)
                         }
                         if !commit.body.isEmpty {
                             Text(commit.body)
-                                .font(.system(size: 11.5))
+                                .font(.system(size: metrics.detail(11.5)))
                                 .foregroundStyle(.secondary)
                                 .lineLimit(4)
-                                .padding(.top, 2)
+                                .padding(.top, metrics.detailGap(2))
                         }
                     }
 
@@ -663,7 +664,7 @@ struct HistoryView: View {
 
                     if model.commitDetailFilesTab == .changedFiles {
                         ScrollView {
-                            LazyVStack(spacing: 2) {
+                            LazyVStack(spacing: metrics.row(2)) {
                                 ForEach(model.selectedCommitFiles) { file in
                                     let isSelected = model.selectedCommitFilePath == file.path
                                     HStack(spacing: 6) {
@@ -672,23 +673,23 @@ struct HistoryView: View {
                                             .foregroundStyle(file.status == "A" ? Color(hex: 0x10B981) : (file.status == "D" ? Color(hex: 0xEF4444) : Color(hex: 0xF59E0B)))
                                             .frame(width: 14)
                                         Text(file.path)
-                                            .font(.system(size: 11.5))
+                                            .font(.system(size: metrics.body(11.5)))
                                             .lineLimit(1)
                                             .truncationMode(.middle)
                                         Spacer()
                                         if file.additions > 0 {
                                             Text("+\(file.additions)")
-                                                .font(.system(size: 10, design: .monospaced))
+                                                .font(.system(size: metrics.detail(10), design: .monospaced))
                                                 .foregroundStyle(Color(hex: 0x10B981))
                                         }
                                         if file.deletions > 0 {
                                             Text("-\(file.deletions)")
-                                                .font(.system(size: 10, design: .monospaced))
+                                                .font(.system(size: metrics.detail(10), design: .monospaced))
                                                 .foregroundStyle(Color(hex: 0xEF4444))
                                         }
                                     }
                                     .padding(.horizontal, 8)
-                                    .padding(.vertical, 5)
+                                    .padding(.vertical, metrics.row(5))
                                     .background(isSelected ? GitXTheme.accentColor(for: model.effectiveAccentIndex).opacity(0.14) : Color.clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                                     .contentShape(Rectangle())
                                     .onTapGesture {
@@ -848,11 +849,11 @@ struct HistoryView: View {
         let isChangeListMode = model.changesViewMode == .changelists
         let repoAccent = GitXTheme.accentColor(for: model.effectiveAccentIndex)
 
-        return VStack(alignment: .leading, spacing: 8) {
-            VStack(spacing: 7) {
+        return VStack(alignment: .leading, spacing: metrics.section(8)) {
+            VStack(spacing: metrics.section(7)) {
                 HStack(spacing: 6) {
                     Text(lang.t("未提交改动 (\(model.changes.count))", "Uncommitted Changes (\(model.changes.count))"))
-                        .font(.system(size: 12.5, weight: .bold))
+                        .font(.system(size: metrics.title(12.5), weight: .bold))
                         .lineLimit(1)
 
                     Spacer(minLength: 4)
@@ -1004,7 +1005,7 @@ struct HistoryView: View {
                     : lang.t("快捷提交摘要...", "Quick commit summary...")
                 TextField(placeholder, text: $model.commitSummary)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 12))
+                    .font(.system(size: metrics.body(12)))
                     .padding(.horizontal, 10)
                     .frame(height: 30)
                     .glassFieldSurface(cornerRadius: 8)
@@ -1037,7 +1038,7 @@ struct HistoryView: View {
             }
         }()
 
-        return VStack(alignment: .leading, spacing: 2) {
+        return VStack(alignment: .leading, spacing: metrics.row(2)) {
             HStack(spacing: 5) {
                 Button {
                     withAnimation(.easeOut(duration: 0.14)) {
@@ -1074,7 +1075,7 @@ struct HistoryView: View {
                     .frame(width: 7, height: 7)
 
                 Text(displayName)
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: metrics.title(11), weight: .semibold))
                     .lineLimit(1)
 
                 Text(lang.t("\(section.allActiveFiles.count) 个文件", "\(section.allActiveFiles.count) file(s)"))
@@ -1156,7 +1157,7 @@ struct HistoryView: View {
                 .fixedSize()
             }
             .padding(.horizontal, 6)
-            .padding(.vertical, 3.5)
+            .padding(.vertical, metrics.row(3.5))
 
             if !list.isCollapsed {
                 if section.files.isEmpty {
@@ -1173,10 +1174,10 @@ struct HistoryView: View {
                         return lang.t("拖入文件归类到此列表", "Drag files here")
                     }()
                     Text(emptyText)
-                        .font(.system(size: 10.5))
+                        .font(.system(size: metrics.detail(10.5)))
                         .foregroundStyle(.tertiary)
                         .padding(.leading, 24)
-                        .padding(.vertical, 3)
+                        .padding(.vertical, metrics.row(3))
                 } else if model.useTreeView {
                     ForEach(section.treeRows) { row in
                         if row.isDirectory {
@@ -1204,7 +1205,7 @@ struct HistoryView: View {
                 }
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, metrics.row(4))
         .background(
             RoundedRectangle(cornerRadius: 9, style: .continuous)
                 .fill(isDropTargeted ? accent.opacity(scheme == .dark ? 0.14 : 0.08) : GitXTheme.subtleFill(scheme: scheme).opacity(0.5))
@@ -1269,16 +1270,16 @@ struct HistoryView: View {
                 .frame(width: 15.5, height: 15.5)
                 .background(kindColor, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
 
-            HStack(spacing: 5) {
+            HStack(spacing: metrics.detailGap(5)) {
                 Text(file.fileName)
-                    .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
+                    .font(.system(size: metrics.body(11.5), weight: isSelected ? .semibold : .medium))
                     .foregroundStyle(GitXTheme.changeFileNameColor(kind, scheme: scheme, isProtected: list.isExcludedFromCommit))
                     .strikethrough(kind == .deleted)
                     .lineLimit(1)
                     .layoutPriority(1)
                 if showDirectory && !file.directoryPath.isEmpty {
                     Text(file.directoryPath)
-                        .font(.system(size: 10))
+                        .font(.system(size: metrics.detail(10)))
                         .foregroundStyle(.tertiary)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -1288,7 +1289,7 @@ struct HistoryView: View {
         }
         .padding(.leading, 16 + indent)
         .padding(.trailing, 6)
-        .padding(.vertical, 3.5)
+        .padding(.vertical, metrics.row(3.5))
         .background(isSelected ? GitXTheme.accentColor(for: model.effectiveAccentIndex).opacity(0.14) : Color.clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
         .contentShape(Rectangle())
         .onTapGesture {
@@ -1357,7 +1358,7 @@ struct HistoryView: View {
             }
         }()
 
-        return VStack(alignment: .leading, spacing: 2) {
+        return VStack(alignment: .leading, spacing: metrics.row(2)) {
             HStack(spacing: 5) {
                 Button {
                     withAnimation(.easeOut(duration: 0.14)) {
@@ -1387,7 +1388,7 @@ struct HistoryView: View {
                     .frame(width: 7, height: 7)
 
                 Text(lang.t("新增 / 未跟踪", "New / Unversioned"))
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: metrics.title(11), weight: .semibold))
                     .lineLimit(1)
 
                 Text(lang.t("\(model.allUnversionedFiles.count) 个文件", "\(model.allUnversionedFiles.count) file(s)"))
@@ -1400,15 +1401,15 @@ struct HistoryView: View {
                 Spacer(minLength: 4)
             }
             .padding(.horizontal, 6)
-            .padding(.vertical, 3.5)
+            .padding(.vertical, metrics.row(3.5))
 
             if !model.isUnversionedCollapsed {
                 if model.allUnversionedFiles.isEmpty {
                     Text(lang.t("拖入未跟踪文件", "Drop untracked files here"))
-                        .font(.system(size: 10.5))
+                        .font(.system(size: metrics.detail(10.5)))
                         .foregroundStyle(.tertiary)
                         .padding(.leading, 24)
-                        .padding(.vertical, 3)
+                        .padding(.vertical, metrics.row(3))
                 } else if model.useTreeView {
                     ForEach(model.unversionedTreeRows) { row in
                         if row.isDirectory {
@@ -1435,7 +1436,7 @@ struct HistoryView: View {
                 }
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, metrics.row(4))
         .background(
             RoundedRectangle(cornerRadius: 9, style: .continuous)
                 .fill(hoveredInlineDropUnversioned ? accent.opacity(scheme == .dark ? 0.14 : 0.08) : GitXTheme.subtleFill(scheme: scheme).opacity(0.5))
@@ -1511,7 +1512,7 @@ struct HistoryView: View {
                 .foregroundStyle(accent.opacity(0.85))
 
             Text(row.name)
-                .font(.system(size: 11.5, weight: .medium))
+                .font(.system(size: metrics.body(11.5), weight: .medium))
                 .foregroundStyle(isProtected ? .secondary : .primary)
                 .lineLimit(1)
 
@@ -1523,7 +1524,7 @@ struct HistoryView: View {
         }
         .padding(.leading, CGFloat(row.depth * 13 + 12))
         .padding(.trailing, 6)
-        .padding(.vertical, 2.5)
+        .padding(.vertical, metrics.row(2.5))
         .contentShape(Rectangle())
         .onTapGesture {
             withAnimation(.easeOut(duration: 0.14)) {
@@ -1587,15 +1588,15 @@ struct HistoryView: View {
                 .frame(width: 15.5, height: 15.5)
                 .background(accent, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
 
-            HStack(spacing: 5) {
+            HStack(spacing: metrics.detailGap(5)) {
                 Text(file.fileName)
-                    .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
+                    .font(.system(size: metrics.body(11.5), weight: isSelected ? .semibold : .medium))
                     .foregroundStyle(GitXTheme.changeFileNameColor(.untracked, scheme: scheme))
                     .lineLimit(1)
                     .layoutPriority(1)
                 if showDirectory && !file.directoryPath.isEmpty {
                     Text(file.directoryPath)
-                        .font(.system(size: 10))
+                        .font(.system(size: metrics.detail(10)))
                         .foregroundStyle(.tertiary)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -1605,7 +1606,7 @@ struct HistoryView: View {
         }
         .padding(.leading, 16 + indent)
         .padding(.trailing, 6)
-        .padding(.vertical, 3.5)
+        .padding(.vertical, metrics.row(3.5))
         .background(isSelected ? GitXTheme.accentColor(for: model.effectiveAccentIndex).opacity(0.14) : Color.clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
         .contentShape(Rectangle())
         .onTapGesture {
@@ -1686,16 +1687,16 @@ struct HistoryView: View {
                 .frame(width: 15.5, height: 15.5)
                 .background(kindColor, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
 
-            HStack(spacing: 5) {
+            HStack(spacing: metrics.detailGap(5)) {
                 Text(file.fileName)
-                    .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
+                    .font(.system(size: metrics.body(11.5), weight: isSelected ? .semibold : .medium))
                     .foregroundStyle(GitXTheme.changeFileNameColor(kind, scheme: scheme))
                     .strikethrough(kind == .deleted)
                     .lineLimit(1)
                     .layoutPriority(1)
                 if showDirectory && !file.directoryPath.isEmpty {
                     Text(file.directoryPath)
-                        .font(.system(size: 10))
+                        .font(.system(size: metrics.detail(10)))
                         .foregroundStyle(.tertiary)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -1708,7 +1709,7 @@ struct HistoryView: View {
         }
         .padding(.leading, 6 + indent)
         .padding(.trailing, 6)
-        .padding(.vertical, 4)
+        .padding(.vertical, metrics.row(4))
         .background(isSelected ? Color(hex: 0xF06A4E).opacity(0.14) : Color.clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
         .contentShape(Rectangle())
         .onTapGesture {
@@ -1738,7 +1739,7 @@ struct HistoryView: View {
 
     private func commitFileTreePane(for commit: GitCommit) -> some View {
         let accent = GitXTheme.accentColor(for: model.effectiveAccentIndex)
-        return VStack(alignment: .leading, spacing: 6) {
+        return VStack(alignment: .leading, spacing: metrics.section(6)) {
             HStack(spacing: 6) {
                 HStack(spacing: 5) {
                     Image(systemName: "magnifyingglass")
@@ -1746,7 +1747,7 @@ struct HistoryView: View {
                         .foregroundStyle(.secondary)
                     TextField(lang.t("搜索仓库文件...", "Filter repo files..."), text: $model.commitTreeFilterText)
                         .textFieldStyle(.plain)
-                        .font(.system(size: 11.5))
+                        .font(.system(size: metrics.body(11.5)))
                     if !model.commitTreeFilterText.isEmpty {
                         Button {
                             model.commitTreeFilterText = ""
@@ -1786,17 +1787,17 @@ struct HistoryView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if model.commitTreeRows.isEmpty {
                 Text(lang.t("没有匹配的文件", "No matching files"))
-                    .font(.system(size: 11.5))
+                    .font(.system(size: metrics.body(11.5)))
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 Text(lang.t("共 \(model.commitTreeEntries.count) 个文件 · \(commit.shortHash)", "\(model.commitTreeEntries.count) file(s) · \(commit.shortHash)"))
-                    .font(.system(size: 10))
+                    .font(.system(size: metrics.detail(10)))
                     .foregroundStyle(.tertiary)
                     .padding(.horizontal, 2)
 
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 1.5) {
+                    LazyVStack(alignment: .leading, spacing: metrics.row(1.5)) {
                         ForEach(model.commitTreeRows) { row in
                             if row.isDirectory {
                                 HStack(spacing: 5) {
@@ -1808,7 +1809,7 @@ struct HistoryView: View {
                                         .font(.system(size: 10.5))
                                         .foregroundStyle(accent.opacity(0.8))
                                     Text(row.name)
-                                        .font(.system(size: 11.5, weight: .medium))
+                                        .font(.system(size: metrics.body(11.5), weight: .medium))
                                         .lineLimit(1)
                                     Text("\(row.fileCount)")
                                         .font(.system(size: 9.5, design: .rounded))
@@ -1817,7 +1818,7 @@ struct HistoryView: View {
                                 }
                                 .padding(.leading, CGFloat(row.depth * 13 + 4))
                                 .padding(.trailing, 6)
-                                .padding(.vertical, 3.5)
+                                .padding(.vertical, metrics.row(3.5))
                                 .contentShape(Rectangle())
                                 .onTapGesture {
                                     withAnimation(.easeOut(duration: 0.12)) {
@@ -1832,19 +1833,19 @@ struct HistoryView: View {
                                         .foregroundStyle(isSelected ? accent : .secondary)
                                         .frame(width: 12)
                                     Text(row.name)
-                                        .font(.system(size: 11.5, weight: isSelected ? .semibold : .regular))
+                                        .font(.system(size: metrics.body(11.5), weight: isSelected ? .semibold : .regular))
                                         .lineLimit(1)
                                         .truncationMode(.middle)
                                     Spacer(minLength: 4)
                                     if !entry.formattedSize.isEmpty {
                                         Text(entry.formattedSize)
-                                            .font(.system(size: 9.5, design: .monospaced))
+                                            .font(.system(size: metrics.detail(9.5), design: .monospaced))
                                             .foregroundStyle(.tertiary)
                                     }
                                 }
                                 .padding(.leading, CGFloat(row.depth * 13 + 16))
                                 .padding(.trailing, 6)
-                                .padding(.vertical, 3.5)
+                                .padding(.vertical, metrics.row(3.5))
                                 .background(
                                     isSelected ? accent.opacity(0.14) : Color.clear,
                                     in: RoundedRectangle(cornerRadius: 6, style: .continuous)
@@ -1889,13 +1890,13 @@ struct HistoryView: View {
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.secondary)
                     Text(entry.path)
-                        .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+                        .font(.system(size: metrics.body(11.5), weight: .semibold, design: .monospaced))
                         .lineLimit(1)
                         .truncationMode(.middle)
                     StatusBadgePill(text: commit.shortHash, tint: accent)
                     if !entry.formattedSize.isEmpty {
                         Text(entry.formattedSize)
-                            .font(.system(size: 10.5, design: .monospaced))
+                            .font(.system(size: metrics.detail(10.5), design: .monospaced))
                             .foregroundStyle(.tertiary)
                     }
 
@@ -1973,7 +1974,7 @@ struct HistoryView: View {
                     }
                 }
                 .padding(.horizontal, 12)
-                .padding(.vertical, 9)
+                .padding(.vertical, metrics.section(9))
 
                 GlassHairlineDivider()
 
@@ -2005,10 +2006,10 @@ struct HistoryView: View {
                         .font(.system(size: 28))
                         .foregroundStyle(.tertiary)
                     Text(lang.t("从左侧完整文件树选择任意文件", "Select any file from the repository tree"))
-                        .font(.system(size: 12.5))
+                        .font(.system(size: metrics.body(12.5)))
                         .foregroundStyle(.secondary)
                     Text(lang.t("无需切换分支即可预览源码、对比当前工作区、导出或单文件恢复", "Preview source, diff against working tree, export, or restore without switching branches"))
-                        .font(.system(size: 11.5))
+                        .font(.system(size: metrics.detail(11.5)))
                         .foregroundStyle(.tertiary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -2025,13 +2026,13 @@ struct HistoryView: View {
             ? allFiles
             : allFiles.filter { $0.path.lowercased().contains(trimmed) || ($0.oldPath?.lowercased().contains(trimmed) ?? false) }
 
-        return VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: .leading, spacing: metrics.section(8)) {
             HStack(spacing: 6) {
                 Image(systemName: "arrow.left.arrow.right")
                     .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(accent)
                 Text(lang.t("双提交对比", "Commit Comparison"))
-                    .font(.system(size: 12.5, weight: .bold))
+                    .font(.system(size: metrics.title(12.5), weight: .bold))
                 Spacer(minLength: 4)
                 GlassCircleIconButton(
                     symbol: "arrow.left.arrow.right",
@@ -2059,22 +2060,22 @@ struct HistoryView: View {
                 }
             }
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: metrics.detailGap(4)) {
                 HStack(spacing: 6) {
                     StatusBadgePill(text: lang.t("基准", "Base"), tint: Color(hex: 0x8B5CF6), filled: true)
                     Text(base.shortHash)
-                        .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                        .font(.system(size: metrics.detail(10.5), weight: .semibold, design: .monospaced))
                     Text(base.subject)
-                        .font(.system(size: 11))
+                        .font(.system(size: metrics.body(11)))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
                 HStack(spacing: 6) {
                     StatusBadgePill(text: lang.t("对比", "Target"), tint: accent, filled: true)
                     Text(target.shortHash)
-                        .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                        .font(.system(size: metrics.detail(10.5), weight: .semibold, design: .monospaced))
                     Text(target.subject)
-                        .font(.system(size: 11))
+                        .font(.system(size: metrics.body(11)))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
@@ -2101,7 +2102,7 @@ struct HistoryView: View {
                     .foregroundStyle(.secondary)
                 TextField(lang.t("过滤差异文件...", "Filter changed files..."), text: $model.inlineCompareFilterText)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 11.5))
+                    .font(.system(size: metrics.body(11.5)))
                 if !model.inlineCompareFilterText.isEmpty {
                     Button {
                         model.inlineCompareFilterText = ""
@@ -2126,12 +2127,12 @@ struct HistoryView: View {
                 Text(allFiles.isEmpty
                      ? lang.t("这两次提交之间没有代码差异", "No differences between these commits")
                      : lang.t("没有匹配的文件", "No matching files"))
-                    .font(.system(size: 11.5))
+                    .font(.system(size: metrics.body(11.5)))
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
-                    LazyVStack(spacing: 2) {
+                    LazyVStack(spacing: metrics.row(2)) {
                         ForEach(filtered) { file in
                             let isSelected = model.inlineCompareSelectedFile?.id == file.id
                             let statusColor: Color = {
@@ -2148,7 +2149,7 @@ struct HistoryView: View {
                                     .foregroundStyle(statusColor)
                                     .frame(width: 14)
                                 Text(file.path)
-                                    .font(.system(size: 11.5))
+                                    .font(.system(size: metrics.body(11.5)))
                                     .lineLimit(1)
                                     .truncationMode(.middle)
                                 Spacer(minLength: 4)
@@ -2159,18 +2160,18 @@ struct HistoryView: View {
                                 } else {
                                     if file.additions > 0 {
                                         Text("+\(file.additions)")
-                                            .font(.system(size: 10, design: .monospaced))
+                                            .font(.system(size: metrics.detail(10), design: .monospaced))
                                             .foregroundStyle(Color(hex: 0x10B981))
                                     }
                                     if file.deletions > 0 {
                                         Text("-\(file.deletions)")
-                                            .font(.system(size: 10, design: .monospaced))
+                                            .font(.system(size: metrics.detail(10), design: .monospaced))
                                             .foregroundStyle(Color(hex: 0xEF4444))
                                     }
                                 }
                             }
                             .padding(.horizontal, 8)
-                            .padding(.vertical, 5)
+                            .padding(.vertical, metrics.row(5))
                             .background(isSelected ? accent.opacity(0.14) : Color.clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                             .contentShape(Rectangle())
                             .onTapGesture {

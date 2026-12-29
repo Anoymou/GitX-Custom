@@ -305,13 +305,14 @@ private struct WindowAccessor: NSViewRepresentable {
 }
 
 private struct EmptyWorkspaceWelcomeView: View {
+    @Environment(\.interfaceLayout) private var metrics
     let session: WindowSession
     @Environment(AppStore.self) private var store
     @Environment(\.appLanguage) private var lang
 
     var body: some View {
         let hasRepositories = !store.topLevelRepositories.isEmpty
-        VStack(spacing: 16) {
+        VStack(spacing: metrics.section(16)) {
             ZStack {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .fill(GitXTheme.accentGradient(for: 1))
@@ -321,17 +322,17 @@ private struct EmptyWorkspaceWelcomeView: View {
                     .foregroundStyle(.white)
             }
 
-            VStack(spacing: 6) {
+            VStack(spacing: metrics.detailGap(6)) {
                 Text(hasRepositories
                      ? lang.t("选择一个仓库开始工作", "Select a Repository to Begin")
                      : lang.t("欢迎使用 GitX", "Welcome to GitX"))
-                    .font(.system(size: 19, weight: .bold, design: .rounded))
+                    .font(.system(size: metrics.title(19), weight: .bold, design: .rounded))
                     .foregroundStyle(.primary)
 
                 Text(hasRepositories
                      ? lang.t("从左侧栏打开已添加的仓库，或添加一个新的本地仓库。", "Open an existing repository from the sidebar, or add a new local repository.")
                      : lang.t("添加本地 Git 仓库、从 URL 克隆，或扫描本地文件夹即可开始。", "Add a local Git repository, clone from URL, or scan a folder to get started."))
-                    .font(.system(size: 13))
+                    .font(.system(size: metrics.detail(13)))
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 400)
@@ -380,7 +381,7 @@ private struct EmptyWorkspaceWelcomeView: View {
 
             if hasRepositories {
                 Text(lang.t("提示：按 ⌘K 可快速切换仓库", "Tip: Press ⌘K to quickly switch repositories"))
-                    .font(.system(size: 11.5))
+                    .font(.system(size: metrics.detail(11.5)))
                     .foregroundStyle(.tertiary)
                     .padding(.top, 2)
             }

@@ -978,6 +978,7 @@ struct FloatingGlassDock: View {
 // MARK: - GradientHeroBanner & KPI Tile
 
 struct HeroKPITile: View {
+    @Environment(\.interfaceLayout) private var metrics
     let title: String
     let value: String
     let subtitle: String?
@@ -989,25 +990,25 @@ struct HeroKPITile: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: metrics.detailGap(4)) {
             Text(title)
-                .font(.system(size: 11.5, weight: .medium))
+                .font(.system(size: metrics.body(11.5), weight: .medium))
                 .foregroundStyle(Color.white.opacity(0.82))
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(value)
-                    .font(.system(size: 24, weight: .bold, design: .rounded))
+                    .font(.system(size: metrics.title(24), weight: .bold, design: .rounded))
                     .foregroundStyle(Color.white)
                     .contentTransition(.numericText())
                 if let subtitle {
                     Text(subtitle)
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(size: metrics.detail(11), weight: .medium))
                         .foregroundStyle(Color.white.opacity(0.75))
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 14)
-        .padding(.vertical, 11)
+        .padding(.vertical, metrics.row(11))
         .background {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(Color.white.opacity(0.18))
@@ -1020,6 +1021,7 @@ struct HeroKPITile: View {
 }
 
 struct GradientHeroBanner<HeaderAccessory: View, Content: View>: View {
+    @Environment(\.interfaceLayout) private var metrics
     let accentIndex: Int
     var cornerRadius: CGFloat = 22
     @ViewBuilder let headerAccessory: HeaderAccessory
@@ -1027,7 +1029,7 @@ struct GradientHeroBanner<HeaderAccessory: View, Content: View>: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: metrics.section(14)) {
             headerAccessory
             content
         }

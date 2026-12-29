@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ChangesView: View {
+    @Environment(\.interfaceLayout) private var metrics
     @Bindable var model: RepositoryWorkspaceModel
     var leadingInset: CGFloat = 16
     @Environment(\.colorScheme) private var scheme
@@ -23,9 +24,9 @@ struct ChangesView: View {
             accentColor: GitXTheme.accentColor(for: model.effectiveAccentIndex)
         ) {
             // Left: Integrated Changes Card (mode switcher + filter + file lists) + isolated Commit Composer
-            VStack(spacing: 12) {
+            VStack(spacing: metrics.section(12)) {
                 VStack(spacing: 0) {
-                    VStack(spacing: 8) {
+                    VStack(spacing: metrics.section(8)) {
                         GlassPillSegmentedControl(
                             options: ChangesViewMode.allCases,
                             selection: Binding(
@@ -49,7 +50,7 @@ struct ChangesView: View {
                                     .foregroundStyle(.secondary)
                                 TextField(lang.t("过滤文件...", "Filter files..."), text: $model.fileFilterText)
                                     .textFieldStyle(.plain)
-                                    .font(.system(size: 11.5))
+                                    .font(.system(size: metrics.body(11.5)))
                             }
                             .padding(.horizontal, 9)
                             .frame(height: 28)
@@ -113,7 +114,7 @@ struct ChangesView: View {
                     GeometryReader { scrollGeo in
                         ScrollView {
                             VStack(alignment: .leading, spacing: 0) {
-                                LazyVStack(alignment: .leading, spacing: 8) {
+                                LazyVStack(alignment: .leading, spacing: metrics.section(8)) {
                                     if isChangeListMode {
                                         ForEach(model.changeListSections) { section in
                                             changeListCard(section)
@@ -217,12 +218,12 @@ struct ChangesView: View {
                         )
                     }
                 } else {
-                    VStack(spacing: 10) {
+                    VStack(spacing: metrics.section(10)) {
                         Image(systemName: "checkmark.seal.fill")
                             .font(.system(size: 36))
                             .foregroundStyle(Color(hex: 0x10B981).opacity(0.7))
                         Text(model.changes.isEmpty ? lang.t("工作区非常干净", "Working Tree Is Clean") : lang.t("在左侧选择文件查看 Diff", "Select a file on the left to view diff"))
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.system(size: metrics.title(14), weight: .semibold))
                         Text(
                             model.changes.isEmpty
                                 ? lang.t("当前没有未提交的本地修改", "No uncommitted local changes")
@@ -230,7 +231,7 @@ struct ChangesView: View {
                                     ? lang.t("可拖拽文件在不同变更列表间归类，勾选后直接提交", "Drag files between changelists and check to commit")
                                     : lang.t("支持统一/左右分栏对比，并按代码块或选中行暂存、取消暂存或回滚", "Compare unified or side-by-side, and stage, unstage, or discard hunks or selected lines"))
                         )
-                        .font(.system(size: 12))
+                        .font(.system(size: metrics.detail(12)))
                         .foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -409,7 +410,7 @@ struct ChangesView: View {
         let checkState = model.checkState(for: section)
         let displayName = list.displayName(in: lang)
 
-        return VStack(alignment: .leading, spacing: 6) {
+        return VStack(alignment: .leading, spacing: metrics.section(6)) {
             HStack(spacing: 6) {
                 Button {
                     withAnimation(.easeOut(duration: 0.16)) {
@@ -448,12 +449,12 @@ struct ChangesView: View {
                     .frame(width: 7, height: 7)
 
                 Text(displayName)
-                    .font(.system(size: 11.5, weight: .semibold))
+                    .font(.system(size: metrics.title(11.5), weight: .semibold))
                     .lineLimit(1)
                     .truncationMode(.tail)
 
                 Text(lang.t("\(section.files.count) 个文件", "\(section.files.count) file(s)"))
-                    .font(.system(size: 10, weight: .semibold, design: .rounded))
+                    .font(.system(size: metrics.detail(10), weight: .semibold, design: .rounded))
                     .foregroundStyle(accent)
                     .padding(.horizontal, 6.5)
                     .padding(.vertical, 1.5)
@@ -526,17 +527,17 @@ struct ChangesView: View {
                         return lang.t("拖入文件以归类到此变更列表", "Drag files here to group them")
                     }()
                     Text(emptyText)
-                        .font(.system(size: 11))
+                        .font(.system(size: metrics.detail(11)))
                         .foregroundStyle(.tertiary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 10)
-                        .padding(.vertical, 8)
+                        .padding(.vertical, metrics.row(8))
                         .contentShape(Rectangle())
                         .glassContextMenu {
                             changeListMenuContent(for: section)
                         }
                 } else if model.useTreeView {
-                    LazyVStack(alignment: .leading, spacing: 2) {
+                    LazyVStack(alignment: .leading, spacing: metrics.row(2)) {
                         ForEach(section.treeRows) { row in
                             if row.isDirectory {
                                 treeDirectoryRow(
@@ -553,7 +554,7 @@ struct ChangesView: View {
                         }
                     }
                 } else {
-                    LazyVStack(spacing: 2) {
+                    LazyVStack(spacing: metrics.row(2)) {
                         ForEach(section.files) { file in
                             changeListFileRow(file, in: list)
                         }
@@ -840,7 +841,7 @@ struct ChangesView: View {
         let accent = GitXTheme.changeKindColor(.untracked, scheme: scheme)
         let checkState = model.unversionedCheckState()
 
-        return VStack(alignment: .leading, spacing: 6) {
+        return VStack(alignment: .leading, spacing: metrics.section(6)) {
             HStack(spacing: 6) {
                 Button {
                     withAnimation(.easeOut(duration: 0.16)) {
@@ -871,11 +872,11 @@ struct ChangesView: View {
                     .frame(width: 7, height: 7)
 
                 Text(lang.t("新增 / 未跟踪", "New / Unversioned"))
-                    .font(.system(size: 11.5, weight: .semibold))
+                    .font(.system(size: metrics.title(11.5), weight: .semibold))
                     .lineLimit(1)
 
                 Text(lang.t("\(model.unversionedFiles.count) 个文件", "\(model.unversionedFiles.count) file(s)"))
-                    .font(.system(size: 10, weight: .semibold, design: .rounded))
+                    .font(.system(size: metrics.detail(10), weight: .semibold, design: .rounded))
                     .foregroundStyle(accent)
                     .padding(.horizontal, 6.5)
                     .padding(.vertical, 1.5)
@@ -912,13 +913,13 @@ struct ChangesView: View {
                     Text(model.allUnversionedFiles.isEmpty
                          ? lang.t("可将未跟踪文件拖回此处", "Drop untracked files here")
                          : lang.t("无匹配筛选条件的文件", "No files match filter"))
-                        .font(.system(size: 11))
+                        .font(.system(size: metrics.detail(11)))
                         .foregroundStyle(.tertiary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 10)
-                        .padding(.vertical, 8)
+                        .padding(.vertical, metrics.row(8))
                 } else if model.useTreeView {
-                    LazyVStack(alignment: .leading, spacing: 2) {
+                    LazyVStack(alignment: .leading, spacing: metrics.row(2)) {
                         ForEach(model.unversionedTreeRows) { row in
                             if row.isDirectory {
                                 treeDirectoryRow(
@@ -935,7 +936,7 @@ struct ChangesView: View {
                         }
                     }
                 } else {
-                    LazyVStack(spacing: 2) {
+                    LazyVStack(spacing: metrics.row(2)) {
                         ForEach(model.unversionedFiles) { file in
                             unversionedFileRow(file)
                         }
@@ -1205,19 +1206,19 @@ struct ChangesView: View {
                 .foregroundStyle(accent.opacity(0.85))
 
             Text(row.name)
-                .font(.system(size: 12, weight: .medium))
+                .font(.system(size: metrics.body(12), weight: .medium))
                 .foregroundStyle(isProtected ? .secondary : .primary)
                 .lineLimit(1)
 
             Text("\(row.descendantFilePaths.count)")
-                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                .font(.system(size: metrics.detail(10), weight: .semibold, design: .rounded))
                 .foregroundStyle(.tertiary)
 
             Spacer(minLength: 4)
         }
         .padding(.leading, CGFloat(row.depth * 14 + 4))
         .padding(.trailing, 6)
-        .padding(.vertical, 3.5)
+        .padding(.vertical, metrics.row(3.5))
         .contentShape(Rectangle())
         .onTapGesture {
             withAnimation(.easeOut(duration: 0.14)) {
@@ -1316,14 +1317,14 @@ struct ChangesView: View {
         bulkAction: @escaping () -> Void,
         showsStageMenu: Bool = false
     ) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: metrics.section(6)) {
             HStack {
                 HStack(spacing: 5) {
                     Circle().fill(accent).frame(width: 7, height: 7)
                     Text(title)
-                        .font(.system(size: 11.5, weight: .semibold))
+                        .font(.system(size: metrics.title(11.5), weight: .semibold))
                     Text("\(files.count)")
-                        .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                        .font(.system(size: metrics.detail(10.5), weight: .bold, design: .rounded))
                         .foregroundStyle(accent)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 1)
@@ -1351,13 +1352,13 @@ struct ChangesView: View {
 
             if files.isEmpty {
                 Text(staged ? lang.t("暂无已暂存文件", "No staged files") : lang.t("没有未暂存改动", "No unstaged changes"))
-                    .font(.system(size: 11))
+                    .font(.system(size: metrics.detail(11)))
                     .foregroundStyle(.tertiary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 10)
-                    .padding(.vertical, 8)
+                    .padding(.vertical, metrics.row(8))
             } else if model.useTreeView {
-                LazyVStack(alignment: .leading, spacing: 2) {
+                LazyVStack(alignment: .leading, spacing: metrics.row(2)) {
                     ForEach(treeRows) { row in
                         if row.isDirectory {
                             treeDirectoryRow(
@@ -1374,7 +1375,7 @@ struct ChangesView: View {
                     }
                 }
             } else {
-                LazyVStack(spacing: 2) {
+                LazyVStack(spacing: metrics.row(2)) {
                     ForEach(files) { file in
                         fileRow(file, staged: staged)
                     }
@@ -1493,6 +1494,7 @@ struct StageAllMenuControl: View {
 }
 
 private struct CommitComposerView: View {
+    @Environment(\.interfaceLayout) private var metrics
     @Bindable var model: RepositoryWorkspaceModel
     @Environment(AppStore.self) private var store
     @Environment(\.colorScheme) private var scheme
@@ -1500,10 +1502,10 @@ private struct CommitComposerView: View {
     @FocusState private var isSummaryFocused: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: metrics.section(8)) {
             HStack {
                 Text(lang.t("提交说明", "Commit Message"))
-                    .font(.system(size: 11.5, weight: .semibold))
+                    .font(.system(size: metrics.title(11.5), weight: .semibold))
                     .foregroundStyle(.secondary)
                 if model.changesViewMode == .changelists {
                     let count = model.selectedFilesForChangeListCommit.count
@@ -1578,7 +1580,7 @@ private struct CommitComposerView: View {
                         .font(.system(size: 10.5))
                         .foregroundStyle(Color(hex: 0xF59E0B))
                     Text(lang.t("合并中请使用顶部按钮或切换至暂存区提交", "Use the top banner or switch to Staging to commit"))
-                        .font(.system(size: 10.5))
+                        .font(.system(size: metrics.detail(10.5)))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                     Spacer(minLength: 4)
@@ -1603,10 +1605,10 @@ private struct CommitComposerView: View {
 
             TextField(lang.t("摘要（如 feat(ui): 优化仓库卡片状态）", "Summary (e.g. feat(ui): refine repo card status)"), text: $model.commitSummary)
                 .textFieldStyle(.plain)
-                .font(.system(size: 12.5, weight: .medium))
+                .font(.system(size: metrics.body(12.5), weight: .medium))
                 .focused($isSummaryFocused)
                 .padding(.horizontal, 11)
-                .padding(.vertical, 8.5)
+                .padding(.vertical, metrics.row(8.5))
                 .glassFieldSurface()
                 .onSubmit {
                     if model.canCommit {
@@ -1619,17 +1621,18 @@ private struct CommitComposerView: View {
 
             ZStack(alignment: .topLeading) {
                 TextEditor(text: $model.commitBody)
-                    .font(.system(size: 12))
+                    .font(.system(size: metrics.detail(12)))
                     .scrollContentBackground(.hidden)
                     .frame(height: 76)
-                    .padding(6)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, metrics.detailGap(6))
 
                 if model.commitBody.isEmpty {
                     Text(lang.t("详细描述（可选）", "Extended description (optional)"))
-                        .font(.system(size: 12))
+                        .font(.system(size: metrics.detail(12)))
                         .foregroundStyle(.tertiary)
                         .padding(.horizontal, 11)
-                        .padding(.vertical, 10)
+                        .padding(.vertical, 4 + metrics.detailGap(6))
                         .allowsHitTesting(false)
                 }
             }
@@ -1668,6 +1671,7 @@ private struct CommitComposerView: View {
 }
 
 private struct ChangeFileRowView: View {
+    @Environment(\.interfaceLayout) private var metrics
     let file: GitFileChange
     let kind: GitChangeKind
     let kindColor: Color
@@ -1703,16 +1707,16 @@ private struct ChangeFileRowView: View {
                 .frame(width: 18, height: 18)
                 .background(kindColor, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
 
-            HStack(spacing: 6) {
+            HStack(spacing: metrics.detailGap(6)) {
                 Text(file.fileName)
-                    .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
+                    .font(.system(size: metrics.body(12), weight: isSelected ? .semibold : .medium))
                     .foregroundStyle(GitXTheme.changeFileNameColor(kind, scheme: scheme))
                     .strikethrough(kind == .deleted)
                     .lineLimit(1)
                     .layoutPriority(1)
                 if showDirectory {
                     Text(file.directoryPath)
-                        .font(.system(size: 10.5))
+                        .font(.system(size: metrics.detail(10.5)))
                         .foregroundStyle(.tertiary)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -1735,7 +1739,7 @@ private struct ChangeFileRowView: View {
         }
         .padding(.leading, indent + 6)
         .padding(.trailing, 6)
-        .padding(.vertical, 6.5)
+        .padding(.vertical, metrics.row(6.5))
         .background {
             if isSelected {
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
@@ -1807,6 +1811,7 @@ private struct ChangeFileRowView: View {
 }
 
 private struct ChangeListFileRowView: View {
+    @Environment(\.interfaceLayout) private var metrics
     let file: GitFileChange
     let kind: GitChangeKind
     let kindColor: Color
@@ -1862,16 +1867,16 @@ private struct ChangeListFileRowView: View {
                 .frame(width: 17, height: 17)
                 .background(kindColor, in: RoundedRectangle(cornerRadius: 4.5, style: .continuous))
 
-            HStack(spacing: 6) {
+            HStack(spacing: metrics.detailGap(6)) {
                 Text(file.fileName)
-                    .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
+                    .font(.system(size: metrics.body(12), weight: isSelected ? .semibold : .medium))
                     .foregroundStyle(GitXTheme.changeFileNameColor(kind, scheme: scheme, isProtected: isProtected))
                     .strikethrough(kind == .deleted)
                     .lineLimit(1)
                     .layoutPriority(1)
                 if showDirectory {
                     Text(file.directoryPath)
-                        .font(.system(size: 10.5))
+                        .font(.system(size: metrics.detail(10.5)))
                         .foregroundStyle(.tertiary)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -1892,7 +1897,7 @@ private struct ChangeListFileRowView: View {
         }
         .padding(.leading, indent + 6)
         .padding(.trailing, 6)
-        .padding(.vertical, 6.5)
+        .padding(.vertical, metrics.row(6.5))
         .background {
             if isSelected {
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
@@ -2064,6 +2069,7 @@ private struct ChangeListFileRowView: View {
 }
 
 private struct GlassCompactCheckboxToggle: View {
+    @Environment(\.interfaceLayout) private var metrics
     let title: String
     @Binding var isOn: Bool
     var tint: Color
@@ -2082,7 +2088,7 @@ private struct GlassCompactCheckboxToggle: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(isOn ? tint : (isHovered ? Color.primary.opacity(0.75) : Color.secondary))
                 Text(title)
-                    .font(.system(size: 11.5, weight: isOn ? .semibold : .medium))
+                    .font(.system(size: metrics.body(11.5), weight: isOn ? .semibold : .medium))
                     .foregroundStyle(isOn ? Color.primary : Color.secondary)
                     .lineLimit(1)
             }
