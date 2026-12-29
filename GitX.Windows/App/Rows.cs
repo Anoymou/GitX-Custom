@@ -21,7 +21,8 @@ public sealed partial class MainWindow
     }
 
     public sealed record LogItem(Commit Value, double LaneSpacing, double GraphWidth, bool Dark,
-        VirtualSegment[]? VirtualSegments = null, BranchMerge? ResultMergeBadge = null)
+        VirtualSegment[]? VirtualSegments = null, BranchMerge? ResultMergeBadge = null,
+        double RowHeight = 36, double SubjectFontSize = 12.5, double AuthorFontSize = 12, double MetaFontSize = 11.5)
     {
         public string Subject => Value.Subject;
         public string ShortHash => Value.ShortHash;
@@ -47,6 +48,9 @@ public sealed partial class MainWindow
         private static readonly Brush Added = GitXPalette.GetBrush(Color.FromArgb(44, 16, 185, 129));
         private static readonly Brush Removed = GitXPalette.GetBrush(Color.FromArgb(44, 239, 68, 68));
         private static readonly Brush Header = GitXPalette.GetBrush(Color.FromArgb(30, 59, 130, 246));
+        public double CodeFontSize { get; } = GitXPalette.Layout.CodeSize;
+        public double CodeRowHeight { get; } = GitXPalette.Layout.CodeRowHeight;
+        public Thickness CodePadding { get; } = new(8, GitXPalette.Layout.CodeVerticalPadding, 18, GitXPalette.Layout.CodeVerticalPadding);
         public Brush? Fill => Value.Kind switch
         {
             "addition" => Added, "deletion" => Removed, "hunk" or "file" => Header, _ => null
@@ -67,8 +71,8 @@ public sealed partial class MainWindow
         canvas.Children.Clear();
         if (args.NewValue is not LogItem item) return;
         var row = item.Value;
-        double midY = 18;
-        double fullH = 36;
+        double fullH = Math.Max(20.0, item.RowHeight);
+        double midY = fullH / 2.0;
         canvas.Width = item.GraphWidth;
         if (canvas.Clip is not RectangleGeometry rg || rg.Rect.Width != item.GraphWidth || rg.Rect.Height != fullH)
             canvas.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, item.GraphWidth, fullH) };
@@ -174,7 +178,7 @@ public sealed partial class MainWindow
                         });
                     }
 
-                    var railHit = BuildMergeBadge(seg.Merge, MergeBadgeStyle.Rail);
+                    var railHit = BuildMergeBadge(seg.Merge, MergeBadgeStyle.Rail, railHeight: fullH);
                     Canvas.SetLeft(railHit, railX - 6);
                     Canvas.SetTop(railHit, 0);
                     canvas.Children.Add(railHit);

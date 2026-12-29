@@ -94,6 +94,7 @@ public sealed partial class MainWindow : Window
         OpenWindows.Add(this);
         topMode = State.DefaultNonWorkspaceTopMode();
         Localize();
+        ApplyChromeTypography();
         ApplyGlobalNavLayout();
         if (restoreSession && State.OpenTabs.Count > 0)
         {
@@ -613,6 +614,7 @@ public sealed partial class MainWindow : Window
         ApplyTitleBarColors();
         UpdateAmbientCanvas();
         Localize();
+        ApplyChromeTypography();
         if (tabs.Count > 0) DrawTabs();
         if (topMode != "workspace" || repo == null) return;
 
@@ -1008,7 +1010,11 @@ public sealed partial class MainWindow : Window
                 bool isPinnedJump = jumpedCommit != null && c.Hash == jumpedCommit.Hash && !commits.Any(orig => orig.Hash == c.Hash);
                 var segs = histQuery.Length == 0 ? mergeLayout.Segments.GetValueOrDefault(c.Hash) : null;
                 var badge = mergeLayout.Badges.GetValueOrDefault(c.Hash);
-                return new LogItem(c, isPinnedJump ? 0 : spacing, graphWidth, dark, segs, badge);
+                return new LogItem(c, isPinnedJump ? 0 : spacing, graphWidth, dark, segs, badge,
+                    RowHeight: UI.HistoryRowHeight,
+                    SubjectFontSize: UI.SubjectSize,
+                    AuthorFontSize: UI.Body(12),
+                    MetaFontSize: UI.Detail(11.5));
             }).ToArray();
             History.ItemsSource = histRows;
             var selected = histRows.FirstOrDefault(r => r.Value.Hash == lastCommit) ?? histRows.FirstOrDefault();
@@ -1084,7 +1090,7 @@ public sealed partial class MainWindow : Window
     private Grid CommitFileRow(CompareFile f)
     {
         var dark = IsDark;
-        var row = new Grid { ColumnSpacing = 8, Padding = new Thickness(0, 2, 0, 2) };
+        var row = new Grid { ColumnSpacing = 8, Padding = new Thickness(0, Math.Max(0, UI.Row(2)), 0, Math.Max(0, UI.Row(2))) };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -1096,13 +1102,13 @@ public sealed partial class MainWindow : Window
         var label = new TextBlock
         {
             Text = f.OldPath != null ? $"{f.OldPath} → {f.Path}" : f.Path,
-            FontSize = 11.5, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center
+            FontSize = UI.Body(11.5), TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center
         };
         Grid.SetColumn(label, 1);
         var statText = f.IsBinary ? "Bin" : $"+{f.Additions} -{f.Deletions}";
         var stat = new TextBlock
         {
-            Text = statText, FontSize = 10.5, FontFamily = GitXPalette.MonoFont,
+            Text = statText, FontSize = UI.Detail(10.5), FontFamily = GitXPalette.MonoFont,
             Foreground = GitXPalette.TextSecondary(dark), VerticalAlignment = VerticalAlignment.Center
         };
         Grid.SetColumn(stat, 2);
@@ -1133,7 +1139,7 @@ public sealed partial class MainWindow : Window
                     var size = entry.Size.HasValue ? $" ({FormatBytes(entry.Size.Value)})" : "";
                     CommitFilesList.Items.Add(new ListViewItem
                     {
-                        Content = new TextBlock { Text = entry.Path + size, FontSize = 11.5, TextTrimming = TextTrimming.CharacterEllipsis },
+                        Content = new TextBlock { Text = entry.Path + size, FontSize = UI.Body(11.5), TextTrimming = TextTrimming.CharacterEllipsis },
                         Tag = entry
                     });
                 }

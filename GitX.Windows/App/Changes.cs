@@ -186,7 +186,7 @@ public sealed partial class MainWindow
     {
         var dark = IsDark;
         bool collapsed = ActiveProject.CollapsedLists.Contains(key);
-        var stack = new StackPanel { Spacing = 4 };
+        var stack = new StackPanel { Spacing = UI.Section(4) };
 
         var headerGrid = new Grid { ColumnSpacing = 6 };
         headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -207,7 +207,7 @@ public sealed partial class MainWindow
         });
         leftRow.Children.Add(new TextBlock
         {
-            Text = title, FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            Text = title, FontSize = UI.Body(12), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             Foreground = GitXPalette.TextPrimary(dark), VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis
         });
@@ -225,8 +225,8 @@ public sealed partial class MainWindow
 
         var itemsHost = new StackPanel
         {
-            Spacing = 2,
-            Margin = new Thickness(0, 2, 0, 0),
+            Spacing = Math.Max(0, UI.Row(2)),
+            Margin = new Thickness(0, Math.Max(0, UI.Row(2)), 0, 0),
             Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible
         };
 
@@ -379,18 +379,18 @@ public sealed partial class MainWindow
         Grid.SetColumn(badge, 1);
         row.Children.Add(badge);
 
-        var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 0 };
+        var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = UI.DetailGap(1) };
         info.Children.Add(new TextBlock
         {
             Text = c.Code == 'R' && c.Original != null ? $"{SplitFilePath(c.Original).FileName} → {fileName}" : fileName,
-            FontSize = 12, FontWeight = active ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
+            FontSize = UI.Body(12), FontWeight = active ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
             Foreground = GitXPalette.TextPrimary(dark), TextTrimming = TextTrimming.CharacterEllipsis
         });
         if (dir.Length > 0)
         {
             info.Children.Add(new TextBlock
             {
-                Text = dir, FontSize = 10, Foreground = GitXPalette.TextSecondary(dark),
+                Text = dir, FontSize = UI.Detail(10), Foreground = GitXPalette.TextSecondary(dark),
                 TextTrimming = TextTrimming.CharacterEllipsis
             });
         }
@@ -412,7 +412,7 @@ public sealed partial class MainWindow
         {
             Content = row, HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            Padding = new Thickness(6, 5, 6, 5), CornerRadius = new CornerRadius(7),
+            Padding = new Thickness(6, Math.Max(2, UI.Row(5)), 6, Math.Max(2, UI.Row(5))), CornerRadius = new CornerRadius(7),
             BorderThickness = new Thickness(active ? 1 : 0),
             BorderBrush = active ? GitXPalette.AccentBrush(dark) : null,
             Background = active ? GitXPalette.AccentSoftBrush(dark) : GitXPalette.TransparentBrush

@@ -191,7 +191,7 @@ public sealed partial class MainWindow
                 });
             var label = new TextBlock
             {
-                Text = text, FontSize = 12,
+                Text = text, FontSize = UI.Body(12),
                 FontWeight = active ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
                 Foreground = active ? GitXPalette.ChangeBrush('A', dark) : GitXPalette.TextPrimary(dark),
                 TextTrimming = TextTrimming.CharacterEllipsis
@@ -207,7 +207,7 @@ public sealed partial class MainWindow
             {
                 Content = row, HorizontalAlignment = HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                Padding = new Thickness(8, 4, 8, 4), CornerRadius = new CornerRadius(7),
+                Padding = new Thickness(8, Math.Max(2, UI.Row(4)), 8, Math.Max(2, UI.Row(4))), CornerRadius = new CornerRadius(7),
                 BorderThickness = new Thickness(0),
                 Background = active ? GitXPalette.ChangeSoftBrush('A', dark) : GitXPalette.TransparentBrush,
                 ContextFlyout = buildMenu != null ? LazyMenu(buildMenu) : null
@@ -429,23 +429,23 @@ public sealed partial class MainWindow
             BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(16), Padding = new Thickness(14)
         };
         AttachCardShadow(card, 14f);
-        var listPanel = new StackPanel { Spacing = 8 };
+        var listPanel = new StackPanel { Spacing = Math.Max(2, UI.Row(8)) };
 
         StackPanel AddRow(string title, string subtitle, string? badge, FrameworkElement? extraBadge, params (string Label, Func<Task> Action, bool Danger)[] actions)
         {
-            var row = new Grid { ColumnSpacing = 10, Padding = new Thickness(12, 10, 12, 10) };
+            var row = new Grid { ColumnSpacing = 10, Padding = new Thickness(12, Math.Max(4, UI.Row(10)), 12, Math.Max(4, UI.Row(10))) };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var info = new StackPanel { Spacing = 2 };
+            var info = new StackPanel { Spacing = UI.DetailGap(2) };
             var titleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            titleRow.Children.Add(new TextBlock { Text = title, FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = GitXPalette.TextPrimary(dark) });
+            titleRow.Children.Add(new TextBlock { Text = title, FontSize = UI.Body(13), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = GitXPalette.TextPrimary(dark) });
             if (badge != null)
                 titleRow.Children.Add(GitXPalette.CreatePillBadge(badge, GitXPalette.ChangeColor('A', dark), GitXPalette.ChangeSoftBrush('A', dark).Color, 10.5));
             if (extraBadge != null)
                 titleRow.Children.Add(extraBadge);
             info.Children.Add(titleRow);
             if (subtitle.Length > 0)
-                info.Children.Add(new TextBlock { Text = subtitle, FontSize = 11.5, Foreground = GitXPalette.TextSecondary(dark), TextTrimming = TextTrimming.CharacterEllipsis });
+                info.Children.Add(new TextBlock { Text = subtitle, FontSize = UI.Detail(11.5), Foreground = GitXPalette.TextSecondary(dark), TextTrimming = TextTrimming.CharacterEllipsis });
             row.Children.Add(info);
 
             var btns = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };

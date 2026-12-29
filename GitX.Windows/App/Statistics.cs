@@ -72,20 +72,20 @@ public sealed partial class MainWindow
             Padding = new Thickness(22, 18, 22, 18)
         };
         AttachCardShadow(hero, 18f);
-        var heroStack = new StackPanel { Spacing = 14 };
+        var heroStack = new StackPanel { Spacing = UI.Section(14) };
         var head = new Grid();
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var titleSt = new StackPanel { Spacing = 4 };
+        var titleSt = new StackPanel { Spacing = UI.DetailGap(4) };
         titleSt.Children.Add(new TextBlock
         {
             Text = all ? T("全局提交统计", "Global Activity") : T($"{projectName} · 仓库统计", $"{projectName} · Activity"),
-            FontSize = 22, FontWeight = Microsoft.UI.Text.FontWeights.Bold, Foreground = GitXPalette.WhiteBrush
+            FontSize = UI.Title(22), FontWeight = Microsoft.UI.Text.FontWeights.Bold, Foreground = GitXPalette.WhiteBrush
         });
         titleSt.Children.Add(new TextBlock
         {
             Text = T($"汇总近 53 周 · {stats.Projects} 个仓库的提交活动与贡献分布", $"53-week commit activity across {stats.Projects} repositories"),
-            FontSize = 12.5, Foreground = GitXPalette.GetBrush(Color.FromArgb(220, 255, 255, 255))
+            FontSize = UI.Body(12.5), Foreground = GitXPalette.GetBrush(Color.FromArgb(220, 255, 255, 255))
         });
         head.Children.Add(titleSt);
         var refreshBtn = new Button
@@ -140,7 +140,7 @@ public sealed partial class MainWindow
         heatStack.Children.Add(new TextBlock
         {
             Text = T("年度提交热力图 (53 周)", "Yearly Commit Heatmap (53 Weeks)"),
-            FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = GitXPalette.TextPrimary(dark)
+            FontSize = UI.Title(15), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = GitXPalette.TextPrimary(dark)
         });
         var grid = new Canvas { Width = 53 * 13, Height = 7 * 13 };
         int peak = Math.Max(1, stats.Days.Values.DefaultIfEmpty(0).Max());

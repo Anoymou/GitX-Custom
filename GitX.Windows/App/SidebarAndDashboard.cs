@@ -157,7 +157,7 @@ public sealed partial class MainWindow
             headerGrid.Children.Add(folderIcon);
             var titleText = new TextBlock
             {
-                Text = title, FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                Text = title, FontSize = UI.Body(12), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                 Foreground = GitXPalette.TextPrimary(dark), VerticalAlignment = VerticalAlignment.Center,
                 TextTrimming = TextTrimming.CharacterEllipsis
             };
@@ -176,9 +176,9 @@ public sealed partial class MainWindow
             {
                 Content = headerGrid, HorizontalAlignment = HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                Padding = new Thickness(6, 5, 6, 5), CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(6, Math.Max(2, UI.Row(5)), 6, Math.Max(2, UI.Row(5))), CornerRadius = new CornerRadius(8),
                 Background = GitXPalette.TransparentBrush, BorderThickness = new Thickness(0),
-                Margin = new Thickness(0, 4, 0, 0)
+                Margin = new Thickness(0, Math.Max(1, UI.Section(4)), 0, 0)
             };
             headerBtn.Click += (_, _) =>
             {
@@ -226,10 +226,10 @@ public sealed partial class MainWindow
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 row.Children.Add(GitXPalette.CreateRepoAvatar(p.Name, 24));
-                var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+                var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = UI.DetailGap(1) };
                 text.Children.Add(new TextBlock
                 {
-                    Text = p.Name, FontSize = 12.5,
+                    Text = p.Name, FontSize = UI.Body(12.5),
                     FontWeight = active ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
                     Foreground = GitXPalette.TextPrimary(dark), TextTrimming = TextTrimming.CharacterEllipsis
                 });
@@ -238,7 +238,7 @@ public sealed partial class MainWindow
                     sub = $"{parent} · {sub}";
                 text.Children.Add(new TextBlock
                 {
-                    Text = sub, FontSize = 10.5,
+                    Text = sub, FontSize = UI.Detail(10.5),
                     Foreground = summary is { Available: false } ? GitXPalette.ChangeBrush('U', dark) : GitXPalette.TextSecondary(dark),
                     TextTrimming = TextTrimming.CharacterEllipsis
                 });
@@ -454,12 +454,12 @@ public sealed partial class MainWindow
         heatTitle.Children.Add(new TextBlock
         {
             Text = T("跨仓库提交热力图", "Cross-Repository Heatmap"),
-            FontSize = 14.5, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = GitXPalette.TextPrimary(dark)
+            FontSize = UI.Title(14.5), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = GitXPalette.TextPrimary(dark)
         });
         heatTitle.Children.Add(new TextBlock
         {
             Text = T($"近一年共 {yearCommits} 次提交 · 活跃 {activeDays} 天", $"{yearCommits} commits · {activeDays} active days"),
-            FontSize = 11.5, Foreground = GitXPalette.TextSecondary(dark), VerticalAlignment = VerticalAlignment.Center
+            FontSize = UI.Detail(11.5), Foreground = GitXPalette.TextSecondary(dark), VerticalAlignment = VerticalAlignment.Center
         });
         heatHead.Children.Add(heatTitle);
         if (State.ShowGlobalStats)
@@ -627,7 +627,7 @@ public sealed partial class MainWindow
         }
 
         const int columns = 3;
-        var grid = new Grid { ColumnSpacing = 12, RowSpacing = 12 };
+        var grid = new Grid { ColumnSpacing = UI.Section(12), RowSpacing = UI.Section(12) };
         for (int c = 0; c < columns; c++) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         int rows = (filtered.Length + columns - 1) / columns;
         for (int r = 0; r < rows; r++) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -636,23 +636,23 @@ public sealed partial class MainWindow
         {
             var p = filtered[i];
             repoSummaries.TryGetValue(p.Root, out var s);
-            var cardContent = new StackPanel { Spacing = 10 };
+            var cardContent = new StackPanel { Spacing = UI.Section(10) };
 
             var head = new Grid { ColumnSpacing = 10 };
             head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             head.Children.Add(GitXPalette.CreateRepoAvatar(p.Name, 36));
-            var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 1 };
+            var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = UI.DetailGap(1) };
             info.Children.Add(new TextBlock
             {
-                Text = (p.Pinned ? "📌 " : "") + p.Name, FontSize = 14,
+                Text = (p.Pinned ? "📌 " : "") + p.Name, FontSize = UI.Body(14),
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                 Foreground = GitXPalette.TextPrimary(dark), TextTrimming = TextTrimming.CharacterEllipsis
             });
             info.Children.Add(new TextBlock
             {
-                Text = p.Root, FontSize = 10.5,
+                Text = p.Root, FontSize = UI.Detail(10.5),
                 Foreground = GitXPalette.TextSecondary(dark), TextTrimming = TextTrimming.CharacterEllipsis
             });
             Grid.SetColumn(info, 1);
@@ -671,7 +671,7 @@ public sealed partial class MainWindow
                 : s.LastSubject.Length > 0 ? s.LastSubject : T("暂无提交记录", "No commits yet");
             cardContent.Children.Add(new TextBlock
             {
-                Text = msg, FontSize = 12, Foreground = GitXPalette.TextSecondary(dark),
+                Text = msg, FontSize = UI.Body(12), Foreground = GitXPalette.TextSecondary(dark),
                 TextTrimming = TextTrimming.CharacterEllipsis
             });
 

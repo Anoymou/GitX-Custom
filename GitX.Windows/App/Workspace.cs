@@ -38,6 +38,7 @@ public sealed partial class MainWindow
             initialized = true;
         }
         GitXPalette.ConfigureRepoAccent(State.RepoAccentMode, State.FixedRepoAccentIndex);
+        GitXPalette.ConfigureLayout(State.Layout);
         if (Enum.TryParse<ElementTheme>(State.Theme, out var theme)) Shell.RequestedTheme = theme;
         Shell.Loaded += StartupUpdate;
         Shortcut(VirtualKey.K, Library);

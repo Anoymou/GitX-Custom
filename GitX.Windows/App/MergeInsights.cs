@@ -215,7 +215,7 @@ public sealed partial class MainWindow
             "If finished, review local commits and worktrees before manual cleanup.");
     }
 
-    private FrameworkElement BuildMergeBadge(BranchMerge info, MergeBadgeStyle style, string? branchName = null)
+    private FrameworkElement BuildMergeBadge(BranchMerge info, MergeBadgeStyle style, string? branchName = null, double? railHeight = null)
     {
         var dark = IsDark;
         var hint = MergeBadgeHint(info);
@@ -231,14 +231,15 @@ public sealed partial class MainWindow
         switch (style)
         {
             case MergeBadgeStyle.Rail:
+                double h = railHeight ?? UI.HistoryRowHeight;
                 btn = new Button
                 {
                     Width = 12,
-                    Height = 36,
+                    Height = h,
                     Padding = new Thickness(0),
                     Background = GitXPalette.TransparentBrush,
                     BorderThickness = new Thickness(0),
-                    Content = new Border { Width = 12, Height = 36, Background = GitXPalette.TransparentBrush }
+                    Content = new Border { Width = 12, Height = h, Background = GitXPalette.TransparentBrush }
                 };
                 break;
 
