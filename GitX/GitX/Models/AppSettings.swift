@@ -161,6 +161,7 @@ struct AppSettings: Codable, Equatable, Sendable {
     var useChangesTreeView: Bool = false
     var showGlobalOverview: Bool = true
     var showGlobalStats: Bool = true
+    var showRepoTabBar: Bool = true
 
     var hasAnyGlobalNavigationEntry: Bool {
         showGlobalOverview || showGlobalStats
@@ -203,7 +204,8 @@ struct AppSettings: Codable, Equatable, Sendable {
         changesViewMode: ChangesViewMode = .changelists,
         useChangesTreeView: Bool = false,
         showGlobalOverview: Bool = true,
-        showGlobalStats: Bool = true
+        showGlobalStats: Bool = true,
+        showRepoTabBar: Bool = true
     ) {
         self.themeMode = themeMode
         self.repoAccentMode = repoAccentMode
@@ -220,6 +222,7 @@ struct AppSettings: Codable, Equatable, Sendable {
         self.useChangesTreeView = useChangesTreeView
         self.showGlobalOverview = showGlobalOverview
         self.showGlobalStats = showGlobalStats
+        self.showRepoTabBar = showRepoTabBar
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -242,6 +245,7 @@ struct AppSettings: Codable, Equatable, Sendable {
         case useChangesTreeView
         case showGlobalOverview
         case showGlobalStats
+        case showRepoTabBar
     }
 
     init(from decoder: Decoder) throws {
@@ -269,5 +273,6 @@ struct AppSettings: Codable, Equatable, Sendable {
         self.useChangesTreeView = try container.decodeIfPresent(Bool.self, forKey: .useChangesTreeView) ?? false
         self.showGlobalOverview = try container.decodeIfPresent(Bool.self, forKey: .showGlobalOverview) ?? true
         self.showGlobalStats = try container.decodeIfPresent(Bool.self, forKey: .showGlobalStats) ?? true
+        self.showRepoTabBar = try container.decodeIfPresent(Bool.self, forKey: .showRepoTabBar) ?? true
     }
 }
