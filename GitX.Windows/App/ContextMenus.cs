@@ -152,9 +152,9 @@ public sealed partial class MainWindow
         {
             menu.Items.Add(new MenuFlyoutSeparator());
             if (canStage)
-                Entry(menu, T("暂存全部文件", "Stage all files"), () => StageChangesBatchAsync(snapshot.Changes, true));
+                AddMenuItem(menu, T("暂存全部文件", "Stage all files"), StageBatchAction(true));
             if (canUnstage)
-                Entry(menu, T("取消暂存全部文件", "Unstage all files"), () => StageChangesBatchAsync(snapshot.Changes, false));
+                AddMenuItem(menu, T("取消暂存全部文件", "Unstage all files"), StageBatchAction(false));
         }
         menu.Items.Add(new MenuFlyoutSeparator());
         AddRefreshItem(menu);
@@ -166,11 +166,12 @@ public sealed partial class MainWindow
         if (repo == null || snapshot == null) return;
         if (!isProtected && items.Length > 0)
         {
+            var filter = Filter.Text.Trim();
             Entry(menu, T("只提交此变更列表…", "Commit this changelist…"), () => CommitSpecificListAsync(key));
             if (items.Any(c => !c.Conflict && !c.Staged))
-                Entry(menu, T("暂存此组全部文件", "Stage all in list"), () => StageChangesBatchAsync(items, true));
+                AddMenuItem(menu, T("暂存此组全部文件", "Stage all in list"), StageBatchAction(true, filter, key));
             if (items.Any(c => !c.Conflict && c.Staged))
-                Entry(menu, T("取消暂存此组全部文件", "Unstage all in list"), () => StageChangesBatchAsync(items, false));
+                AddMenuItem(menu, T("取消暂存此组全部文件", "Unstage all in list"), StageBatchAction(false, filter, key));
         }
         if (items.Length > 0)
             Entry(menu, T("导出此组补丁…", "Export list patch…"), () => ExportListPatchAsync(key));

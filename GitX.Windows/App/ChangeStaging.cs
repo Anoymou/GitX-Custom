@@ -5,7 +5,7 @@ namespace GitX.Desktop;
 public sealed partial class MainWindow
 {
     private readonly StageQueue stageQueue = new();
-    private Task? stageTask;
+    private Task<string?>? stageTask;
     private volatile bool writingIndex;
     private string? stageError;
 
@@ -36,10 +36,13 @@ public sealed partial class MainWindow
         UpdateActions();
     }
 
-    private async Task DrainStages(Repository owner)
+    // The result belongs to this drain only. A batch awaiting it must not replay a
+    // failed or unverifiable write, but a subsequent user retry can use the new snapshot.
+    private async Task<string?> DrainStages(Repository owner)
     {
         var token = lifetime.Token;
         string? error = null;
+        string? unverified = null;
         bool attempted = false;
         try
         {
@@ -53,8 +56,7 @@ public sealed partial class MainWindow
                 try
                 {
                     writingIndex = true;
-                    foreach (var group in batch.GroupBy(c => !c.Staged))
-                        await owner.StageBatch(group, group.Key, token, requireCurrent: true);
+                    await stageQueue.WriteBatch(owner, batch, token);
                 }
                 catch (Exception ex) when (!token.IsCancellationRequested) { error ??= ex.Message; }
                 finally { writingIndex = false; }
@@ -62,15 +64,23 @@ public sealed partial class MainWindow
                 // Even a failed command may have written some paths. Always reconcile with Git.
                 var actual = await owner.Status(token);
                 token.ThrowIfCancellationRequested();
-                if (repo != owner || snapshot == null) return;
-                stageQueue.Complete(batch, actual.Changes);
+                if (repo != owner || snapshot == null) return null;
+                bool sameHead = snapshot.Head == actual.Head && snapshot.Branch == actual.Branch;
+                bool reversing = batch.Any(c => stageQueue.IsChecked(c) == c.Staged);
+                if (stageQueue.Complete(batch, actual.Changes, sameHead) is { } skipped)
+                {
+                    unverified ??= skipped;
+                    if (reversing)
+                        error ??= T($"无法确认 {skipped} 的暂存内容，已跳过反向操作，请核对。",
+                            $"Skipped reversing the change to {skipped}. Verify its staged content before committing.");
+                }
                 ApplyStageStatus(snapshot, actual, batch);
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception ex)
         {
-            if (repo != owner || token.IsCancellationRequested) return;
+            if (repo != owner || token.IsCancellationRequested) return null;
             stageQueue.Clear();
             foreach (var (change, bind) in changeRows) bind(change);
             error = ex.Message;
@@ -92,6 +102,8 @@ public sealed partial class MainWindow
                 ResumeManualRefresh();
             }
         }
+        return error ?? (unverified == null ? null : T($"无法确认 {unverified} 的暂存内容，已跳过批量操作，请核对。",
+            $"Skipped the bulk operation. Verify the staged content of {unverified}."));
     }
 
     private void ApplyStageStatus(Snapshot previous, Snapshot actual, Change[] batch)

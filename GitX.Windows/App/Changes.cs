@@ -94,6 +94,7 @@ public sealed partial class MainWindow
         if (selectedChange != null)
         {
             selectedChange = filtered.FirstOrDefault(c => c == selectedChange)
+                ?? filtered.FirstOrDefault(c => c.Path == selectedChange.Path && c.Staged == selectedChange.Staged)
                 ?? filtered.FirstOrDefault(c => c.Path == selectedChange.Path)
                 ?? filtered.FirstOrDefault();
         }
@@ -104,8 +105,8 @@ public sealed partial class MainWindow
 
         if (changesViewMode == "staging")
         {
-            var allUnstaged = snapshot.Changes.Where(c => !c.Staged).ToArray();
-            if (filtered.Length == 0 && allUnstaged.Length == 0)
+            var hasUnstaged = snapshot.Changes.Any(c => !c.Staged);
+            if (filtered.Length == 0 && !hasUnstaged)
             {
                 EmptyList.Visibility = Visibility.Visible;
                 EmptyList.Text = q.Length > 0 ? T("没有匹配项", "No matches") : T("工作区干净", "Working tree clean");
@@ -127,10 +128,11 @@ public sealed partial class MainWindow
                 T("已暂存的更改", "Staged Changes"), GitXPalette.ChangeColor('A', dark), staged,
                 isCustomList: false, isProtected: false, isStagingMode: true,
                 staged.Length > 0 ? T("全部取消", "Unstage all") : null,
-                staged.Length > 0 ? () => StageChangesBatchAsync(staged, false) : null));
+                staged.Length > 0 ? StageBatchAction(false, filter: q) : null));
 
             MenuFlyout? stageMenu = null;
-            if (allUnstaged.Length > 0)
+            var stageAll = hasUnstaged ? StageBatchAction(true) : null;
+            if (stageAll != null)
             {
                 stageMenu = LazyMenu(m =>
                 {
@@ -140,16 +142,14 @@ public sealed partial class MainWindow
                         ? T($"仅暂存已跟踪文件 ({review.TotalToStageCount})…", $"Stage tracked only ({review.TotalToStageCount})…")
                         : T("仅暂存已跟踪文件…", "Stage tracked only…");
                     Entry(m, trackedLabel, StageTrackedAsync);
-                    Entry(m, T("全部暂存", "Stage all"), () => StageChangesBatchAsync(allUnstaged, true));
+                    AddMenuItem(m, T("全部暂存", "Stage all"), stageAll);
                 });
             }
 
             ChangesListHost.Children.Add(BuildChangeGroupCard("__staging_unstaged__",
                 T("未暂存的更改", "Unstaged Changes"), GitXPalette.ChangeColor('M', dark), unstaged,
                 isCustomList: false, isProtected: false, isStagingMode: true,
-                allUnstaged.Length > 0 ? T("全部暂存", "Stage all") : null,
-                allUnstaged.Length > 0 ? () => StageChangesBatchAsync(allUnstaged, true) : null,
-                stageMenu));
+                hasUnstaged ? T("全部暂存", "Stage all") : null, stageAll, stageMenu));
             UpdateFilteredCommitNotice();
             return;
         }
@@ -294,7 +294,7 @@ public sealed partial class MainWindow
                 Background = GitXPalette.CardBrush(dark), BorderThickness = new Thickness(0),
                 VerticalAlignment = VerticalAlignment.Center
             };
-            qBtn.Click += async (_, _) => await Execute(quickAction);
+            qBtn.Click += async (_, _) => await quickAction();
             Grid.SetColumn(qBtn, 1);
             headerGrid.Children.Add(qBtn);
         }
@@ -506,14 +506,85 @@ public sealed partial class MainWindow
         return Task.CompletedTask;
     }
 
-    private async Task StageChangesBatchAsync(IEnumerable<Change> items, bool targetStaged)
+    private Func<Task> StageBatchAction(bool targetStaged, string? filter = null, string? group = null)
     {
-        var targets = items
-            .Where(c => !c.Conflict && c.Staged != targetStaged && (!targetStaged || !ActiveProject.IsProtected(c)))
-            .ToArray();
-        if (targets.Length == 0) return;
-        await repo!.StageBatch(targets, targetStaged, lifetime.Token);
-        await Load(repo);
+        var owner = repo;
+        bool InScope(Change c) => (group == null || ActiveProject.GroupOf(c) == group)
+            && (filter == null || FilteredCommit.MatchesFilter(c, filter, ListName(ActiveProject.GroupOf(c))));
+
+        return () =>
+        {
+            if (busy || owner == null || repo != owner || snapshot == null) return Task.CompletedTask;
+            var before = snapshot;
+            var drain = stageTask;
+            var pending = drain == null ? [] : before.Changes.Where(c => stageQueue.IsPending(c.Path)).ToArray();
+            return Execute(() => Apply(before, pending, drain));
+        };
+
+        async Task Apply(Snapshot before, Change[] pending, Task<string?>? drain)
+        {
+            // Execute has drained the checkbox queue. Resolve the command against its readback.
+            if (owner == null || repo != owner || snapshot == null) return;
+            if (drain != null && await drain is { } error)
+            {
+                Notice.Text = stageError = error;
+                return;
+            }
+            if ((filter != null && filter != Filter.Text.Trim())
+                || !SameBatchScope(before, snapshot, pending, InScope))
+            {
+                Notice.Text = stageError = T("文件状态已变化，请核对后重试。", "File status changed. Review the changes and try again.");
+                return;
+            }
+
+            var targets = snapshot.Changes.Where(c => !c.Conflict && c.Staged != targetStaged && InScope(c)
+                && (!targetStaged || !ActiveProject.IsProtected(c))).ToArray();
+            if (targetStaged && pending.Length > 0)
+            {
+                // A restored rename is now two rows. Keep its protection on both paths.
+                var blocked = pending.Where(c => c.Code == 'R' && c.Original != null && ActiveProject.IsProtected(c))
+                    .SelectMany(c => new[] { c.Path, c.Original! }).ToHashSet(StringComparer.Ordinal);
+                if (blocked.Count > 0) targets = targets.Where(c => !blocked.Contains(c.Path)).ToArray();
+            }
+            if (targets.Length == 0) return;
+            try
+            {
+                stageError = null;
+                await RunGit(() => owner.StageBatch(targets, targetStaged, lifetime.Token, requireCurrent: true));
+            }
+            catch (Exception ex) when (!lifetime.IsCancellationRequested) { stageError = ex.Message; throw; }
+        }
+    }
+
+    private static bool SameBatchScope(Snapshot before, Snapshot after, Change[] pending, Func<Change, bool> inScope)
+    {
+        if (ReferenceEquals(before, after)) return true;
+        if (before.Head != after.Head || before.Branch != after.Branch) return false;
+        var paths = pending.Select(c => c.Path).ToHashSet(StringComparer.Ordinal);
+        foreach (var c in pending)
+        {
+            if (c.Code != 'R' || c.Original == null) continue;
+            if (CrossesScope(c, after)) return false;
+            paths.Add(c.Original);
+        }
+
+        // Git can combine a queued add with a staged deletion, or vice versa. The other
+        // half must already be in the index. Never cross a filter or group boundary.
+        foreach (var c in after.Changes)
+        {
+            if (c is not { Code: 'R', Original: { } old, Staged: true }
+                || (!paths.Contains(old) && !paths.Contains(c.Path))) continue;
+            if (CrossesScope(c, before)) return false;
+            if (!paths.Contains(old) && !before.Changes.Any(b => b.Path == old && b.Staged && b.Code == 'D')) return false;
+            if (!paths.Contains(c.Path) && !before.Changes.Contains(c with { Code = 'A', Original = null })) return false;
+            paths.Add(old);
+            paths.Add(c.Path);
+        }
+        return before.Changes.Where(c => !paths.Contains(c.Path))
+            .SequenceEqual(after.Changes.Where(c => !paths.Contains(c.Path)));
+
+        bool CrossesScope(Change rename, Snapshot other) => other.Changes.Any(c =>
+            (c.Path == rename.Path || c.Path == rename.Original) && inScope(c) != inScope(rename));
     }
 
     private async Task Assign()

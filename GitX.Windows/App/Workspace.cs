@@ -22,6 +22,7 @@ public sealed partial class MainWindow
     private readonly List<(string Title, MenuFlyout Flyout)> collectedMenus = [];
     private readonly DispatcherTimer debounce = new() { Interval = TimeSpan.FromMilliseconds(600) };
     private bool indexOnlyRefresh;
+    private bool checkingIndex;
     private CancellationTokenSource? workspaceRefresh;
     private readonly WorkspaceRefreshQueue refreshQueue = new();
     private Project ActiveProject => State.Remember(repo!.Root);
@@ -163,10 +164,13 @@ public sealed partial class MainWindow
         return menu;
     }
 
-    private void Entry(MenuFlyout menu, string title, Func<Task> action)
+    private void Entry(MenuFlyout menu, string title, Func<Task> action) =>
+        AddMenuItem(menu, title, () => Execute(action));
+
+    private static void AddMenuItem(MenuFlyout menu, string title, Func<Task> onClick)
     {
         var item = new MenuFlyoutItem { Text = title };
-        item.Click += async (_, _) => await Execute(action);
+        item.Click += async (_, _) => await onClick();
         menu.Items.Add(item);
     }
 
@@ -475,7 +479,9 @@ public sealed partial class MainWindow
             Snapshot? status = null;
             if (indexOnly)
             {
-                status = await owner.Status(request.Token);
+                checkingIndex = true;
+                try { status = await owner.Status(request.Token); }
+                finally { checkingIndex = false; }
                 request.Token.ThrowIfCancellationRequested();
                 if (repo != owner || WorkspaceRefresh.SameStatus(snapshot, status)) return;
             }

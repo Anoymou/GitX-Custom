@@ -778,7 +778,9 @@ public sealed partial class MainWindow : Window
         if (workspaceRefresh != null)
         {
             refreshQueue.Interrupt();
-            QueueRefresh();
+            // A new checkbox click can interrupt a late index notification.
+            // Retry that check without promoting it to a full workspace load.
+            QueueRefresh(indexOnly: checkingIndex);
             workspaceRefresh.Cancel();
         }
     }

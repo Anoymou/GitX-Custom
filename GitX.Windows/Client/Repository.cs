@@ -44,10 +44,11 @@ public record Snapshot(string Branch, string Head, List<Change> Changes)
                     old = records[i];
                 }
                 string xy = fields[1];
-                // Include index mode and object id so a second git add on the same path invalidates confirmation.
-                if (xy[0] != '.') changes.Add(new(path, xy[0] is 'R' or 'C' ? old : null, xy[0], true,
-                    fields[4] + ":" + fields[7]));
-                if (xy[1] != '.') changes.Add(new(path, xy[1] is 'R' or 'C' ? old : null, xy[1], false));
+                // An unstaged diff also depends on the index. A partial add or unstage can
+                // change its base without changing its path, worktree code or staged flag.
+                string indexEntry = fields[4] + ":" + fields[7];
+                if (xy[0] != '.') changes.Add(new(path, xy[0] is 'R' or 'C' ? old : null, xy[0], true, indexEntry));
+                if (xy[1] != '.') changes.Add(new(path, xy[1] is 'R' or 'C' ? old : null, xy[1], false, indexEntry));
             }
         }
         return new(branch, head, changes);
@@ -176,6 +177,50 @@ public sealed partial class Repository
         args.Add(change.Path);
         if (change.Code == 'R' && change.Original != null) args.Add(change.Original);
         await Git(args.ToArray(), CancellationToken.None);
+    }
+
+    // Predict the staged side before a reversible checkbox write. Reading it from
+    // the index afterwards could pick up an unrelated Git client's replacement.
+    internal async Task<Dictionary<string, string>> ExpectedStageEntries(IEnumerable<Change> changes, CancellationToken token)
+    {
+        var entries = new Dictionary<string, string>(StringComparer.Ordinal);
+        var files = new List<Change>();
+        foreach (var change in changes)
+        {
+            if (change.Staged && change.IndexEntry != null)
+                entries[change.Path] = change.IndexEntry;
+            else if (change.Code == 'D' && change.IndexEntry?.Split(':') is [_, var oid])
+                entries[change.Path] = "000000:" + new string('0', oid.Length);
+            else if (!change.Staged && change.Code is 'M' or '?' or 'A' && IsRegularFile(change.Path))
+                files.Add(change);
+        }
+        // Use Git's clean filters and line-ending rules. This does not write objects.
+        foreach (var chunk in files.Chunk(100))
+        {
+            string hashes;
+            try { hashes = await Git(["hash-object", "--", .. chunk.Select(c => c.Path)], token).ConfigureAwait(false); }
+            catch (IOException) { continue; } // Unverifiable paths can still be staged, never auto-reversed.
+            var ids = hashes.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+            if (ids.Length != chunk.Length) continue;
+            for (int i = 0; i < chunk.Length; i++)
+            {
+                // Intent-to-add reports an empty index mode until the first real add.
+                var mode = chunk[i].Code == 'A' ? "100644" : chunk[i].IndexEntry?.Split(':')[0] ?? "100644";
+                entries[chunk[i].Path] = mode + ":" + ids[i];
+            }
+        }
+        return entries;
+
+        bool IsRegularFile(string path)
+        {
+            // hash-object follows symlinks, whereas git add stages the link itself.
+            try
+            {
+                var attributes = File.GetAttributes(Path.Combine(Root, path));
+                return (attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) == 0;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+        }
     }
 
     public async Task StageBatch(IEnumerable<Change> changes, bool targetStaged, CancellationToken token = default,
