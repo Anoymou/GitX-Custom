@@ -41,14 +41,87 @@ public sealed partial class MainWindow
 
     private async Task RenameGroupDialog(string oldName)
     {
-        var box = new TextBox { Header = T("新分组名称", "New group name"), Text = oldName };
-        if (!await Ask(T("重命名分组", "Rename group"), Form(box), T("保存", "Save"))) return;
+        var box = new TextBox
+        {
+            Text = oldName,
+            PlaceholderText = T("输入新的分组名称", "Enter new group name"),
+            CornerRadius = new CornerRadius(8)
+        };
+        var warning = SheetWarningBanner(out var warnText);
+        var dialog = new ContentDialog
+        {
+            PrimaryButtonText = T("保存", "Save"),
+            CloseButtonText = T("取消", "Cancel"),
+            DefaultButton = ContentDialogButton.Primary,
+            IsPrimaryButtonEnabled = !string.IsNullOrWhiteSpace(oldName)
+        };
+        ConfigureSheetDialog(dialog, 440);
+        dialog.Content = Form(
+            SheetHeader(
+                T("重命名分组", "Rename Group"),
+                T("修改侧边栏分组名称，组内仓库保持不变", "Update the sidebar group name without affecting its repositories"),
+                "\uE70F",
+                GitXPalette.AccentColor(6)),
+            SheetFieldRow(T("分组名称", "Group Name"), box),
+            warning);
+
+        bool enterAccepted = false;
+        void Validate()
+        {
+            var trimmed = box.Text.Trim();
+            if (trimmed.Length == 0)
+            {
+                SetSheetWarning(warning, warnText, T("分组名称不能为空", "Group name cannot be empty"));
+                dialog.IsPrimaryButtonEnabled = false;
+            }
+            else if (State.HasGroup(trimmed, excluding: oldName))
+            {
+                SetSheetWarning(warning, warnText, T("已存在同名分组，请使用其他名称", "A group with this name already exists"));
+                dialog.IsPrimaryButtonEnabled = false;
+            }
+            else
+            {
+                SetSheetWarning(warning, warnText, null);
+                dialog.IsPrimaryButtonEnabled = true;
+            }
+        }
+
+        Validate();
+        box.TextChanged += (_, _) => Validate();
+        box.KeyDown += (_, e) =>
+        {
+            if (e.Key != Windows.System.VirtualKey.Enter) return;
+            Validate();
+            if (!dialog.IsPrimaryButtonEnabled) return;
+            e.Handled = true;
+            enterAccepted = true;
+            dialog.Hide();
+        };
+        dialog.Opened += (_, _) =>
+        {
+            box.Focus(FocusState.Programmatic);
+            box.SelectAll();
+        };
+
+        var result = await dialog.ShowAsync();
+        if (result != ContentDialogResult.Primary && !enterAccepted) return;
         var to = box.Text.Trim();
-        if (to.Length == 0) return;
-        State.RenameGroup(oldName, to);
-        Save();
-        RenderSidebar();
-        if (topMode == "dashboard") RenderDashboard();
+        var outcome = State.TryRenameGroup(oldName, to);
+        if (outcome == GroupRenameOutcome.Duplicate)
+        {
+            Notice.Text = T($"已存在同名分组「{to}」", $"A group named \"{to}\" already exists");
+            return;
+        }
+        if (outcome == GroupRenameOutcome.Renamed)
+        {
+            Save();
+            foreach (var w in OpenWindows.ToArray())
+            {
+                w.RenderSidebar();
+                if (w.topMode == "dashboard") w.RenderDashboard();
+            }
+            Notice.Text = T($"已将分组重命名为「{to}」", $"Renamed group to \"{to}\"");
+        }
     }
 
     private async Task RefreshSingleSummaryAsync(string root)
