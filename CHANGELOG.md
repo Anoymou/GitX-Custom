@@ -9,7 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Text & Spacing (macOS)** — Switch between four presets or tune ten font and spacing settings with a live preview. The default preserves existing sizes. GitX remembers custom values across restarts and preset changes.
+- **Text & Spacing (macOS & Windows)** — Switch between four presets or tune ten font and spacing settings with a live preview. The default preserves existing sizes. GitX remembers custom values across restarts and preset changes.
+
+- **Branch switcher search (macOS & Windows, #25)** — Click the top branch badge to search local and remote branches with case-insensitive filtering, arrow-key navigation, Enter to switch or track, and empty-repository messaging.
+
+- **Sidebar group rename validation (macOS & Windows)** — Rename sidebar groups in a dialog with case-insensitive duplicate detection, inline warnings, and result feedback without silently merging groups.
 
 - **Stage tracked files only (macOS & Windows)** — Add a "Stage Tracked Only" option beside "Stage All" (`git add -u`) that reviews tracked modifications and deletions while excluding untracked, conflicted, and protected changelist paths. Reuses the shared file scope review dialog and recomputes filtered-commit hidden warnings right after staging.
 
