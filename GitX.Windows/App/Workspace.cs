@@ -21,6 +21,8 @@ public sealed partial class MainWindow
     private readonly List<FileSystemWatcher> watchers = [];
     private readonly List<(string Title, MenuFlyout Flyout)> collectedMenus = [];
     private readonly DispatcherTimer debounce = new() { Interval = TimeSpan.FromMilliseconds(600) };
+    private CancellationTokenSource? workspaceRefresh;
+    private readonly WorkspaceRefreshQueue refreshQueue = new();
     private Project ActiveProject => State.Remember(repo!.Root);
 
     private void InitializeWorkspace()
@@ -44,9 +46,9 @@ public sealed partial class MainWindow
         Shortcut(VirtualKey.N, () => NewWindow());
         debounce.Tick += async (_, _) =>
         {
-            if (busy) return;
+            if (busy || workspaceRefresh != null) return;
             debounce.Stop();
-            if (repo != null) await Execute(() => Load(repo));
+            if (State.AutoRefresh) await RefreshWorkspace(manual: false);
         };
         Activated += (_, e) =>
         {
@@ -299,6 +301,8 @@ public sealed partial class MainWindow
             else
             {
                 StopWatching();
+                ResetMergeInsights();
+                branchSnapshot = null;
                 preview?.Cancel();
                 commitPreview?.Cancel();
                 pinnedCompareBase = null;
@@ -432,15 +436,40 @@ public sealed partial class MainWindow
     private void StopWatching()
     {
         debounce.Stop();
+        workspaceRefresh?.Cancel();
         foreach (var watcher in watchers) watcher.Dispose();
         watchers.Clear();
     }
 
     private void QueueRefresh()
     {
-        if (lifetime.IsCancellationRequested) return;
+        if (lifetime.IsCancellationRequested || !State.AutoRefresh) return;
         debounce.Stop();
         debounce.Start();
+    }
+
+    // Either the foreground command or the cancelled read can finish first.
+    private void ResumeManualRefresh()
+    {
+        if (refreshQueue.TakePending(repo, busy)) _ = RefreshWorkspace();
+    }
+
+    private async Task RefreshWorkspace(bool manual = true)
+    {
+        if (repo == null || topMode != "workspace" || lifetime.IsCancellationRequested) return;
+        if (!refreshQueue.TryStart(repo, manual, busy)) return;
+        if (manual) debounce.Stop();
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        workspaceRefresh = request;
+        try { await Load(repo, request.Token); }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        catch (Exception ex) { if (!request.IsCancellationRequested) Notice.Text = ex.Message; }
+        finally
+        {
+            workspaceRefresh = null;
+            refreshQueue.Finish();
+            ResumeManualRefresh();
+        }
     }
 
     private async Task Watch(Repository candidate)

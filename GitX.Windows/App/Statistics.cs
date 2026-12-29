@@ -21,12 +21,44 @@ public sealed partial class MainWindow
         await Task.CompletedTask;
     }
 
-    private async Task LoadStatsInto(StackPanel host, bool all)
+    private CancellationTokenSource? statsRequest;
+    private bool repoStatsDirty;
+
+    private async Task LoadStatsInto(StackPanel host, bool all, CancellationToken? refreshToken = null)
     {
-        host.Children.Clear();
+        var current = repo;
+        bool IsCurrent() => all ? topMode == "stats"
+            : current != null && repo == current && topMode == "workspace" && workspaceTab == "stats";
+        if (!IsCurrent()) return;
+
+        statsRequest?.Cancel();
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(refreshToken ?? lifetime.Token);
+        statsRequest = request;
+        if (!all) repoStatsDirty = true;
+        try
+        {
+            var project = !all && current != null ? State.Remember(current.Root) : null;
+            string[] roots = project != null ? [project.Root] : State.Projects.Select(p => p.Root).ToArray();
+            var stats = await Repository.Statistics(roots, request.Token);
+            if (request.IsCancellationRequested || statsRequest != request || !IsCurrent()) return;
+            DrawStatistics(host, stats, project?.Name);
+            if (!all) repoStatsDirty = false;
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            if (!request.IsCancellationRequested && statsRequest == request && IsCurrent()) Notice.Text = ex.Message;
+        }
+        finally
+        {
+            if (statsRequest == request) statsRequest = null;
+        }
+    }
+
+    private void DrawStatistics(StackPanel host, Activity stats, string? projectName)
+    {
+        bool all = projectName == null;
         var dark = IsDark;
-        var roots = all ? State.Projects.Select(p => p.Root).ToArray() : (repo != null ? [repo.Root] : []);
-        var stats = await Repository.Statistics(roots, lifetime.Token);
         var streak = stats.Streaks();
         var total = stats.Days.Values.Sum();
         var activeDays = stats.Days.Count(p => p.Value > 0);
@@ -47,7 +79,7 @@ public sealed partial class MainWindow
         var titleSt = new StackPanel { Spacing = 4 };
         titleSt.Children.Add(new TextBlock
         {
-            Text = all ? T("全局提交统计", "Global Activity") : T($"{ActiveProject.Name} · 仓库统计", $"{ActiveProject.Name} · Activity"),
+            Text = all ? T("全局提交统计", "Global Activity") : T($"{projectName} · 仓库统计", $"{projectName} · Activity"),
             FontSize = 22, FontWeight = Microsoft.UI.Text.FontWeights.Bold, Foreground = GitXPalette.WhiteBrush
         });
         titleSt.Children.Add(new TextBlock
@@ -97,7 +129,6 @@ public sealed partial class MainWindow
         kpis.Children.Add(StatBox(3, T("近 7 天 / 今日", "Last 7d / Today"), last7.ToString(), T($"今日 +{todayCount}", $"Today +{todayCount}")));
         heroStack.Children.Add(kpis);
         hero.Child = heroStack;
-        host.Children.Add(hero);
 
         var heatCard = new Border
         {
@@ -131,7 +162,6 @@ public sealed partial class MainWindow
         }
         heatStack.Children.Add(new Viewbox { Child = grid, StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Left });
         heatCard.Child = heatStack;
-        host.Children.Add(heatCard);
 
         var bottom = new Grid { ColumnSpacing = 12 };
         bottom.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -214,6 +244,9 @@ public sealed partial class MainWindow
         rankCard.Child = rankStack;
         Grid.SetColumn(rankCard, 1);
         bottom.Children.Add(rankCard);
+        host.Children.Clear();
+        host.Children.Add(hero);
+        host.Children.Add(heatCard);
         host.Children.Add(bottom);
     }
 }

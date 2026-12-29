@@ -217,12 +217,7 @@ public sealed partial class MainWindow
                     {
                         State.Language = val;
                         SyncPromptLanguage();
-                        Localize();
-                        if (repo != null) DrawTabs();
-                        RenderSidebar();
-                        if (topMode == "dashboard") RenderDashboard();
-                        else if (topMode == "stats") _ = LoadStatsInto(StatsHost, true);
-                        else if (topMode == "empty") RenderEmptyView();
+                        ApplyAppearance();
                         Render();
                     });
 
@@ -231,16 +226,7 @@ public sealed partial class MainWindow
                     State.Theme,
                     val =>
                     {
-                        State.Theme = val;
-                        Shell.RequestedTheme = Enum.Parse<ElementTheme>(val);
-                        Save();
-                        ApplyTitleBarColors();
-                        Localize();
-                        if (repo != null) DrawTabs();
-                        RenderSidebar();
-                        if (topMode == "dashboard") RenderDashboard();
-                        else if (topMode == "stats") _ = LoadStatsInto(StatsHost, true);
-                        else if (topMode == "empty") RenderEmptyView();
+                        ApplyQuickTheme(val);
                         Render();
                     });
 

@@ -129,6 +129,7 @@ try
     await Git("merge", "-q", "--no-ff", "-m", "merge", "feature");
     var merged = await repo.History(token);
     Check(merged[0].Outgoing.Length == 2 && merged.Any(row => row.Lane == 1), "merged history lanes");
+    await RefreshTests.Run(repo, merged, Check);
     Check((await repo.Preview(merged[0], token)).Any(l => l.Text == "feature"), "merge first-parent preview");
     var conflict = Snapshot.Parse("u UU N... 100644 100644 100644 100644 aaa bbb ccc a b.txt\0").Changes.Single();
     Check(conflict.Conflict && conflict.Path == "a b.txt", "conflict file with spaces");

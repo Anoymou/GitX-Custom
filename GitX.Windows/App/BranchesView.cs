@@ -44,32 +44,56 @@ public sealed partial class MainWindow
                 new CompareEndpoint("remote", label, label), true));
     }
 
-    private async Task RenderBranchDrawer()
+    private BranchSnapshot? branchSnapshot;
+    private int branchRequest;
+
+    private async Task<BranchSnapshot?> RefreshBranchViews()
     {
-        BranchDrawerHost.Children.Clear();
+        var (data, error) = await RefreshBranchViews(null);
+        if (error != null) Notice.Text = error;
+        return data;
+    }
+
+    private async Task<(BranchSnapshot? Data, string? Error)> RefreshBranchViews(CancellationToken? refreshToken)
+    {
         var currentRepo = repo;
-        if (currentRepo == null || !branchDrawerVisible) return;
-        var dark = IsDark;
-        BranchRef[] locals = [], remotes = [];
-        string[] tags = [], stashes = [];
-        Worktree[] trees = [];
+        if (currentRepo == null || (!branchDrawerVisible && workspaceTab != "branches")) return default;
+        var token = refreshToken ?? lifetime.Token;
+        if (token.IsCancellationRequested) return default;
+        int request = ++branchRequest;
+        bool IsCurrent() => !token.IsCancellationRequested && repo == currentRepo
+            && request == branchRequest && topMode == "workspace";
+        BranchSnapshot data;
         try
         {
-            var catalog = await currentRepo.Branches(lifetime.Token);
-            locals = catalog.Local;
-            remotes = catalog.Tracking;
-            tags = await currentRepo.Names("tag", lifetime.Token);
-            stashes = await currentRepo.Names("stash", lifetime.Token);
-            trees = await currentRepo.Worktrees(lifetime.Token);
-            if (repo == currentRepo)
-            {
-                cachedBranchCatalog = catalog;
-                cachedWorktrees = trees;
-            }
+            data = await currentRepo.ReadBranchSnapshot(token);
         }
-        catch { return; }
-        if (repo != currentRepo || !branchDrawerVisible) return;
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { return default; }
+        catch (Exception ex)
+        {
+            return IsCurrent() ? (null, ex.Message) : default;
+        }
+        if (!IsCurrent()) return default;
+        bool unchanged = refreshToken.HasValue && data.HasSameContent(branchSnapshot);
+        cachedBranchCatalog = data.Catalog;
+        cachedWorktrees = data.Trees;
+        branchSnapshot = data;
+        // Replace each panel synchronously, only after all reads have succeeded.
+        if (branchDrawerVisible && (!unchanged || BranchDrawerHost.Children.Count == 0))
+            DrawBranchDrawer(currentRepo, data);
+        if (workspaceTab == "branches" && (!unchanged || BranchesHost.Children.Count == 0))
+            DrawBranchesView();
+        return (data, null);
+    }
+
+    private void DrawBranchDrawer(Repository currentRepo, BranchSnapshot data)
+    {
+        var dark = IsDark;
+        var (catalog, tags, stashes, trees) = data;
+        var locals = catalog.Local;
+        var remotes = catalog.Tracking;
         var visibleLocals = BranchMergeFilter.VisibleLocalBranches(locals, trees, mergeByBranch, State.MergeDisplay, revealHiddenMergedBranches);
+        BranchDrawerHost.Children.Clear();
 
         void Section(string key, string title, string glyph, Color tint, int count, Action<StackPanel> populate, Func<Task>? plusAction = null)
         {
@@ -216,7 +240,7 @@ public sealed partial class MainWindow
         {
             foreach (var b in visibleLocals.Take(200))
             {
-                bool current = snapshot?.Branch == b.Name;
+                bool current = b.Current;
                 var name = b.Name;
                 FrameworkElement? mergeBadge = State.MergeDisplay.Enabled && BranchMergeFilter.InfoForBranch(b, mergeByBranch) is { } info
                     ? BuildMergeBadge(info, MergeBadgeStyle.Compact, name)
@@ -336,19 +360,14 @@ public sealed partial class MainWindow
         }, () => CreateRef(T("新建标签", "New tag"), "tag"));
     }
 
-    private async Task RenderBranchesView()
+    private void DrawBranchesView()
     {
+        if (repo == null || branchSnapshot == null || topMode != "workspace" || workspaceTab != "branches") return;
+        var (catalog, tags, stashes, trees) = branchSnapshot;
         BranchesHost.Children.Clear();
-        if (repo == null) return;
         var dark = IsDark;
-        var catalog = await repo.Branches(lifetime.Token);
         var locals = catalog.Local;
         var remotes = catalog.Tracking;
-        var tags = await repo.Names("tag", lifetime.Token);
-        var stashes = await repo.Names("stash", lifetime.Token);
-        var trees = await repo.Worktrees(lifetime.Token);
-        cachedBranchCatalog = catalog;
-        cachedWorktrees = trees;
         var visibleLocals = BranchMergeFilter.VisibleLocalBranches(locals, trees, mergeByBranch, State.MergeDisplay, revealHiddenMergedBranches);
 
         var topBar = new Grid { ColumnSpacing = 8 };
@@ -368,7 +387,7 @@ public sealed partial class MainWindow
                 Background = active ? GitXPalette.CardBrush(dark) : GitXPalette.TransparentBrush,
                 Foreground = active ? GitXPalette.TextPrimary(dark) : GitXPalette.TextSecondary(dark)
             };
-            b.Click += async (_, _) => { branchSubTab = key; await Execute(RenderBranchesView); };
+            b.Click += (_, _) => { branchSubTab = key; DrawBranchesView(); };
             seg.Children.Add(b);
         }
         AddSeg("local", T($"分支 ({visibleLocals.Length})", $"Branches ({visibleLocals.Length})"));
