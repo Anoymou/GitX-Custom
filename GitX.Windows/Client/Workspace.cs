@@ -17,6 +17,9 @@ public sealed partial class Project
     public const double DefaultHistoryFileListWidth = 380;
     public const double MinHistoryFileListWidth = 220;
     public const double MaxHistoryFileListWidth = 520;
+    public const double DefaultFilesTreeWidth = 264;
+    public const double MinFilesTreeWidth = 176;
+    public const double MaxFilesTreeWidth = 480;
 
     public required string Root { get; init; }
     public string Group { get; set; } = "";
@@ -27,6 +30,7 @@ public sealed partial class Project
     public double? HistoryGraphFraction { get; set; }
     public double? HistoryFileListWidth { get; set; }
     public double? BranchDrawerWidth { get; set; }
+    public double? FilesTreeWidth { get; set; }
     public string Name => Alias.Length > 0 ? Alias : Path.GetFileName(Root);
 
     public string NormalizedHistoryFocus() =>
@@ -53,6 +57,11 @@ public sealed partial class Project
         return workspaceWidth > 0 ? Math.Min(desired, Math.Max(MinBranchDrawerWidth, Math.Floor(available))) : desired;
     }
 
+    public double EffectiveFilesTreeWidth() =>
+        FilesTreeWidth is double w && double.IsFinite(w) && w > 0
+            ? Math.Clamp(w, MinFilesTreeWidth, MaxFilesTreeWidth)
+            : DefaultFilesTreeWidth;
+
     public void NormalizeHistoryLayout()
     {
         BranchDrawerWidth = NormalizeDrawerWidth(BranchDrawerWidth);
@@ -62,6 +71,9 @@ public sealed partial class Project
             : null;
         HistoryFileListWidth = HistoryFileListWidth is double w && double.IsFinite(w) && w > 0
             ? Math.Clamp(w, MinHistoryFileListWidth, MaxHistoryFileListWidth)
+            : null;
+        FilesTreeWidth = FilesTreeWidth is double fw && double.IsFinite(fw) && fw > 0
+            ? Math.Clamp(fw, MinFilesTreeWidth, MaxFilesTreeWidth)
             : null;
     }
 }
@@ -81,7 +93,7 @@ public sealed class WorkspaceState
     public HashSet<string> CollapsedGroups { get; init; } = [];
     public Assistant Assistant { get; set; } = new();
     public List<AIProfile> AIProfiles { get; init; } = [];
-    public bool CheckUpdates { get; set; } = true;
+    public bool CheckUpdates { get; set; } = AppIdentity.AutoCheckUpstreamUpdatesByDefault;
     public bool AutoRefresh { get; set; } = true;
     public bool ConfirmFilteredCommit { get; set; } = true;
     public bool ShowGlobalOverview { get; set; } = true;
@@ -186,6 +198,12 @@ public sealed class WorkspaceState
     public string EffectiveCommitLanguage => CommitLanguage is "zh" or "en" ? CommitLanguage : Language;
     public string DiffStyle { get; set; } = "unified";
     public string ImageDiffMode { get; set; } = "sideBySide";
+    public bool EditorWordWrap { get; set; }
+    public bool EditorShowWhitespace { get; set; }
+    public bool EditorIgnoreTrimWhitespace { get; set; }
+    public bool EditorHideUnchangedRegions { get; set; }
+    public bool EditorMinimap { get; set; }
+    public bool UseMonacoDiff { get; set; } = true;
     public int WindowWidth { get; set; } = 1320;
     public int WindowHeight { get; set; } = 840;
     public bool WindowMaximized { get; set; }
@@ -371,6 +389,12 @@ public sealed class WorkspaceState
             CommitLanguage = CommitLanguage,
             DiffStyle = DiffStyle,
             ImageDiffMode = ImageDiffMode,
+            EditorWordWrap = EditorWordWrap,
+            EditorShowWhitespace = EditorShowWhitespace,
+            EditorIgnoreTrimWhitespace = EditorIgnoreTrimWhitespace,
+            EditorHideUnchangedRegions = EditorHideUnchangedRegions,
+            EditorMinimap = EditorMinimap,
+            UseMonacoDiff = UseMonacoDiff,
             WindowWidth = WindowWidth,
             WindowHeight = WindowHeight,
             WindowMaximized = WindowMaximized,
