@@ -124,12 +124,22 @@ try {
         $dist = Join-Path $PWD '.build/dist'
         New-Item -ItemType Directory -Force -Path $dist | Out-Null
 
-        # 1. Portable ZIP for fast zero-install testing
+        # 1. Portable ZIP wrapped in a single top-level GitX-Custom/ folder for clean extraction
         $portableName = "GitX-Custom-v$version-Windows-x64-portable.zip"
         $portableZip = Join-Path $dist $portableName
+        $portableStageRoot = Join-Path $PWD '.build/portable-stage'
+        $portableStageDir = Join-Path $portableStageRoot 'GitX-Custom'
         if (Test-Path $portableZip) { Remove-Item -Path $portableZip -Force }
+        if (Test-Path $portableStageRoot) { Remove-Item -Path $portableStageRoot -Recurse -Force }
+        New-Item -ItemType Directory -Force -Path $portableStageDir | Out-Null
+        Copy-Item -Path (Join-Path $out '*') -Destination $portableStageDir -Recurse -Force
         Write-Host "Creating portable ZIP: $portableZip"
-        Compress-Archive -Path (Join-Path $out '*') -DestinationPath $portableZip -CompressionLevel Optimal
+        try {
+            Compress-Archive -Path $portableStageDir -DestinationPath $portableZip -CompressionLevel Optimal
+        }
+        finally {
+            if (Test-Path $portableStageRoot) { Remove-Item -Path $portableStageRoot -Recurse -Force }
+        }
         if (!(Test-Path $portableZip)) { throw "Missing portable ZIP: $portableZip" }
         $zipHash = (Get-FileHash -Path $portableZip -Algorithm SHA256).Hash.ToLowerInvariant()
         Set-Content -Path "$portableZip.sha256" -Value "$zipHash  $portableName" -NoNewline -Encoding ascii
