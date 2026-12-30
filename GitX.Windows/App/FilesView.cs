@@ -38,7 +38,8 @@ public sealed partial class MainWindow
     private readonly List<OpenFileTab> openFileTabs = [];
     private OpenFileTab? activeFileTab;
     private readonly HashSet<string> expandedFileFolders = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, HashSet<string>> ignoredDirCache = new(StringComparer.OrdinalIgnoreCase);
+    private HashSet<string>? rootIgnoredPathsCache;
+    private int filesTreeRenderGen;
     private string[]? cachedRepoFilePaths;
     private bool filesShowIgnored;
     private CancellationTokenSource? filesLoadCts;
@@ -102,7 +103,8 @@ public sealed partial class MainWindow
         openFileTabs.Clear();
         activeFileTab = null;
         expandedFileFolders.Clear();
-        ignoredDirCache.Clear();
+        rootIgnoredPathsCache = null;
+        filesTreeRenderGen++;
         cachedRepoFilePaths = null;
         FilesTreeFilter.Text = "";
         FilesTreeHost.Children.Clear();
@@ -184,7 +186,7 @@ public sealed partial class MainWindow
     {
         if (repo == null) return;
         FilesTreeCol.Width = new GridLength(ActiveProject.EffectiveFilesTreeWidth());
-        ignoredDirCache.Clear();
+        rootIgnoredPathsCache = null;
         cachedRepoFilePaths = null;
         await RenderFilesTreeAsync();
         if (!reloadTreeOnly)
@@ -203,8 +205,12 @@ public sealed partial class MainWindow
 
     private async Task RenderFilesTreeAsync()
     {
-        FilesTreeHost.Children.Clear();
-        if (repo == null) return;
+        int gen = ++filesTreeRenderGen;
+        if (repo == null)
+        {
+            FilesTreeHost.Children.Clear();
+            return;
+        }
         var currentRepo = repo;
         var dark = IsDark;
         var statusMap = WorkspaceFileService.BuildStatusMap(snapshot);
@@ -216,7 +222,8 @@ public sealed partial class MainWindow
         if (query.Length > 0)
         {
             cachedRepoFilePaths ??= await currentRepo.ListWorkspaceFilesAsync(filesShowIgnored, lifetime.Token);
-            if (repo != currentRepo) return;
+            if (repo != currentRepo || gen != filesTreeRenderGen) return;
+            FilesTreeHost.Children.Clear();
             var matches = WorkspaceFileService.FuzzyFilterPaths(cachedRepoFilePaths, query, limit: 250);
             if (matches.Length == 0)
             {
@@ -238,17 +245,18 @@ public sealed partial class MainWindow
             return;
         }
 
-        if (!ignoredDirCache.TryGetValue("", out var rootIgnored))
+        if (rootIgnoredPathsCache == null)
         {
-            rootIgnored = await currentRepo.GetIgnoredPathsInDirectoryAsync("", lifetime.Token);
-            if (repo != currentRepo) return;
-            ignoredDirCache[""] = rootIgnored;
+            var ignored = await currentRepo.GetIgnoredPathsInDirectoryAsync("", lifetime.Token);
+            if (repo != currentRepo || gen != filesTreeRenderGen) return;
+            rootIgnoredPathsCache = ignored;
         }
 
-        await AppendDirectoryNodesAsync(currentRepo, "", depth: 0, statusMap, rootIgnored);
+        FilesTreeHost.Children.Clear();
+        AppendDirectoryNodes(currentRepo, "", depth: 0, statusMap, rootIgnoredPathsCache);
     }
 
-    private async Task AppendDirectoryNodesAsync(
+    private void AppendDirectoryNodes(
         Repository currentRepo,
         string relativeDir,
         int depth,
@@ -261,13 +269,7 @@ public sealed partial class MainWindow
             FilesTreeHost.Children.Add(BuildFileTreeRow(node, depth, showFullPath: false));
             if (node.IsDirectory && expandedFileFolders.Contains(node.RelativePath))
             {
-                if (!ignoredDirCache.TryGetValue(node.RelativePath, out var childIgnored))
-                {
-                    childIgnored = await currentRepo.GetIgnoredPathsInDirectoryAsync(node.RelativePath, lifetime.Token);
-                    if (repo != currentRepo) return;
-                    ignoredDirCache[node.RelativePath] = childIgnored;
-                }
-                await AppendDirectoryNodesAsync(currentRepo, node.RelativePath, depth + 1, statusMap, childIgnored);
+                AppendDirectoryNodes(currentRepo, node.RelativePath, depth + 1, statusMap, ignoredPaths);
             }
         }
     }
@@ -352,6 +354,7 @@ public sealed partial class MainWindow
 
         var border = new Border
         {
+            HorizontalAlignment = HorizontalAlignment.Stretch,
             CornerRadius = new CornerRadius(7),
             Padding = new Thickness(6 + depth * 14, 4, 8, 4),
             Background = isActive ? GitXPalette.AccentSoftBrush(dark) : GitXPalette.TransparentBrush,

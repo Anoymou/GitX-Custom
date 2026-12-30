@@ -19,6 +19,18 @@ const excludedNls = new Set([
   'nls.messages.zh-tw.js'
 ]);
 
+// Keep mainstream programming & config languages for syntax highlighting (~32 languages).
+const keptBasicLanguages = new Set([
+  'bat', 'c', 'cpp', 'csharp', 'css', 'dart', 'dockerfile', 'go', 'graphql',
+  'html', 'ini', 'java', 'javascript', 'kotlin', 'less', 'lua', 'markdown',
+  'objective-c', 'php', 'powershell', 'protobuf', 'python', 'r', 'ruby',
+  'rust', 'scss', 'shell', 'sql', 'swift', 'typescript', 'xml', 'yaml'
+]);
+
+// Heavy compiler language services (~6.7 MB total) are replaced by lightweight no-op AMD stubs;
+// syntax highlighting for TS/JS/CSS/HTML is still provided cleanly by vs/basic-languages/*.
+const stubbedLanguageDirs = new Set(['typescript', 'css', 'html']);
+
 function ensureExists(targetPath, label) {
   if (!fs.existsSync(targetPath)) {
     throw new Error(`Missing ${label}: ${targetPath}. Run 'npm ci' in GitX.Windows/WebEditor first.`);
@@ -55,12 +67,39 @@ ensureExists(srcDir, 'WebEditor/src');
 fs.rmSync(outDir, { recursive: true, force: true });
 fs.mkdirSync(outDir, { recursive: true });
 
-// 1. Copy Monaco Editor (pruning unneeded language packs & sourcemaps)
-copyRecursive(monacoVs, path.join(outDir, 'vs'), (_fullPath, name) => {
+// 1. Copy pruned Monaco Editor (keep core editor, json worker, zh-cn NLS, and mainstream basic-languages)
+const basicLangRoot = path.join(monacoVs, 'basic-languages');
+const languageRoot = path.join(monacoVs, 'language');
+copyRecursive(monacoVs, path.join(outDir, 'vs'), (fullPath, name) => {
   if (excludedNls.has(name)) return false;
   if (name.endsWith('.map')) return false;
+  const relFromBasic = path.relative(basicLangRoot, fullPath);
+  if (relFromBasic && !relFromBasic.startsWith('..')) {
+    const topLang = relFromBasic.split(path.sep)[0];
+    if (!keptBasicLanguages.has(topLang)) return false;
+  }
+  const relFromLang = path.relative(languageRoot, fullPath);
+  if (relFromLang && !relFromLang.startsWith('..')) {
+    const topLang = relFromLang.split(path.sep)[0];
+    if (stubbedLanguageDirs.has(topLang)) return false;
+  }
   return true;
 });
+
+// Provide lightweight no-op AMD mode stubs so Monaco never logs 404 when opening TS/JS/CSS/HTML files
+const stubs = {
+  'vs/language/typescript/tsMode.js':
+    'define("vs/language/typescript/tsMode",[],function(){return{setupTypeScript:function(){},setupJavaScript:function(){}};});',
+  'vs/language/css/cssMode.js':
+    'define("vs/language/css/cssMode",[],function(){return{setupMode:function(){}};});',
+  'vs/language/html/htmlMode.js':
+    'define("vs/language/html/htmlMode",[],function(){return{setupMode:function(){}};});'
+};
+for (const [rel, code] of Object.entries(stubs)) {
+  const target = path.join(outDir, rel);
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, code, 'utf8');
+}
 
 // 2. Copy offline rich-preview vendor libraries
 const vendorOut = path.join(outDir, 'vendor');
@@ -82,6 +121,9 @@ for (const rel of [
   'vs/loader.js',
   'vs/editor/editor.main.js',
   'vs/base/worker/workerMain.js',
+  'vs/language/json/jsonMode.js',
+  'vs/language/typescript/tsMode.js',
+  'vs/basic-languages/typescript/typescript.js',
   'vendor/marked.min.js',
   'vendor/purify.min.js',
   'vendor/js-yaml.min.js'
@@ -89,4 +131,4 @@ for (const rel of [
   ensureExists(path.join(outDir, rel), `bundled asset ${rel}`);
 }
 
-console.log(`Prepared offline WebEditor assets at ${outDir}`);
+console.log(`Prepared compact offline WebEditor assets at ${outDir}`);

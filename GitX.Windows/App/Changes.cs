@@ -1080,9 +1080,12 @@ public sealed partial class MainWindow
     {
         var patch = await repo!.Patch(snapshot!.Changes.Where(f => ActiveProject.GroupOf(f) == list));
         if (patch.Length == 0) throw new InvalidOperationException(T("没有差异", "No diff"));
-        var picker = new FileSavePicker { SuggestedFileName = "GitX" };
-        picker.FileTypeChoices.Add("Unified patch", new List<string> { ".patch" });
-        InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
-        if (await picker.PickSaveFileAsync() is { } file) await File.WriteAllTextAsync(file.Path, patch);
+        var savePath = NativeFileDialogs.SaveFile(
+            WindowNative.GetWindowHandle(this),
+            "GitX.patch",
+            ".patch",
+            [("Unified patch (*.patch)", "*.patch"), (T("所有文件", "All Files"), "*.*")],
+            T("导出补丁文件", "Export Patch File"));
+        if (!string.IsNullOrEmpty(savePath)) await File.WriteAllTextAsync(savePath, patch);
     }
 }

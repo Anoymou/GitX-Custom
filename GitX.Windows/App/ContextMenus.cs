@@ -30,10 +30,7 @@ public sealed partial class MainWindow
             sidebarMenu.Items.Clear();
             Entry(sidebarMenu, T("新建分组…", "New group…"), () => CreateGroupDialog());
             sidebarMenu.Items.Add(new MenuFlyoutSeparator());
-            Entry(sidebarMenu, T("打开本地仓库…", "Open repository…"), async () =>
-            {
-                if (await Folder() is string f) await Switch(f);
-            });
+            Entry(sidebarMenu, T("打开本地仓库…", "Open repository…"), OpenRepositoryFolderInteractiveAsync);
             Entry(sidebarMenu, T("克隆仓库…", "Clone repository…"), () => CreateRepository(true));
             Entry(sidebarMenu, T("新建仓库…", "Initialize repository…"), () => CreateRepository(false));
             Entry(sidebarMenu, T("扫描目录…", "Scan folder…"), Scan);
@@ -399,8 +396,13 @@ public sealed partial class MainWindow
 
     private static void OpenInExplorer(string path, bool selectFile)
     {
-        var explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
-        var args = selectFile ? $"/select,\"{path}\"" : $"\"{path}\"";
-        Process.Start(new ProcessStartInfo(explorer) { Arguments = args, UseShellExecute = false });
+        try
+        {
+            var normalized = Path.GetFullPath(path);
+            var explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+            var args = selectFile ? $"/select,\"{normalized}\"" : $"\"{normalized}\"";
+            Process.Start(new ProcessStartInfo(explorer) { Arguments = args, UseShellExecute = false });
+        }
+        catch { }
     }
 }

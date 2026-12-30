@@ -711,16 +711,7 @@ public sealed partial class MainWindow : Window
 
     private async void OpenClicked(object sender, RoutedEventArgs args)
     {
-        await Execute(async () =>
-        {
-            var picker = new FolderPicker();
-            picker.FileTypeFilter.Add("*");
-            InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
-            var folder = await picker.PickSingleFolderAsync();
-            if (folder == null) return;
-            var candidate = await Repository.Open(folder.Path, lifetime.Token);
-            await Load(candidate);
-        });
+        await Execute(OpenRepositoryFolderInteractiveAsync);
     }
 
     private async void RefreshClicked(object sender, RoutedEventArgs args)

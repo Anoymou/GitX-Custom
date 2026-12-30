@@ -15,14 +15,21 @@ public sealed partial class MainWindow
     private async Task Scan()
     {
         if (await Folder() is not string root) return;
+        await ScanDirectoryAsync(root);
+    }
+
+    private async Task ScanDirectoryAsync(string root)
+    {
         Notice.Text = T("正在扫描目录…", "Scanning directory…");
         var sw = Stopwatch.StartNew();
         var found = await Task.Run(() => WorkspaceState.Scan(root, 3, lifetime.Token).ToArray(), lifetime.Token);
         sw.Stop();
         if (found.Length == 0)
         {
-            Notice.Text = T($"未在 {root} 下找到 Git 仓库（耗时 {sw.Elapsed.TotalSeconds:0.00}s）",
+            var emptyMsg = T($"未在 {root} 下找到 Git 仓库（耗时 {sw.Elapsed.TotalSeconds:0.00}s）",
                 $"No Git repositories found in {root} ({sw.Elapsed.TotalSeconds:0.00}s)");
+            Notice.Text = emptyMsg;
+            await ShowInfoDialog(T("未找到 Git 仓库", "No Repositories Found"), emptyMsg);
             return;
         }
         var candidates = found.Select(path =>
@@ -50,11 +57,11 @@ public sealed partial class MainWindow
         }
         else
         {
-            var picker = new FileOpenPicker();
-            picker.FileTypeFilter.Add(".xml");
-            InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
-            if (await picker.PickSingleFileAsync() is not { } file) return;
-            xmlPath = file.Path;
+            xmlPath = NativeFileDialogs.PickFile(
+                WindowNative.GetWindowHandle(this),
+                T("选择 Sourcetree 书签文件", "Select Sourcetree bookmarks.xml"),
+                [("XML", "*.xml"), (T("所有文件", "All Files"), "*.*")]);
+            if (string.IsNullOrEmpty(xmlPath)) return;
         }
 
         ImportCandidate[] candidates;

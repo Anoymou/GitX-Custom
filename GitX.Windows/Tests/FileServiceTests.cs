@@ -11,6 +11,44 @@ internal static class FileServiceTests
         await TestReadSaveAndExternalModificationAsync(root, check);
         await TestFileManagementAndTreeAsync(root, repo, check);
         TestConflictMarkersAndFuzzySearch(check);
+        TestPureCSharpGitParsers(check);
+    }
+
+    private static void TestPureCSharpGitParsers(Action<bool, string> check)
+    {
+        const string sampleDiff = """
+            diff --git a/src/app.cs b/src/app.cs
+            index 1111111..2222222 100644
+            --- a/src/app.cs
+            +++ b/src/app.cs
+            @@ -1,3 +1,3 @@
+             line1
+            -old2
+            +new2
+             line3
+            """;
+        var lines = GitParsers.ParseDiff(sampleDiff);
+        check(lines.Length == 6
+              && lines[0] == new DiffLine("file", "src/app.cs", null, null)
+              && lines[1].Kind == "hunk"
+              && lines[2] == new DiffLine("context", "line1", 1, 1)
+              && lines[3] == new DiffLine("deletion", "old2", 2, null)
+              && lines[4] == new DiffLine("addition", "new2", null, 2)
+              && lines[5] == new DiffLine("context", "line3", 3, 3),
+            "GitParsers.ParseDiff matches GitXBridge diff output");
+
+        // 2-commit merge history (7 NUL-delimited fields per commit)
+        string rawHistory =
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\0aaaaaaa\0bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb cccccccccccccccccccccccccccccccccccccccc\0Alice\01700000000\0Merge branch\0HEAD -> main\0" +
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\0bbbbbbb\0\0Bob\01699999900\0Base\0\0";
+        var commits = GitParsers.ParseHistory(rawHistory);
+        check(commits.Length == 2
+              && commits[0].Lane == 0
+              && commits[0].Outgoing.Length == 2
+              && commits[0].Refs?.SequenceEqual(["HEAD -> main"]) == true
+              && commits[1].Lane == 0
+              && commits[1].Incoming.Length == 1,
+            "GitParsers.ParseHistory lays out merge lanes and refs identically to GitXBridge");
     }
 
     private static void TestAppIdentityIsolation(Action<bool, string> check)

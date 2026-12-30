@@ -11,7 +11,7 @@ internal static class MergeAndFilterTests
             throw new HttpRequestException("offline", new IOException("No network"));
     }
 
-    public static async Task Run(string root, string bridge, Func<string[], Task> git, Action<bool, string> check)
+    public static async Task Run(string root, string? bridge, Func<string[], Task> git, Action<bool, string> check)
     {
         TestFilteredCommitAndSettings(root, check);
         TestStageTrackedUnit(check);
@@ -126,7 +126,7 @@ internal static class MergeAndFilterTests
             "StageTracked marks untracked/protected-only review as non-stageable");
     }
 
-    private static async Task TestStageTrackedEndToEnd(string root, string bridge, Action<bool, string> check)
+    private static async Task TestStageTrackedEndToEnd(string root, string? bridge, Action<bool, string> check)
     {
         async Task<string> RunGitOut(string dir, params string[] args)
         {
@@ -319,7 +319,7 @@ internal static class MergeAndFilterTests
             "remote origin branch badge requires exact PR head match");
     }
 
-    private static async Task TestGitMergeAnalysisEndToEnd(string root, string bridge, Action<bool, string> check)
+    private static async Task TestGitMergeAnalysisEndToEnd(string root, string? bridge, Action<bool, string> check)
     {
         async Task<string> RunGitOut(string dir, params string[] args)
         {

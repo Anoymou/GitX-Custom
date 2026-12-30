@@ -266,12 +266,7 @@ public sealed partial class MainWindow
                     Entry(gMenu, T("打开仓库到此分组…", "Add repository to group…"), async () =>
                     {
                         if (await Folder() is string f)
-                        {
-                            var proj = State.Remember(f);
-                            proj.Group = key;
-                            Save();
-                            await Switch(f);
-                        }
+                            await OpenLocalFolderAsync(f, key);
                     });
                     Entry(gMenu, T("重命名分组…", "Rename group…"), () => RenameGroupDialog(key));
                     gMenu.Items.Add(new MenuFlyoutSeparator());

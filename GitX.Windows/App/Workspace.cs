@@ -42,6 +42,7 @@ public sealed partial class MainWindow
         GitXPalette.ConfigureLayout(State.Layout);
         if (Enum.TryParse<ElementTheme>(State.Theme, out var theme)) Shell.RequestedTheme = theme;
         Shell.Loaded += StartupUpdate;
+        Shortcut(VirtualKey.O, OpenRepositoryFolderInteractiveAsync);
         Shortcut(VirtualKey.K, Library);
         Shortcut(VirtualKey.P, OpenQuickFilePickerAsync);
         Shortcut(VirtualKey.Tab, () => recent.Count < 2 ? Task.CompletedTask : Switch(recent[1].Root));
@@ -93,10 +94,7 @@ public sealed partial class MainWindow
         collectedMenus.Clear();
 
         var addMenu = new MenuFlyout();
-        Entry(addMenu, T("打开本地仓库  Ctrl+O", "Open repository  Ctrl+O"), async () =>
-        {
-            if (await Folder() is string f) await Switch(f);
-        });
+        Entry(addMenu, T("打开本地仓库  Ctrl+O", "Open repository  Ctrl+O"), OpenRepositoryFolderInteractiveAsync);
         Entry(addMenu, T("克隆仓库…", "Clone repository…"), () => CreateRepository(true));
         Entry(addMenu, T("新建仓库…", "Initialize repository…"), () => CreateRepository(false));
         Entry(addMenu, T("扫描目录…", "Scan folder…"), Scan);
@@ -212,10 +210,115 @@ public sealed partial class MainWindow
 
     private async Task<string?> Folder()
     {
-        var picker = new FolderPicker();
-        picker.FileTypeFilter.Add("*");
-        InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
-        return (await picker.PickSingleFolderAsync())?.Path;
+        try
+        {
+            return NativeFileDialogs.PickFolder(WindowNative.GetWindowHandle(this), T("选择文件夹", "Select Folder"));
+        }
+        catch (Exception ex)
+        {
+            Notice.Text = T($"系统文件夹对话框异常，已切换为手动路径输入：{ex.Message}", $"Native folder dialog failed; enter path manually: {ex.Message}");
+            var box = new TextBox
+            {
+                Header = T("文件夹路径", "Folder path"),
+                PlaceholderText = @"C:\Projects\my-repo",
+                FontFamily = GitXPalette.MonoFont
+            };
+            if (!await Ask(T("输入文件夹路径", "Enter Folder Path"), Form(box), T("打开", "Open"))) return null;
+            var entered = box.Text.Trim().Trim('"');
+            return Directory.Exists(entered) ? entered : null;
+        }
+    }
+
+    private async Task OpenRepositoryFolderInteractiveAsync()
+    {
+        if (await Folder() is string folder)
+            await OpenLocalFolderAsync(folder);
+    }
+
+    private async Task OpenLocalFolderAsync(string path, string? targetGroup = null)
+    {
+        var fullPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        if (repo != null && !string.Equals(repo.Root, fullPath, StringComparison.OrdinalIgnoreCase))
+        {
+            if (!await ConfirmBeforeLeavingCurrentRepoAsync()) return;
+        }
+
+        try
+        {
+            var candidate = await Repository.Open(fullPath, lifetime.Token);
+            if (!string.IsNullOrEmpty(targetGroup))
+            {
+                var proj = State.Remember(candidate.Root);
+                proj.Group = targetGroup;
+                Save();
+            }
+            await Load(candidate);
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            var msg = ex.Message ?? "";
+            if (msg.Contains("dubious ownership", StringComparison.OrdinalIgnoreCase)
+                || msg.Contains("safe.directory", StringComparison.OrdinalIgnoreCase))
+            {
+                bool trust = await Ask(
+                    T("Git 安全目录校验", "Git Safe Directory Check"),
+                    Note(T(
+                        $"Git 拒绝打开目录（所有者不一致）：\n{fullPath}\n\n是否将其添加到全局 safe.directory 并立即打开？",
+                        $"Git blocked opening this repository due to ownership mismatch:\n{fullPath}\n\nAdd it to global safe.directory and open now?")),
+                    T("信任并打开", "Trust & Open"));
+                if (!trust) return;
+                var gitExe = Commands.FindGit();
+                var safePath = fullPath.Replace('\\', '/');
+                await Commands.Run(gitExe, fullPath, ["config", "--global", "--add", "safe.directory", safePath], lifetime.Token);
+                var candidate = await Repository.Open(fullPath, lifetime.Token);
+                if (!string.IsNullOrEmpty(targetGroup))
+                {
+                    var proj = State.Remember(candidate.Root);
+                    proj.Group = targetGroup;
+                    Save();
+                }
+                await Load(candidate);
+                return;
+            }
+
+            if (msg.Contains("not a git repository", StringComparison.OrdinalIgnoreCase))
+            {
+                var dialog = new ContentDialog
+                {
+                    XamlRoot = Shell.XamlRoot,
+                    RequestedTheme = Shell.RequestedTheme,
+                    Title = T("该文件夹还不是 Git 仓库", "Folder Is Not a Git Repository"),
+                    Content = Note(T(
+                        $"所选目录中未检测到 .git：\n{fullPath}\n\n你可以扫描它的子目录以批量导入其中的 Git 仓库，或直接在此目录初始化一个新 Git 仓库。",
+                        $"No .git folder found at:\n{fullPath}\n\nYou can scan subfolders for existing Git repositories, or initialize a new Git repository here.")),
+                    PrimaryButtonText = T("扫描子目录仓库", "Scan Subfolders"),
+                    SecondaryButtonText = T("初始化并打开", "Init Git & Open"),
+                    CloseButtonText = T("取消", "Cancel"),
+                    DefaultButton = ContentDialogButton.Primary
+                };
+                var choice = await dialog.ShowAsync();
+                if (choice == ContentDialogResult.Primary)
+                {
+                    await ScanDirectoryAsync(fullPath);
+                }
+                else if (choice == ContentDialogResult.Secondary)
+                {
+                    var createdRoot = await Repository.Create(fullPath, null, lifetime.Token);
+                    if (!string.IsNullOrEmpty(targetGroup))
+                    {
+                        var proj = State.Remember(createdRoot);
+                        proj.Group = targetGroup;
+                        Save();
+                    }
+                    await Load(await Repository.Open(createdRoot, lifetime.Token));
+                }
+                return;
+            }
+
+            Notice.Text = msg;
+            await ShowInfoDialog(T("无法打开文件夹", "Could Not Open Folder"), $"{fullPath}\n\n{msg}");
+        }
     }
 
     private Task Appearance() => OpenSettings();

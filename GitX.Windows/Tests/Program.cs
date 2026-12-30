@@ -10,7 +10,7 @@ if (args is ["--gitx-credential", "get"])
     return;
 }
 
-string bridge = Path.GetFullPath(args.Single());
+string? bridge = args.Length > 0 ? Path.GetFullPath(args[0]) : null;
 string root = Directory.CreateTempSubdirectory("GitX 内部测试 ").FullName;
 string file = Path.Combine(root, "-文件 [1].txt");
 var token = CancellationToken.None;

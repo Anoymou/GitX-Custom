@@ -8,7 +8,7 @@ param(
 $ErrorActionPreference = 'Stop'
 Push-Location (Resolve-Path "$PSScriptRoot/..")
 try {
-    foreach ($tool in 'dotnet', 'swiftc', 'git', 'node', 'npm') {
+    foreach ($tool in 'dotnet', 'git', 'node', 'npm') {
         Get-Command $tool -ErrorAction Stop | Out-Null
     }
     if (-not [string]::IsNullOrWhiteSpace($Version)) {
@@ -21,7 +21,7 @@ try {
     if ([string]::IsNullOrWhiteSpace($version)) { throw 'Missing <Version> in GitX.Windows.csproj' }
     if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid version '$version'. Expected SemVer format x.y.z." }
 
-    Write-Host 'Preparing offline WebEditor assets (Monaco + Markdown/YAML/SVG)...'
+    Write-Host 'Preparing compact offline WebEditor assets (Monaco + Markdown/YAML/SVG)...'
     Push-Location 'GitX.Windows/WebEditor'
     try {
         if (Test-Path 'package-lock.json') {
@@ -40,14 +40,29 @@ try {
     if ($Package -and (Test-Path $out)) {
         Remove-Item -Path $out -Recurse -Force
     }
-    dotnet publish GitX.Windows/App/GitX.Windows.csproj -c $Configuration -r win-x64 --self-contained true -p:Platform=x64 -p:PublishTrimmed=false -p:PublishSingleFile=false "-p:Version=$version" "-p:AssemblyVersion=$version.0" "-p:FileVersion=$version.0" -o $out
+    dotnet publish GitX.Windows/App/GitX.Windows.csproj -c $Configuration -r win-x64 --self-contained true -p:Platform=x64 -p:PublishTrimmed=false -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false "-p:Version=$version" "-p:AssemblyVersion=$version.0" "-p:FileVersion=$version.0" -o $out
     if ($LASTEXITCODE -ne 0) { throw 'WinUI build failed' }
 
-    $bridgeDir = Join-Path $out 'bridge'
-    $bridge = Join-Path $bridgeDir 'GitXBridge.exe'
+    # Prune debug symbols, XML doc files, and unused Windows App SDK / .NET localization folders
+    # (GitX only ships English and Simplified Chinese UI).
+    Write-Host 'Pruning unused symbols and non-EN/ZH locale packs from publish output...'
+    $keptLocales = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($loc in @('en', 'en-US', 'zh-CN', 'zh-Hans')) { [void]$keptLocales.Add($loc) }
+    $localePattern = '^[a-z]{2,3}(-[A-Za-z0-9]{2,8}){1,2}$'
+    foreach ($dir in Get-ChildItem -Path $out -Directory) {
+        if ($dir.Name -match $localePattern -and -not $keptLocales.Contains($dir.Name)) {
+            Remove-Item -Path $dir.FullName -Recurse -Force
+        }
+    }
+    foreach ($sym in Get-ChildItem -Path $out -Recurse -File -Include '*.pdb', '*.xml') {
+        if ($sym.FullName -like '*\Assets\WebEditor\*') { continue }
+        if ($sym.Extension -ieq '.pdb' -or (Test-Path ([System.IO.Path]::ChangeExtension($sym.FullName, '.dll')))) {
+            Remove-Item -Path $sym.FullName -Force
+        }
+    }
+
     $required = @(
         (Join-Path $out 'GitX.exe'),
-        $bridge,
         (Join-Path $out 'resources.pri'),
         (Join-Path $out 'Microsoft.UI.Xaml.dll'),
         (Join-Path $out 'Assets/GitX.ico'),
@@ -66,24 +81,14 @@ try {
             throw "Missing required publish output: $item"
         }
     }
-    dotnet run --project GitX.Windows/Tests -c $Configuration -- $bridge
+
+    $publishBytes = (Get-ChildItem -Path $out -Recurse -File | Measure-Object -Property Length -Sum).Sum
+    Write-Host ("Publish directory size: {0:N1} MB" -f ($publishBytes / 1MB))
+
+    dotnet run --project GitX.Windows/Tests -c $Configuration
     if ($LASTEXITCODE -ne 0) { throw 'GitX integration tests failed' }
 
     if ($Package) {
-        $swiftRuntime = ($env:PATH -split [IO.Path]::PathSeparator |
-            Where-Object { $_ -and (Test-Path (Join-Path $_.Trim('"') 'swiftCore.dll')) } |
-            Select-Object -First 1)
-        if ($swiftRuntime) {
-            $swiftRuntime = $swiftRuntime.Trim('"')
-            Write-Host "Bundling Swift runtime DLLs into isolated bridge directory: $swiftRuntime -> $bridgeDir"
-            Copy-Item -Path (Join-Path $swiftRuntime '*.dll') -Destination $bridgeDir -Force
-            dotnet run --project GitX.Windows/Tests -c $Configuration -- $bridge
-            if ($LASTEXITCODE -ne 0) { throw 'GitX integration tests failed with bundled Swift runtime' }
-        }
-        else {
-            Write-Warning 'swiftCore.dll was not found on PATH; installer may require Swift runtime on clean machines.'
-        }
-
         Write-Host 'Running Windows startup smoke test...'
         $crashLog = Join-Path $env:LOCALAPPDATA 'GitX-Custom/crash.log'
         if (Test-Path $crashLog) { Remove-Item -Path $crashLog -Force }
@@ -141,9 +146,10 @@ try {
             if (Test-Path $portableStageRoot) { Remove-Item -Path $portableStageRoot -Recurse -Force }
         }
         if (!(Test-Path $portableZip)) { throw "Missing portable ZIP: $portableZip" }
+        $zipSizeMb = (Get-Item $portableZip).Length / 1MB
         $zipHash = (Get-FileHash -Path $portableZip -Algorithm SHA256).Hash.ToLowerInvariant()
         Set-Content -Path "$portableZip.sha256" -Value "$zipHash  $portableName" -NoNewline -Encoding ascii
-        Write-Host "Portable:  $portableZip"
+        Write-Host ("Portable:  {0} ({1:N1} MB)" -f $portableZip, $zipSizeMb)
         Write-Host "SHA-256:   $zipHash"
 
         # 2. Inno Setup installer (isolated AppId & install folder)
@@ -161,9 +167,10 @@ try {
         $installerName = "GitX-Custom-v$version-Windows-x64.exe"
         $installer = Join-Path $dist $installerName
         if (!(Test-Path $installer)) { throw "Missing installer: $installer" }
+        $exeSizeMb = (Get-Item $installer).Length / 1MB
         $hash = (Get-FileHash -Path $installer -Algorithm SHA256).Hash.ToLowerInvariant()
         Set-Content -Path "$installer.sha256" -Value "$hash  $installerName" -NoNewline -Encoding ascii
-        Write-Host "Installer: $installer"
+        Write-Host ("Installer: {0} ({1:N1} MB)" -f $installer, $exeSizeMb)
         Write-Host "SHA-256:   $hash"
     }
     else {

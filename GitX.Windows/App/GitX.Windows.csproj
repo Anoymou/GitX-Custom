@@ -18,6 +18,9 @@
     <SelfContained>true</SelfContained>
     <PublishSingleFile>false</PublishSingleFile>
     <PublishTrimmed>false</PublishTrimmed>
+    <SatelliteResourceLanguages>en;zh-Hans</SatelliteResourceLanguages>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
     <ServerGarbageCollection>false</ServerGarbageCollection>
     <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
     <RetainVMGarbageCollection>false</RetainVMGarbageCollection>
@@ -42,16 +45,4 @@
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.9457" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools.MSIX" Version="1.7.261201100" />
   </ItemGroup>
-  <PropertyGroup>
-    <RepoRoot>$(MSBuildProjectDirectory)/../..</RepoRoot>
-    <BridgePath>$(RepoRoot)/.build/win-x64/$(Configuration)/GitXBridge.exe</BridgePath>
-  </PropertyGroup>
-  <ItemGroup>
-    <Content Include="$(BridgePath)" Link="bridge\GitXBridge.exe" CopyToOutputDirectory="PreserveNewest"
-             CopyToPublishDirectory="PreserveNewest" />
-  </ItemGroup>
-  <Target Name="BuildGitXBridge" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true'">
-    <MakeDir Directories="$(RepoRoot)/.build/win-x64/$(Configuration)" />
-    <Exec WorkingDirectory="$(RepoRoot)" Command="swiftc -O @GitX.Bridge/sources.rsp -o &quot;$(BridgePath)&quot;" />
-  </Target>
 </Project>

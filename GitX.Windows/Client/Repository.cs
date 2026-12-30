@@ -58,14 +58,11 @@ public record Snapshot(string Branch, string Head, List<Change> Changes)
 public sealed partial class Repository
 {
     private readonly string git = Commands.FindGit();
-    private readonly string bridge;
     public string Root { get; private set; }
 
-    private Repository(string path, string? bridgePath)
+    private Repository(string path, string? _ = null)
     {
         Root = Path.GetFullPath(path);
-        var isolated = Path.Combine(AppContext.BaseDirectory, "bridge", "GitXBridge.exe");
-        bridge = bridgePath ?? (File.Exists(isolated) ? isolated : Path.Combine(AppContext.BaseDirectory, "GitXBridge.exe"));
     }
 
     public static async Task<Repository> Open(string path, CancellationToken token, string? bridgePath = null)
@@ -83,12 +80,17 @@ public sealed partial class Repository
             "-c", "i18n.logOutputEncoding=UTF-8", .. args], token, input, allowDifference, limit,
             network: args[0] is "fetch" or "pull" or "push");
 
-    private async Task<T[]> Parse<T>(string command, string input, CancellationToken token)
+    private Task<T[]> Parse<T>(string command, string input, CancellationToken token)
     {
-        if (input.Length == 0) return [];
-        var json = await Commands.Run(bridge, AppContext.BaseDirectory, [command], token, input, limit: 16_000_000).ConfigureAwait(false);
-        return JsonSerializer.Deserialize<T[]>(json, JsonSerializerOptions.Web)
-            ?? throw new InvalidDataException("GitXBridge");
+        token.ThrowIfCancellationRequested();
+        if (input.Length == 0) return Task.FromResult(Array.Empty<T>());
+        object parsed = command switch
+        {
+            "diff" => GitParsers.ParseDiff(input),
+            "history" => GitParsers.ParseHistory(input),
+            _ => throw new InvalidDataException($"Unknown parser command: {command}")
+        };
+        return Task.FromResult((T[])parsed);
     }
 
     public async Task<Snapshot> Status(CancellationToken token) =>

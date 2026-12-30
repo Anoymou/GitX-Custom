@@ -66,10 +66,6 @@ jobs:
           node-version: '22'
           cache: 'npm'
           cache-dependency-path: GitX.Windows/WebEditor/package-lock.json
-      - uses: compnerd/gha-setup-swift@v0.5.1
-        with:
-          swift-version: swift-6.4.4-release
-          swift-build: 6.4.4-RELEASE
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
@@ -79,7 +75,7 @@ jobs:
           if (-not (Get-Command iscc -ErrorAction SilentlyContinue) -and -not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
             choco install innosetup -y --no-progress
           }
-      - name: Build WinUI, test the published Swift bridge, and package installer + portable ZIP
+      - name: Build WinUI, run tests, smoke test, and package portable ZIP + installer
         shell: pwsh
         env:
           BUILD_VERSION: ${{ steps.meta.outputs.version }}
@@ -90,15 +86,21 @@ jobs:
           else {
             ./GitX.Windows/build.ps1 -Package
           }
-      - name: Upload Windows installer and portable ZIP artifacts
+      - name: Upload Portable ZIP artifact
         uses: actions/upload-artifact@v4
         with:
-          name: GitX-Custom-Windows-x64
+          name: GitX-Custom-Portable
+          path: |
+            .build/dist/GitX-Custom-v*-Windows-x64-portable.zip
+            .build/dist/GitX-Custom-v*-Windows-x64-portable.zip.sha256
+          if-no-files-found: error
+      - name: Upload Installer EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GitX-Custom-Installer
           path: |
             .build/dist/GitX-Custom-v*-Windows-x64.exe
             .build/dist/GitX-Custom-v*-Windows-x64.exe.sha256
-            .build/dist/GitX-Custom-v*-Windows-x64-portable.zip
-            .build/dist/GitX-Custom-v*-Windows-x64-portable.zip.sha256
           if-no-files-found: error
 
   attach-release:
@@ -114,10 +116,15 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.winui.outputs.release_tag }}
-      - name: Download Windows artifacts
+      - name: Download Portable ZIP artifact
         uses: actions/download-artifact@v4
         with:
-          name: GitX-Custom-Windows-x64
+          name: GitX-Custom-Portable
+          path: dist
+      - name: Download Installer EXE artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: GitX-Custom-Installer
           path: dist
       - name: Upload Windows installer and portable ZIP to GitHub Release
         env:
