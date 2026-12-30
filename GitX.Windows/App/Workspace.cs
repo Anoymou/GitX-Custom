@@ -268,9 +268,7 @@ public sealed partial class MainWindow
                         $"Git blocked opening this repository due to ownership mismatch:\n{fullPath}\n\nAdd it to global safe.directory and open now?")),
                     T("信任并打开", "Trust & Open"));
                 if (!trust) return;
-                var gitExe = Commands.FindGit();
-                var safePath = fullPath.Replace('\\', '/');
-                await Commands.Run(gitExe, fullPath, ["config", "--global", "--add", "safe.directory", safePath], lifetime.Token);
+                await Repository.AddSafeDirectoryAsync(fullPath, lifetime.Token);
                 var candidate = await Repository.Open(fullPath, lifetime.Token);
                 if (!string.IsNullOrEmpty(targetGroup))
                 {

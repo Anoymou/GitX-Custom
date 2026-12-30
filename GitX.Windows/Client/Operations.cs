@@ -20,6 +20,13 @@ public sealed partial class Repository
         return path;
     }
 
+    public static async Task AddSafeDirectoryAsync(string path, CancellationToken token = default)
+    {
+        var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        var safePath = full.Replace('\\', '/');
+        await Commands.Run(Commands.FindGit(), full, ["config", "--global", "--add", "safe.directory", safePath], token).ConfigureAwait(false);
+    }
+
     public Task<string> Fetch(CancellationToken token) => Git(["fetch", "--all", "--prune"], token);
     public Task<string> Pull(bool rebase) => Git(["pull", rebase ? "--rebase" : "--no-rebase", "--no-edit"], default);
 
