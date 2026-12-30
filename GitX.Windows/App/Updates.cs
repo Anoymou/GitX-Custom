@@ -38,7 +38,7 @@ public sealed partial class MainWindow
         {
             var tempRoot = Path.GetTempPath();
             var cutoff = DateTime.UtcNow.AddHours(-24);
-            foreach (var dir in Directory.EnumerateDirectories(tempRoot, "GitX-update-*"))
+            foreach (var dir in Directory.EnumerateDirectories(tempRoot, AppIdentity.UpdateTempPrefix + "*"))
             {
                 try
                 {

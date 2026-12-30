@@ -532,8 +532,11 @@ public sealed partial class MainWindow
                 {
                     statusBadge = new TextBlock
                     {
-                        Text = T("来源：github.com/zcnovice/GitX/releases", "Source: github.com/zcnovice/GitX/releases"),
-                        FontSize = 11, Foreground = GitXPalette.TextSecondary(dark)
+                        Text = T(
+                            $"独立自用改版（隔离目录：{AppIdentity.DataFolderName}）· 默认已关闭上游自动更新",
+                            $"Isolated custom build (data: {AppIdentity.DataFolderName}) · Upstream auto-update off by default"),
+                        FontSize = 11, Foreground = GitXPalette.TextSecondary(dark),
+                        TextWrapping = TextWrapping.Wrap
                     };
                 }
                 verStack.Children.Add(statusBadge);

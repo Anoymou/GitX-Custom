@@ -248,7 +248,7 @@ public sealed record Release(Version Version, string Notes, Uri Download, long S
         using var response = await http.GetAsync(Download, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
         await using var input = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
-        var directory = Directory.CreateTempSubdirectory("GitX-update-");
+        var directory = Directory.CreateTempSubdirectory(AppIdentity.UpdateTempPrefix);
         string path = Path.Combine(directory.FullName, "GitX-Setup.exe");
         try
         {

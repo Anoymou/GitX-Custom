@@ -51,5 +51,7 @@ id_rsa
 .vs/
 GitX.Windows/**/bin/
 GitX.Windows/**/obj/
+GitX.Windows/WebEditor/node_modules/
+GitX.Windows/App/Assets/WebEditor/
 *.user
 *.suo

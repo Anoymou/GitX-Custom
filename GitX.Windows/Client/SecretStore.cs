@@ -7,7 +7,7 @@ public static class SecretStore
 {
     public const string Prefix = "dpapi:";
     private const int CryptProtectUiForbidden = 0x1;
-    private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("GitX.Windows.AIKey.v1");
+    private static readonly byte[] Entropy = Encoding.UTF8.GetBytes(AppIdentity.SecretEntropy);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct DataBlob

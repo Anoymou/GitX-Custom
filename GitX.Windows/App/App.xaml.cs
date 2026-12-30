@@ -42,8 +42,7 @@ public partial class App : Application
 
     private static void LogCrash(string stage, Exception? ex, string? fallback = null)
     {
-        string logPath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GitX", "crash.log");
+        string logPath = GitX.Client.AppIdentity.CrashLogPath;
         string detail = ex != null ? ex.ToString() : (fallback ?? "Unknown error");
         try
         {
@@ -57,10 +56,10 @@ public partial class App : Application
         if (Interlocked.Exchange(ref crashReported, 1) != 0) return;
         try
         {
-            string message = $"GitX failed during {stage}.{Environment.NewLine}{Environment.NewLine}" +
+            string message = $"{GitX.Client.AppIdentity.DisplayTitle} failed during {stage}.{Environment.NewLine}{Environment.NewLine}" +
                 $"{(ex?.Message ?? fallback ?? "Unknown error")}{Environment.NewLine}{Environment.NewLine}" +
                 $"Crash log: {logPath}";
-            MessageBoxW(IntPtr.Zero, message, "GitX Startup Error", 0x00000010);
+            MessageBoxW(IntPtr.Zero, message, $"{GitX.Client.AppIdentity.DisplayTitle} Startup Error", 0x00000010);
         }
         catch { }
     }

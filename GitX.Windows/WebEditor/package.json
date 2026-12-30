@@ -1,0 +1,16 @@
+{
+  "name": "gitx-windows-webeditor",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Offline Monaco Editor and rich preview assets bundled into GitX.Windows",
+  "type": "module",
+  "scripts": {
+    "prepare-assets": "node scripts/prepare-assets.mjs"
+  },
+  "dependencies": {
+    "dompurify": "^3.2.4",
+    "js-yaml": "^4.1.0",
+    "marked": "^15.0.7",
+    "monaco-editor": "^0.52.2"
+  }
+}

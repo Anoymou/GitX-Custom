@@ -8,7 +8,7 @@ param(
 $ErrorActionPreference = 'Stop'
 Push-Location (Resolve-Path "$PSScriptRoot/..")
 try {
-    foreach ($tool in 'dotnet', 'swiftc', 'git') {
+    foreach ($tool in 'dotnet', 'swiftc', 'git', 'node', 'npm') {
         Get-Command $tool -ErrorAction Stop | Out-Null
     }
     if (-not [string]::IsNullOrWhiteSpace($Version)) {
@@ -20,6 +20,21 @@ try {
     }
     if ([string]::IsNullOrWhiteSpace($version)) { throw 'Missing <Version> in GitX.Windows.csproj' }
     if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid version '$version'. Expected SemVer format x.y.z." }
+
+    Write-Host 'Preparing offline WebEditor assets (Monaco + Markdown/YAML/SVG)...'
+    Push-Location 'GitX.Windows/WebEditor'
+    try {
+        if (Test-Path 'package-lock.json') {
+            npm ci --no-audit --no-fund
+        }
+        else {
+            npm install --no-audit --no-fund
+        }
+        if ($LASTEXITCODE -ne 0) { throw 'WebEditor npm install failed' }
+        npm run prepare-assets
+        if ($LASTEXITCODE -ne 0) { throw 'WebEditor prepare-assets failed' }
+    }
+    finally { Pop-Location }
 
     $out = Join-Path $PWD ".build/publish/win-x64/$Configuration"
     if ($Package -and (Test-Path $out)) {
@@ -35,7 +50,14 @@ try {
         $bridge,
         (Join-Path $out 'resources.pri'),
         (Join-Path $out 'Microsoft.UI.Xaml.dll'),
-        (Join-Path $out 'Assets/GitX.ico')
+        (Join-Path $out 'Assets/GitX.ico'),
+        (Join-Path $out 'Assets/WebEditor/index.html'),
+        (Join-Path $out 'Assets/WebEditor/editor.js'),
+        (Join-Path $out 'Assets/WebEditor/preview.js'),
+        (Join-Path $out 'Assets/WebEditor/vs/loader.js'),
+        (Join-Path $out 'Assets/WebEditor/vendor/marked.min.js'),
+        (Join-Path $out 'Assets/WebEditor/vendor/purify.min.js'),
+        (Join-Path $out 'Assets/WebEditor/vendor/js-yaml.min.js')
     )
     foreach ($item in $required) {
         if (!(Test-Path $item)) {
@@ -63,7 +85,7 @@ try {
         }
 
         Write-Host 'Running Windows startup smoke test...'
-        $crashLog = Join-Path $env:LOCALAPPDATA 'GitX/crash.log'
+        $crashLog = Join-Path $env:LOCALAPPDATA 'GitX-Custom/crash.log'
         if (Test-Path $crashLog) { Remove-Item -Path $crashLog -Force }
         $prevNoDialog = $env:GITX_NO_ERROR_DIALOG
         $env:GITX_NO_ERROR_DIALOG = '1'
@@ -99,6 +121,22 @@ try {
             }
         }
 
+        $dist = Join-Path $PWD '.build/dist'
+        New-Item -ItemType Directory -Force -Path $dist | Out-Null
+
+        # 1. Portable ZIP for fast zero-install testing
+        $portableName = "GitX-Custom-v$version-Windows-x64-portable.zip"
+        $portableZip = Join-Path $dist $portableName
+        if (Test-Path $portableZip) { Remove-Item -Path $portableZip -Force }
+        Write-Host "Creating portable ZIP: $portableZip"
+        Compress-Archive -Path (Join-Path $out '*') -DestinationPath $portableZip -CompressionLevel Optimal
+        if (!(Test-Path $portableZip)) { throw "Missing portable ZIP: $portableZip" }
+        $zipHash = (Get-FileHash -Path $portableZip -Algorithm SHA256).Hash.ToLowerInvariant()
+        Set-Content -Path "$portableZip.sha256" -Value "$zipHash  $portableName" -NoNewline -Encoding ascii
+        Write-Host "Portable:  $portableZip"
+        Write-Host "SHA-256:   $zipHash"
+
+        # 2. Inno Setup installer (isolated AppId & install folder)
         $isccCommand = Get-Command iscc -ErrorAction SilentlyContinue
         $iscc = if ($isccCommand) { $isccCommand.Source } else { $null }
         if (-not $iscc) {
@@ -107,12 +145,10 @@ try {
         }
         if (-not $iscc) { throw 'Inno Setup 6 (ISCC.exe) not found. Please install Inno Setup 6 first.' }
 
-        $dist = Join-Path $PWD '.build/dist'
-        New-Item -ItemType Directory -Force -Path $dist | Out-Null
         & $iscc "/DAppVersion=$version" "/DSourceDir=$out" "/DOutputDir=$dist" 'GitX.Windows/installer.iss'
         if ($LASTEXITCODE -ne 0) { throw 'Inno Setup packaging failed' }
 
-        $installerName = "GitX-v$version-Windows-x64.exe"
+        $installerName = "GitX-Custom-v$version-Windows-x64.exe"
         $installer = Join-Path $dist $installerName
         if (!(Test-Path $installer)) { throw "Missing installer: $installer" }
         $hash = (Get-FileHash -Path $installer -Algorithm SHA256).Hash.ToLowerInvariant()

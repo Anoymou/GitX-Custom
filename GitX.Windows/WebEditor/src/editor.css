@@ -1,0 +1,170 @@
+:root {
+  --bg: #ffffff;
+  --bg-subtle: #f6f7fb;
+  --bg-pill: #eef1f7;
+  --border: rgba(15, 23, 42, 0.10);
+  --text: #181c26;
+  --text-muted: #6b7280;
+  --accent: #3b82f6;
+  --accent-soft: rgba(59, 130, 246, 0.14);
+  --success: #059669;
+  --danger: #dc2626;
+  --warn: #d97706;
+  --code-bg: #f3f5fa;
+  --checker-a: #f3f4f6;
+  --checker-b: #e5e7eb;
+}
+
+html[data-theme="dark"] {
+  --bg: #161b26;
+  --bg-subtle: #11141c;
+  --bg-pill: #1c2230;
+  --border: rgba(255, 255, 255, 0.12);
+  --text: #f3f4f6;
+  --text-muted: #9ca3af;
+  --accent: #4a8ef7;
+  --accent-soft: rgba(74, 142, 247, 0.22);
+  --success: #34d399;
+  --danger: #ef4444;
+  --warn: #fb923c;
+  --code-bg: #0f131c;
+  --checker-a: #1a202d;
+  --checker-b: #232b3b;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.workspace {
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.pane {
+  position: relative;
+  height: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.editor-pane {
+  flex: 1 1 auto;
+}
+
+.monaco-root {
+  width: 100%;
+  height: 100%;
+}
+
+.split-resizer {
+  flex: 0 0 5px;
+  background: transparent;
+  border-left: 1px solid var(--border);
+  cursor: col-resize;
+  display: none;
+  transition: background 120ms ease;
+}
+
+.split-resizer:hover,
+.split-resizer.dragging {
+  background: var(--accent-soft);
+}
+
+.preview-pane {
+  flex: 1 1 auto;
+  display: none;
+  flex-direction: column;
+  background: var(--bg);
+}
+
+.workspace.mode-code .editor-pane,
+.workspace.mode-diff .editor-pane {
+  display: block;
+}
+
+.workspace.mode-split .editor-pane {
+  display: block;
+  flex: 0 0 50%;
+}
+
+.workspace.mode-split .split-resizer {
+  display: block;
+}
+
+.workspace.mode-split .preview-pane {
+  display: flex;
+  flex: 1 1 50%;
+}
+
+.workspace.mode-preview .editor-pane {
+  display: none;
+}
+
+.workspace.mode-preview .preview-pane {
+  display: flex;
+  flex: 1 1 100%;
+}
+
+.workspace.mode-empty .editor-pane,
+.workspace.mode-empty .preview-pane,
+.workspace.mode-empty .split-resizer {
+  display: none;
+}
+
+.empty-state {
+  display: none;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  font-size: 13px;
+  padding: 24px;
+  text-align: center;
+  user-select: none;
+}
+
+.workspace.mode-empty .empty-state {
+  display: flex;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* Git gutter markers in code editing mode */
+.gitx-gutter-add {
+  border-left: 3px solid #10b981;
+  margin-left: 3px;
+}
+
+.gitx-gutter-mod {
+  border-left: 3px solid #3b82f6;
+  margin-left: 3px;
+}
+
+.gitx-gutter-del {
+  border-left: 3px solid #ef4444;
+  margin-left: 3px;
+}
+
+.gitx-conflict-marker-line {
+  background: rgba(239, 68, 68, 0.14);
+}

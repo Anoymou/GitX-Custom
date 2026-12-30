@@ -9,19 +9,19 @@
 #endif
 
 [Setup]
-AppId={{9E5B2D4E-4A31-4C7D-9B72-6A0E1C4D8F10}}
-AppName=GitX
+AppId={{A7C49E21-8F3B-4D62-B91E-5C04F82E7A31}}
+AppName=GitX Custom
 AppVersion={#AppVersion}
-AppPublisher=GitX
+AppPublisher=GitX Custom
 AppPublisherURL=https://github.com/zcnovice/GitX
-DefaultDirName={autopf}\GitX
+DefaultDirName={autopf}\GitX-Custom
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
 OutputDir={#OutputDir}
-OutputBaseFilename=GitX-v{#AppVersion}-Windows-x64
+OutputBaseFilename=GitX-Custom-v{#AppVersion}-Windows-x64
 SetupIconFile=App\Assets\GitX.ico
 Compression=lzma2/max
 SolidCompression=yes
@@ -39,10 +39,10 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 [CustomMessages]
 chinesesimplified.CreateDesktopShortcut=创建桌面快捷方式(&D)
 chinesesimplified.AdditionalIcons=附加图标：
-chinesesimplified.LaunchGitX=启动 GitX
+chinesesimplified.LaunchGitX=启动 GitX Custom
 english.CreateDesktopShortcut=Create a &desktop shortcut
 english.AdditionalIcons=Additional icons:
-english.LaunchGitX=Launch GitX
+english.LaunchGitX=Launch GitX Custom
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopShortcut}"; GroupDescription: "{cm:AdditionalIcons}"
@@ -51,8 +51,8 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopShortcut}"; GroupDescription
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\GitX"; Filename: "{app}\GitX.exe"; IconFilename: "{app}\GitX.exe"
-Name: "{autodesktop}\GitX"; Filename: "{app}\GitX.exe"; IconFilename: "{app}\GitX.exe"; Tasks: desktopicon
+Name: "{autoprograms}\GitX Custom"; Filename: "{app}\GitX.exe"; IconFilename: "{app}\GitX.exe"
+Name: "{autodesktop}\GitX Custom"; Filename: "{app}\GitX.exe"; IconFilename: "{app}\GitX.exe"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\GitX.exe"; Description: "{cm:LaunchGitX}"; Flags: nowait postinstall skipifsilent

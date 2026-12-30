@@ -58,7 +58,7 @@ public static class GitCredentials
     public sealed record Request(string Host, string Path, string Username, string Password)
     {
         public override string ToString() => Service;
-        public string Service => $"GitX https://{Host}/{Path}";
+        public string Service => $"{AppIdentity.CredentialServicePrefix} https://{Host}/{Path}";
 
         public string Marker(string directory, string account) => System.IO.Path.Combine(directory,
             Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Service + "\0" + account))));

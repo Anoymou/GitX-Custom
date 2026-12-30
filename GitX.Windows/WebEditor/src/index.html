@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GitX Editor</title>
+  <link rel="stylesheet" href="editor.css" />
+  <link rel="stylesheet" href="preview.css" />
+</head>
+<body>
+  <div id="workspace" class="workspace mode-empty">
+    <div id="editor-pane" class="pane editor-pane">
+      <div id="monaco-root" class="monaco-root"></div>
+    </div>
+    <div id="split-resizer" class="split-resizer" title="Drag to resize"></div>
+    <div id="preview-pane" class="pane preview-pane">
+      <div id="preview-toolbar" class="preview-toolbar hidden"></div>
+      <div id="preview-content" class="preview-content"></div>
+    </div>
+    <div id="empty-state" class="empty-state"></div>
+  </div>
+
+  <!-- Load UMD vendor bundles BEFORE Monaco's AMD loader (vs/loader.js) so globals attach cleanly -->
+  <script src="vendor/marked.min.js"></script>
+  <script src="vendor/purify.min.js"></script>
+  <script src="vendor/js-yaml.min.js"></script>
+  <script src="vs/loader.js"></script>
+  <script src="preview.js"></script>
+  <script src="editor.js"></script>
+</body>
+</html>

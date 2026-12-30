@@ -33,6 +33,8 @@
     <Manifest Include="$(ApplicationManifest)" />
     <Content Include="Assets\GitX.ico" CopyToOutputDirectory="PreserveNewest"
              CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets\WebEditor\**\*" CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Client/GitX.Client.csproj" />

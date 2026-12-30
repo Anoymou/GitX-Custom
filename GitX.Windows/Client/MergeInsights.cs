@@ -205,9 +205,7 @@ public sealed class GitHubMergeRecords
 
     public GitHubMergeRecords(string? cacheDirectory = null, HttpClient? httpClient = null)
     {
-        directory = cacheDirectory ?? Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "GitX", "Cache", "MergedPulls");
+        directory = cacheDirectory ?? AppIdentity.MergedPullsCacheDirectory;
         this.httpClient = httpClient ?? CreateDefaultClient();
     }
 
