@@ -12,8 +12,7 @@ namespace GitX.Desktop;
 
 public sealed partial class MainWindow
 {
-    private static readonly string SettingsFile = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GitX", "workspace.json");
+    private static readonly string SettingsFile = AppIdentity.WorkspaceFilePath;
     private static WorkspaceState State = new();
     private static bool initialized;
     private readonly List<Project> tabs = [];
@@ -44,9 +43,15 @@ public sealed partial class MainWindow
         if (Enum.TryParse<ElementTheme>(State.Theme, out var theme)) Shell.RequestedTheme = theme;
         Shell.Loaded += StartupUpdate;
         Shortcut(VirtualKey.K, Library);
+        Shortcut(VirtualKey.P, OpenQuickFilePickerAsync);
         Shortcut(VirtualKey.Tab, () => recent.Count < 2 ? Task.CompletedTask : Switch(recent[1].Root));
         Shortcut(VirtualKey.W, () => repo == null ? Task.CompletedTask : CloseTab(ActiveProject));
         Shortcut(VirtualKey.N, () => NewWindow());
+        ShortcutWithMod(VirtualKey.Number1, VirtualKeyModifiers.Menu, () => repo != null ? SwitchWorkspaceTabGuardedAsync("changes") : Task.CompletedTask);
+        ShortcutWithMod(VirtualKey.Number2, VirtualKeyModifiers.Menu, () => repo != null ? SwitchWorkspaceTabGuardedAsync("history") : Task.CompletedTask);
+        ShortcutWithMod(VirtualKey.Number3, VirtualKeyModifiers.Menu, () => repo != null ? SwitchWorkspaceTabGuardedAsync("files") : Task.CompletedTask);
+        ShortcutWithMod(VirtualKey.Number4, VirtualKeyModifiers.Menu, () => repo != null ? SwitchWorkspaceTabGuardedAsync("branches") : Task.CompletedTask);
+        ShortcutWithMod(VirtualKey.Number5, VirtualKeyModifiers.Menu, () => repo != null ? SwitchWorkspaceTabGuardedAsync("stats") : Task.CompletedTask);
         debounce.Tick += async (_, _) =>
         {
             if (busy || stageTask != null || workspaceRefresh != null) return;
@@ -62,9 +67,12 @@ public sealed partial class MainWindow
         };
     }
 
-    private void Shortcut(VirtualKey key, Func<Task> action)
+    private void Shortcut(VirtualKey key, Func<Task> action) =>
+        ShortcutWithMod(key, VirtualKeyModifiers.Control, action);
+
+    private void ShortcutWithMod(VirtualKey key, VirtualKeyModifiers modifiers, Func<Task> action)
     {
-        var shortcut = new KeyboardAccelerator { Key = key, Modifiers = VirtualKeyModifiers.Control };
+        var shortcut = new KeyboardAccelerator { Key = key, Modifiers = modifiers };
         shortcut.Invoked += async (_, e) => { e.Handled = true; await Execute(action); };
         Shell.KeyboardAccelerators.Add(shortcut);
     }
@@ -212,7 +220,14 @@ public sealed partial class MainWindow
 
     private Task Appearance() => OpenSettings();
 
-    private async Task Switch(string root) => await Load(await Repository.Open(root, lifetime.Token));
+    private async Task Switch(string root)
+    {
+        if (repo != null && !string.Equals(repo.Root, Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)), StringComparison.OrdinalIgnoreCase))
+        {
+            if (!await ConfirmBeforeLeavingCurrentRepoAsync()) return;
+        }
+        await Load(await Repository.Open(root, lifetime.Token));
+    }
 
     private static readonly HashSet<MainWindow> ExtraWindows = [];
     private async Task NewWindow(string? root = null)

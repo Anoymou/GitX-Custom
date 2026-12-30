@@ -277,6 +277,11 @@ public sealed partial class MainWindow
         Entry(menu, T("复制文件补丁", "Copy file patch"), () => Export(false));
         Entry(menu, T("导出当前组补丁…", "Export list patch…"), () => Export(true));
         menu.Items.Add(new MenuFlyoutSeparator());
+        if (!c.Conflict && c.Code != 'D')
+        {
+            Entry(menu, T("在内置编辑器中打开", "Open in Built-in Editor"), () => OpenFileInFilesTabAsync(c.Path));
+            menu.Items.Add(new MenuFlyoutSeparator());
+        }
         if (!c.Conflict && c.Code != '?')
         {
             Entry(menu, T("文件历史 (--follow)…", "File history (--follow)…"), () => OpenFileHistory(c.Path));

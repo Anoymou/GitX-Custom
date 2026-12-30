@@ -50,7 +50,7 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
         InitializeCardShadows();
-        Title = "GitX";
+        Title = AppIdentity.DisplayTitle;
         try
         {
             var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "GitX.ico");
@@ -89,6 +89,7 @@ public sealed partial class MainWindow : Window
             GC.Collect(GC.MaxGeneration, GCCollectionMode.Optimized, blocking: false, compacting: true);
         };
         AttachContextMenus();
+        InitializeEditorMenus();
         ApplyTitleBarColors();
         UpdateAmbientCanvas();
         OpenWindows.Add(this);
@@ -143,6 +144,7 @@ public sealed partial class MainWindow : Window
             SaveDraft();
             SaveSessionState();
             Save();
+            DisposeAllEditorHosts();
         };
     }
 
@@ -196,6 +198,18 @@ public sealed partial class MainWindow : Window
     {
         selectedDiffLineKeys.Clear();
         currentChangeDiffLines = [];
+        currentChangeDiffPair = null;
+        changesMonacoEditMode = false;
+        changesFullCodeMode = false;
+        ChangesMonacoHost.Visibility = Visibility.Collapsed;
+        ChangesEditorNoticeBanner.Visibility = Visibility.Collapsed;
+        ChangesEditorStatusBar.Visibility = Visibility.Collapsed;
+        ChangesEditToggleBtn.Visibility = Visibility.Collapsed;
+        ChangesFullCodeBtn.Visibility = Visibility.Collapsed;
+        ChangesSaveBtn.Visibility = Visibility.Collapsed;
+        ChangesLineStageModeBtn.Visibility = Visibility.Collapsed;
+        ChangesRichPreviewToggle.Visibility = Visibility.Collapsed;
+        ChangesEditorOptionsBtn.Visibility = Visibility.Collapsed;
         DiffScroll.ChangeView(0, 0, null, true);
         RenderCurrentChangeDiffSurface();
         ImageDiffHost.Child = null;
@@ -208,6 +222,12 @@ public sealed partial class MainWindow : Window
         commitPreview?.Cancel();
         commitPreview = null;
         currentCommitDiffLines = [];
+        currentCommitPreviewPath = null;
+        currentCommitPreviewIsTree = false;
+        CommitMonacoHost.Visibility = Visibility.Collapsed;
+        CommitEditorStatusBar.Visibility = Visibility.Collapsed;
+        CommitEditorOptionsBtn.Visibility = Visibility.Collapsed;
+        CommitRichPreviewToggle.Visibility = Visibility.Collapsed;
         History.ItemsSource = null;
         CommitFilesList.Items.Clear();
         CommitDiffLines.ItemsSource = null;
@@ -256,6 +276,8 @@ public sealed partial class MainWindow : Window
         AttachCardShadow(HistoryGraphCard, 16f);
         AttachCardShadow(CommitDetailCard, 16f);
         AttachCardShadow(CommitDiffCard, 16f);
+        AttachCardShadow(FilesTreeCard, 16f);
+        AttachCardShadow(FilesEditorCard, 16f);
     }
 
     private void UpdateAmbientCanvas()
@@ -374,6 +396,7 @@ public sealed partial class MainWindow : Window
 
         BuildToolbar();
         RenderSidebar();
+        LocalizeEditorChrome();
         UpdateNavButtonStyles();
         UpdateFilteredCommitNotice();
         if (topMode == "dashboard" && State.ShowGlobalOverview) RenderDashboard();
@@ -456,6 +479,7 @@ public sealed partial class MainWindow : Window
         if (mode != "stats") StatsHost.Children.Clear();
         if (mode != "empty") EmptyHost.Children.Clear();
         if (mode != "workspace") ClearWorkspaceVisuals();
+        SuspendInactiveEditorHosts();
         UpdateAmbientCanvas();
         UpdateNavButtonStyles();
         if (changed) ScheduleMemoryTrim();
@@ -475,17 +499,20 @@ public sealed partial class MainWindow : Window
         workspaceTab = tab;
         ChangesPane.Visibility = tab == "changes" ? Visibility.Visible : Visibility.Collapsed;
         HistoryPane.Visibility = tab == "history" ? Visibility.Visible : Visibility.Collapsed;
+        FilesPane.Visibility = tab == "files" ? Visibility.Visible : Visibility.Collapsed;
         BranchesPane.Visibility = tab == "branches" ? Visibility.Visible : Visibility.Collapsed;
         RepoStatsPane.Visibility = tab == "stats" ? Visibility.Visible : Visibility.Collapsed;
         if (tab != "changes") ClearChangesVisuals();
         if (tab != "history") ClearHistoryVisuals();
         if (tab != "branches") BranchesHost.Children.Clear();
         if (tab != "stats") RepoStatsHost.Children.Clear();
+        SuspendInactiveEditorHosts();
         UpdateNavButtonStyles();
         if (changed) ScheduleMemoryTrim();
         if (!refresh || repo == null) return;
         if (tab == "history") ApplyHistoryLayout();
-        if (tab == "branches") _ = Execute(() => RefreshBranchViews());
+        if (tab == "files") _ = RefreshFilesViewAsync();
+        else if (tab == "branches") _ = Execute(() => RefreshBranchViews());
         else if (tab == "stats") _ = Execute(() => LoadStatsInto(RepoStatsHost, false));
         else Populate();
     }
@@ -525,8 +552,11 @@ public sealed partial class MainWindow : Window
 
         StyleSeg(TabChangesBtn, topMode == "workspace" && workspaceTab == "changes");
         StyleSeg(TabHistoryBtn, topMode == "workspace" && workspaceTab == "history");
+        StyleSeg(TabFilesBtn, topMode == "workspace" && workspaceTab == "files");
         StyleSeg(TabBranchesBtn, topMode == "workspace" && workspaceTab == "branches");
         StyleSeg(TabStatsBtn, topMode == "workspace" && workspaceTab == "stats");
+
+        QuickOpenFileBtn.Visibility = repo != null ? Visibility.Visible : Visibility.Collapsed;
 
         ToggleBranchDrawerBtn.Background = branchDrawerVisible ? GitXPalette.AccentSoftBrush(dark) : GitXPalette.PillBrush(dark);
         ToggleBranchDrawerBtn.Foreground = branchDrawerVisible ? GitXPalette.AccentBrush(dark) : GitXPalette.TextSecondary(dark);
@@ -594,10 +624,19 @@ public sealed partial class MainWindow : Window
     {
         if (State.ShowGlobalStats) SetTopMode("stats");
     }
-    private void TabChangesClicked(object sender, RoutedEventArgs args) => SetWorkspaceTab("changes");
-    private void TabHistoryClicked(object sender, RoutedEventArgs args) => SetWorkspaceTab("history");
-    private void TabBranchesClicked(object sender, RoutedEventArgs args) => SetWorkspaceTab("branches");
-    private void TabStatsClicked(object sender, RoutedEventArgs args) => SetWorkspaceTab("stats");
+    private async void TabChangesClicked(object sender, RoutedEventArgs args) => await SwitchWorkspaceTabGuardedAsync("changes");
+    private async void TabHistoryClicked(object sender, RoutedEventArgs args) => await SwitchWorkspaceTabGuardedAsync("history");
+    private async void TabFilesClicked(object sender, RoutedEventArgs args) => await SwitchWorkspaceTabGuardedAsync("files");
+    private async void TabBranchesClicked(object sender, RoutedEventArgs args) => await SwitchWorkspaceTabGuardedAsync("branches");
+    private async void TabStatsClicked(object sender, RoutedEventArgs args) => await SwitchWorkspaceTabGuardedAsync("stats");
+
+    private async Task SwitchWorkspaceTabGuardedAsync(string nextTab)
+    {
+        if (workspaceTab == nextTab) return;
+        if (workspaceTab == "changes" && !await ConfirmDiscardChangesEditorIfDirtyAsync()) return;
+        if (workspaceTab == "files") await SnapshotCurrentActiveFileTabAsync();
+        SetWorkspaceTab(nextTab);
+    }
 
     private void ThemeLightClicked(object sender, RoutedEventArgs args) => ApplyQuickTheme("Light");
     private void ThemeDarkClicked(object sender, RoutedEventArgs args) => ApplyQuickTheme("Dark");
@@ -617,13 +656,21 @@ public sealed partial class MainWindow : Window
         UpdateAmbientCanvas();
         Localize();
         ApplyChromeTypography();
+        SyncAllEditorHostConfigurations();
         if (tabs.Count > 0) DrawTabs();
         if (topMode != "workspace" || repo == null) return;
 
         // Appearance changes are independent of Git data and must not race a pending read.
         if (snapshot != null) RenderWorkspaceStatus(snapshot, CountChangedFiles(snapshot), appearanceOnly: true);
         if (branchDrawerVisible && branchSnapshot != null) DrawBranchDrawer(repo, branchSnapshot);
-        if (workspaceTab == "branches") DrawBranchesView();
+        if (workspaceTab == "files")
+        {
+            RenderFileTabsBar();
+            UpdateFilesToolbarState();
+            RenderFilesStatusBar();
+            _ = RenderFilesTreeAsync();
+        }
+        else if (workspaceTab == "branches") DrawBranchesView();
         else if (workspaceTab == "stats") _ = LoadStatsInto(RepoStatsHost, false);
         else if (workspaceTab == "history")
         {
@@ -854,6 +901,7 @@ public sealed partial class MainWindow : Window
             Message.Text = State.Remember(candidate.Root).Draft;
             Filter.Text = "";
             HistoryFilter.Text = "";
+            ResetFilesViewForRepoSwitch();
         }
         if (switching) CancelBranchDrag();
         repo = candidate;
@@ -863,7 +911,7 @@ public sealed partial class MainWindow : Window
         {
             ApplyBranchDrawerWidth();
             var displayName = State.Remember(repo.Root).Name;
-            Title = $"GitX  —  {displayName}";
+            Title = $"{AppIdentity.DisplayTitle}  —  {displayName}";
             RepoAvatar.Content = GitXPalette.CreateRepoAvatar(displayName, 36);
             RepoName.Text = displayName;
             RepoPath.Text = repo.Root;
@@ -899,6 +947,10 @@ public sealed partial class MainWindow : Window
         {
             if (!sameHistory || repoStatsDirty) await LoadStatsInto(RepoStatsHost, false, refreshToken);
         }
+        else if (workspaceTab == "files")
+        {
+            await RefreshFilesViewAsync();
+        }
         else if (workspaceTab == "changes" && sameChanges)
         {
             // A second edit to an already modified file need not change its porcelain status.
@@ -906,6 +958,8 @@ public sealed partial class MainWindow : Window
         }
         else if (workspaceTab == "changes" || (workspaceTab == "history" && !sameHistory))
             Populate(preserveDetails: refreshing);
+        if (openFileTabs.Count > 0 && workspaceTab != "files")
+            _ = CheckOpenFileTabsExternalChangesAsync();
         if (!token.IsCancellationRequested && repo == candidate)
             _ = LoadMergeInsightsAsync(candidate, branches: branches, background: refreshing);
     }
@@ -1199,6 +1253,12 @@ public sealed partial class MainWindow : Window
         commitPreview = req;
         CommitDiffLines.ItemsSource = null;
         currentCommitDiffLines = [];
+        currentCommitPreviewPath = null;
+        currentCommitPreviewIsTree = false;
+        CommitMonacoHost.Visibility = Visibility.Collapsed;
+        CommitEditorStatusBar.Visibility = Visibility.Collapsed;
+        CommitEditorOptionsBtn.Visibility = Visibility.Collapsed;
+        CommitRichPreviewToggle.Visibility = Visibility.Collapsed;
         CommitSideBySideHost.Children.Clear();
         CommitSideBySideHost.Visibility = Visibility.Collapsed;
         CommitImageDiffHost.Child = null;
@@ -1221,7 +1281,7 @@ public sealed partial class MainWindow : Window
                     CommitDiffHint.Text = "";
                     CommitImageDiffHost.Child = await BuildImageDiffPanelAsync(repo, imgSrc, req.Token);
                 }
-                else
+                else if (!await TryLoadCommitFileInMonacoAsync(commit.Hash, cf, req.Token))
                 {
                     var diff = await repo.PreviewCommitFile(commit.Hash, cf.Path, cf.OldPath, req.Token);
                     req.Token.ThrowIfCancellationRequested();
@@ -1244,7 +1304,7 @@ public sealed partial class MainWindow : Window
                     var treeImgSrc = new ImageDiffSource(null, te.Path, null, new ImageRevisionRef.Revision(commit.Hash));
                     CommitImageDiffHost.Child = await BuildImageDiffPanelAsync(repo, treeImgSrc, req.Token);
                 }
-                else
+                else if (!await TryLoadCommitTreeBlobInMonacoAsync(commit.Hash, te, req.Token))
                 {
                     var blob = await repo.ReadFileAt(commit.Hash, te.Path, token: req.Token);
                     req.Token.ThrowIfCancellationRequested();
@@ -1294,14 +1354,21 @@ public sealed partial class MainWindow : Window
                 DiffStyleToggle.Visibility = Visibility.Collapsed;
                 DiffScroll.Visibility = Visibility.Collapsed;
                 SideBySideDiffHost.Visibility = Visibility.Collapsed;
+                ChangesMonacoHost.Visibility = Visibility.Collapsed;
+                ChangesEditorStatusBar.Visibility = Visibility.Collapsed;
+                ChangesEditorNoticeBanner.Visibility = Visibility.Collapsed;
                 ImageDiffHost.Visibility = Visibility.Visible;
                 PreviewHint.Text = "";
                 var panel = await BuildImageDiffPanelAsync(repo, imgSrc, request.Token);
                 request.Token.ThrowIfCancellationRequested();
                 ImageDiffHost.Child = panel;
+                UpdateChangesEditorChrome();
             }
-            else
+            else if (!await TryLoadChangeInMonacoAsync(change, refreshing, request.Token))
             {
+                ChangesMonacoHost.Visibility = Visibility.Collapsed;
+                ChangesEditorStatusBar.Visibility = Visibility.Collapsed;
+                ChangesEditorNoticeBanner.Visibility = Visibility.Collapsed;
                 var lines = await repo.Preview(change, request.Token);
                 request.Token.ThrowIfCancellationRequested();
                 PreviewHint.Text = lines.Length == 0 ? T("没有可预览的差异", "No diff available") : "";
@@ -1309,11 +1376,13 @@ public sealed partial class MainWindow : Window
                     && (currentUnifiedChange == change || changesViewMode != "staging"))
                 {
                     currentUnifiedChange = change;
+                    UpdateChangesEditorChrome();
                     return;
                 }
                 selectedDiffLineKeys.Clear();
                 currentChangeDiffLines = lines;
                 RenderCurrentChangeDiffSurface();
+                UpdateChangesEditorChrome();
             }
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }

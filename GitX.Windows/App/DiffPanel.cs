@@ -29,8 +29,16 @@ public sealed partial class MainWindow
         State.DiffStyle = style;
         selectedDiffLineKeys.Clear();
         Save();
-        RenderCurrentChangeDiffSurface();
-        RenderCurrentCommitDiffSurface();
+        if (changesEditorHost is { IsInitialized: true } && ShouldUseMonacoForChanges && !changesFullCodeMode)
+            changesEditorHost.SetDiffSideBySide(IsSideBySideDiff);
+        else
+            RenderCurrentChangeDiffSurface();
+
+        if (commitEditorHost is { IsInitialized: true } && ShouldUseMonacoForCommit && !currentCommitPreviewIsTree)
+            commitEditorHost.SetDiffSideBySide(IsSideBySideDiff);
+        else
+            RenderCurrentCommitDiffSurface();
+
         UpdateDiffStyleButtons();
     }
 

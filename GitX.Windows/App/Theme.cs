@@ -184,6 +184,9 @@ internal static class GitXPalette
     public static SolidColorBrush PillBrush(bool dark) =>
         GetBrush(dark ? Color.FromArgb(255, 0x1C, 0x22, 0x30) : Color.FromArgb(255, 0xEE, 0xF1, 0xF7));
 
+    public static SolidColorBrush SurfaceHoverBrush(bool dark) =>
+        GetBrush(dark ? Color.FromArgb(255, 0x26, 0x2D, 0x3F) : Color.FromArgb(255, 0xE4, 0xE9, 0xF4));
+
     public static SolidColorBrush CardBorderBrush(bool dark) =>
         GetBrush(dark ? Color.FromArgb(21, 255, 255, 255) : Color.FromArgb(11, 0x0F, 0x17, 0x2A));
 

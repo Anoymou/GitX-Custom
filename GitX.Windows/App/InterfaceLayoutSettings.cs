@@ -58,6 +58,7 @@ public sealed partial class MainWindow
     {
         GitXPalette.ConfigureLayout(State.Layout);
         ApplyChromeTypography();
+        SyncAllEditorHostConfigurations();
         RenderSidebar();
         if (tabs.Count > 0) DrawTabs();
 

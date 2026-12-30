@@ -67,9 +67,10 @@ public sealed partial class MainWindow
 
     private readonly Dictionary<Change, Action<Change>> changeRows = [];
 
-    private void SelectChange(Change change)
+    private async void SelectChange(Change change)
     {
         if (selectedChange == change) return;
+        if (!await ConfirmDiscardChangesEditorIfDirtyAsync()) return;
         var previous = selectedChange;
         selectedChange = change;
         if (previous != null) changeRows.GetValueOrDefault(previous)?.Invoke(previous);

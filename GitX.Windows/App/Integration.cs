@@ -70,6 +70,8 @@ public sealed partial class MainWindow
             results[i] = doc.Blocks[i].Ours;
         }
         int selectedIdx = 0;
+        bool fullFileMode = false;
+        string? fullFileEditedText = null;
         bool suppressingEdit = false;
 
         var dialog = CreateWideDialog(out double sheetW, out double sheetH);
@@ -85,6 +87,8 @@ public sealed partial class MainWindow
         headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         headerGrid.Children.Add(SheetHeader(
             T("冲突解决器", "Conflict Resolver"),
             c.Path + "\n" + ConflictHint,
@@ -93,10 +97,27 @@ public sealed partial class MainWindow
                 Windows.UI.Color.FromArgb(255, 0xDC, 0x26, 0x26),
                 Windows.UI.Color.FromArgb(28, 0xEF, 0x44, 0x44), 10.5)));
 
+        var modeToggleBtn = new Button
+        {
+            Content = T("完整文件微调", "Full File Edit"),
+            CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 5, 10, 5), FontSize = 11.5,
+            Background = GitXPalette.AccentSoftBrush(dark), Foreground = GitXPalette.AccentBrush(dark),
+            BorderThickness = new Thickness(0), VerticalAlignment = VerticalAlignment.Center
+        };
+        var findInConflictBtn = new Button
+        {
+            Content = T("查找", "Find"),
+            CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 5, 10, 5), FontSize = 11.5,
+            Background = GitXPalette.PillBrush(dark), BorderThickness = new Thickness(0), VerticalAlignment = VerticalAlignment.Center
+        };
         var allOursBtn = new Button { Content = T("全部采用当前", "All Ours"), CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 5, 10, 5), FontSize = 11.5, Background = GitXPalette.PillBrush(dark), BorderThickness = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
         var allTheirsBtn = new Button { Content = T("全部采用传入", "All Theirs"), CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 5, 10, 5), FontSize = 11.5, Background = GitXPalette.PillBrush(dark), BorderThickness = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
-        Grid.SetColumn(allOursBtn, 1);
-        Grid.SetColumn(allTheirsBtn, 2);
+        Grid.SetColumn(modeToggleBtn, 1);
+        Grid.SetColumn(findInConflictBtn, 2);
+        Grid.SetColumn(allOursBtn, 3);
+        Grid.SetColumn(allTheirsBtn, 4);
+        headerGrid.Children.Add(modeToggleBtn);
+        headerGrid.Children.Add(findInConflictBtn);
         headerGrid.Children.Add(allOursBtn);
         headerGrid.Children.Add(allTheirsBtn);
         root.Children.Add(headerGrid);
@@ -120,9 +141,12 @@ public sealed partial class MainWindow
             BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(12)
         };
         var rightGrid = new Grid { RowSpacing = 10 };
-        rightGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        rightGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        rightGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        var compareRowDef = new RowDefinition { Height = new GridLength(0.9, GridUnitType.Star) };
+        var midRowDef = new RowDefinition { Height = GridLength.Auto };
+        var editorRowDef = new RowDefinition { Height = new GridLength(1.1, GridUnitType.Star) };
+        rightGrid.RowDefinitions.Add(compareRowDef);
+        rightGrid.RowDefinitions.Add(midRowDef);
+        rightGrid.RowDefinitions.Add(editorRowDef);
 
         var compareRow = new Grid { ColumnSpacing = 10 };
         compareRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -176,17 +200,49 @@ public sealed partial class MainWindow
         Grid.SetRow(midStack, 1);
         rightGrid.Children.Add(midStack);
 
+        // Monaco-backed syntax-highlighted merge editor with fallback to TextBox if WebView2 unavailable
+        var conflictMonaco = new FileEditorHost(
+            () => IsDark,
+            () => Assistant.IsChineseLanguage(State.Language),
+            () => State.Layout);
+        bool useMonacoConflictEditor = State.UseMonacoDiff;
+
+        var editorContainer = new Grid { RowSpacing = 4 };
+        editorContainer.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        editorContainer.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        var editorHeaderLabel = new TextBlock
+        {
+            Text = T("合并结果（支持语法高亮与 Ctrl+F 查找）", "Merged Result (Syntax-highlighted · Ctrl+F to find)"),
+            FontSize = 11.5, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            Foreground = GitXPalette.TextSecondary(dark)
+        };
+        editorContainer.Children.Add(editorHeaderLabel);
+
+        var monacoBorder = new Border
+        {
+            CornerRadius = new CornerRadius(9),
+            BorderBrush = GitXPalette.BorderBrush(dark),
+            BorderThickness = new Thickness(1),
+            Child = conflictMonaco.Root,
+            Visibility = useMonacoConflictEditor ? Visibility.Visible : Visibility.Collapsed
+        };
+        Grid.SetRow(monacoBorder, 1);
+        editorContainer.Children.Add(monacoBorder);
+
         var editBox = new TextBox
         {
-            Header = T("合并结果（可手动微调）", "Merged Result (editable)"),
             AcceptsReturn = true,
             FontFamily = GitXPalette.MonoFont,
             FontSize = UI.CodeSize,
             CornerRadius = new CornerRadius(9),
-            VerticalAlignment = VerticalAlignment.Stretch
+            VerticalAlignment = VerticalAlignment.Stretch,
+            Visibility = useMonacoConflictEditor ? Visibility.Collapsed : Visibility.Visible
         };
-        Grid.SetRow(editBox, 2);
-        rightGrid.Children.Add(editBox);
+        Grid.SetRow(editBox, 1);
+        editorContainer.Children.Add(editBox);
+
+        Grid.SetRow(editorContainer, 2);
+        rightGrid.Children.Add(editorContainer);
 
         rightCard.Child = rightGrid;
         Grid.SetColumn(rightCard, 1);
@@ -222,8 +278,78 @@ public sealed partial class MainWindow
             }
         }
 
+        string BuildResolvedDocument() =>
+            doc.Resolve(results.Select(r => r.ReplaceLineEndings(newline)).ToArray());
+
+        async Task SyncCurrentEditorBackAsync()
+        {
+            if (useMonacoConflictEditor && conflictMonaco.IsInitialized)
+            {
+                var snap = await conflictMonaco.RequestContentAsync(lifetime.Token);
+                if (snap != null)
+                {
+                    if (fullFileMode) fullFileEditedText = snap;
+                    else if (!string.Equals(snap, results[selectedIdx], StringComparison.Ordinal))
+                    {
+                        results[selectedIdx] = snap;
+                        modes[selectedIdx] = "edit";
+                    }
+                }
+            }
+            else if (fullFileMode)
+            {
+                fullFileEditedText = editBox.Text;
+            }
+        }
+
+        async Task LoadEditorTextAsync(string text, string? baseline = null)
+        {
+            if (useMonacoConflictEditor)
+            {
+                bool ok = await conflictMonaco.LoadCodeAsync(
+                    currentRepo.Root,
+                    c.Path,
+                    text,
+                    baseline,
+                    readOnly: false,
+                    state: State,
+                    token: lifetime.Token);
+                if (ok)
+                {
+                    monacoBorder.Visibility = Visibility.Visible;
+                    editBox.Visibility = Visibility.Collapsed;
+                    return;
+                }
+                useMonacoConflictEditor = false;
+                monacoBorder.Visibility = Visibility.Collapsed;
+                editBox.Visibility = Visibility.Visible;
+            }
+            suppressingEdit = true;
+            editBox.Text = text;
+            suppressingEdit = false;
+        }
+
         void Render()
         {
+            blockListCard.Visibility = fullFileMode ? Visibility.Collapsed : Visibility.Visible;
+            body.ColumnDefinitions[0].Width = fullFileMode ? new GridLength(0) : new GridLength(220);
+            compareRow.Visibility = fullFileMode ? Visibility.Collapsed : Visibility.Visible;
+            midStack.Visibility = fullFileMode ? Visibility.Collapsed : Visibility.Visible;
+            compareRowDef.Height = fullFileMode ? new GridLength(0) : new GridLength(0.9, GridUnitType.Star);
+            editorRowDef.Height = fullFileMode ? new GridLength(1, GridUnitType.Star) : new GridLength(1.1, GridUnitType.Star);
+            allOursBtn.Visibility = fullFileMode ? Visibility.Collapsed : Visibility.Visible;
+            allTheirsBtn.Visibility = fullFileMode ? Visibility.Collapsed : Visibility.Visible;
+            modeToggleBtn.Content = fullFileMode ? T("返回逐块视图", "Back to Blocks") : T("完整文件微调", "Full File Edit");
+            editorHeaderLabel.Text = fullFileMode
+                ? T("完整合并文件（可查看上下文并整体微调 · Ctrl+F 查找）", "Full Merged File (Edit with full context · Ctrl+F to find)")
+                : T($"冲突块 #{selectedIdx + 1} 合并结果（支持语法高亮与 Ctrl+F 查找）", $"Block #{selectedIdx + 1} Merged Result (Syntax-highlighted · Ctrl+F)");
+
+            if (fullFileMode)
+            {
+                _ = LoadEditorTextAsync(fullFileEditedText ?? BuildResolvedDocument(), doc.Source);
+                return;
+            }
+
             blockListHost.Children.Clear();
             for (int i = 0; i < doc.Blocks.Count; i++)
             {
@@ -251,7 +377,12 @@ public sealed partial class MainWindow
                     BorderBrush = active ? GitXPalette.AccentBrush(dark) : null,
                     Background = active ? GitXPalette.AccentSoftBrush(dark) : GitXPalette.TransparentBrush
                 };
-                btn.Click += (_, _) => { selectedIdx = idx; Render(); };
+                btn.Click += async (_, _) =>
+                {
+                    await SyncCurrentEditorBackAsync();
+                    selectedIdx = idx;
+                    Render();
+                };
                 blockListHost.Children.Add(btn);
             }
 
@@ -276,17 +407,41 @@ public sealed partial class MainWindow
                 modes[selectedIdx],
                 next => { ApplyStrategy(selectedIdx, next); Render(); });
 
-            suppressingEdit = true;
-            editBox.Text = results[selectedIdx];
-            suppressingEdit = false;
+            _ = LoadEditorTextAsync(results[selectedIdx], block.Base);
         }
 
+        conflictMonaco.DirtyChanged += dirty =>
+        {
+            if (dirty && !fullFileMode && modes[selectedIdx] != "edit")
+            {
+                modes[selectedIdx] = "edit";
+            }
+        };
         editBox.TextChanged += (_, _) =>
         {
             if (suppressingEdit) return;
-            results[selectedIdx] = editBox.Text;
-            modes[selectedIdx] = "edit";
+            if (fullFileMode) fullFileEditedText = editBox.Text;
+            else
+            {
+                results[selectedIdx] = editBox.Text;
+                modes[selectedIdx] = "edit";
+            }
         };
+        modeToggleBtn.Click += async (_, _) =>
+        {
+            await SyncCurrentEditorBackAsync();
+            if (!fullFileMode)
+            {
+                fullFileEditedText = BuildResolvedDocument();
+                fullFileMode = true;
+            }
+            else
+            {
+                fullFileMode = false;
+            }
+            Render();
+        };
+        findInConflictBtn.Click += (_, _) => conflictMonaco.RunAction("find");
         allOursBtn.Click += (_, _) =>
         {
             for (int i = 0; i < doc.Blocks.Count; i++) ApplyStrategy(i, "ours");
@@ -298,19 +453,46 @@ public sealed partial class MainWindow
             Render();
         };
 
+        string? capturedFinalText = null;
+        dialog.PrimaryButtonClick += async (_, args) =>
+        {
+            var deferral = args.GetDeferral();
+            try
+            {
+                await SyncCurrentEditorBackAsync();
+                capturedFinalText = fullFileMode
+                    ? (fullFileEditedText ?? BuildResolvedDocument()).ReplaceLineEndings(newline)
+                    : BuildResolvedDocument();
+            }
+            finally { deferral.Complete(); }
+        };
+
         Render();
         ContentDialogResult outcome;
         try { outcome = await dialog.ShowAsync(); }
         finally
         {
+            conflictMonaco.Dispose();
             blockListHost.Children.Clear();
             ScheduleMemoryTrim();
         }
         if (outcome != ContentDialogResult.Primary) return;
 
-        var normalized = results.Select(r => r.ReplaceLineEndings(newline)).ToArray();
-        var text = doc.Resolve(normalized);
-        await RunGit(() => currentRepo.Resolve(c, "edit", doc, text));
+        var finalText = capturedFinalText ?? BuildResolvedDocument();
+        var strayLines = WorkspaceFileService.FindConflictMarkerLines(finalText);
+        if (strayLines.Length > 0)
+        {
+            var sampleLines = string.Join(", ", strayLines.Take(8));
+            bool proceed = await Ask(
+                T("检测到残留冲突标记", "Unresolved conflict markers detected"),
+                Note(T(
+                    $"合并结果中仍包含冲突标记（行 {sampleLines}）。确定仍要保存并标记为已解决吗？",
+                    $"Conflict markers remain in the merged output (lines {sampleLines}). Save and mark resolved anyway?")),
+                T("仍要保存", "Save Anyway"));
+            if (!proceed) return;
+        }
+
+        await RunGit(() => currentRepo.Resolve(c, "edit", doc, finalText));
     }
 
     private async Task NewTree()
